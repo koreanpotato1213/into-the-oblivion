@@ -1,81 +1,107 @@
-// Sound effects made with WebAudio beeps (no audio files). The AudioContext is created lazily on
-// the first call, which always happens inside a key press or click, so browsers allow it.
-// Everything is wrapped in try/catch: if audio is unavailable the game simply stays silent.
+// WebAudio output (no audio files): sound effects here, music in core/music.js. The AudioContext is
+// created on the first key press or click, so browsers allow it. Everything is wrapped in try/catch:
+// if audio is unavailable the game simply stays silent.
 
 import { BALANCE } from '../data/balance.js';
+import { SFX } from '../data/sounds.js';
+
+export { SFX };
 
 let ctx = null;
-let master = null;
+let sfxBus = null;
+let musicBus = null;
+let sfxLevel = 1;     // master volume setting x sound-effect volume setting (0..1)
+let musicLevel = 1;   // master volume setting x music volume setting (0..1)
+let noiseCache = new WeakMap();
 
-function ensure() {
+export function setAudioLevels(masterSteps, sfxSteps, musicSteps) {
+  const max = BALANCE.settings.volumeSteps;
+  sfxLevel = (masterSteps / max) * (sfxSteps / max);
+  musicLevel = (masterSteps / max) * (musicSteps / max);
+  if (sfxBus) sfxBus.gain.value = BALANCE.audio.sfxVolume * sfxLevel;
+  if (musicBus) musicBus.gain.value = BALANCE.audio.musicVolume * musicLevel;
+}
+
+export const audioLevels = () => ({ sfx: sfxLevel, music: musicLevel });
+
+export function ensureAudio() {
   if (ctx) return ctx;
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = BALANCE.feedback.sfxVolume;
-    master.connect(ctx.destination);
+    sfxBus = ctx.createGain();
+    musicBus = ctx.createGain();
+    sfxBus.connect(ctx.destination);
+    musicBus.connect(ctx.destination);
+    setBusGains();
   } catch (e) {
     ctx = null;
   }
   return ctx;
 }
 
-// A tone: f = start Hz, f2 = end Hz (slide), d = seconds, at = start delay, v = relative volume.
-const tone = (type, f, f2, d, at = 0, v = 1) => ({ type, f, f2, d, at, v });
+function setBusGains() {
+  sfxBus.gain.value = BALANCE.audio.sfxVolume * sfxLevel;
+  musicBus.gain.value = BALANCE.audio.musicVolume * musicLevel;
+}
 
-export const SFX = Object.freeze({
-  tick:    [tone('sine', 660, 660, 0.03, 0, 0.5)],
-  confirm: [tone('square', 520, 780, 0.08, 0, 0.6)],
-  cancel:  [tone('sine', 400, 260, 0.09, 0, 0.7)],
-  rate:    [tone('sine', 600, 900, 0.07)],
-  error:   [tone('sawtooth', 150, 140, 0.14, 0, 0.7), tone('sawtooth', 120, 110, 0.14, 0.15, 0.7)],
-  move:    [tone('sine', 200, 180, 0.025, 0, 0.35)],
-  strike:  [tone('square', 320, 110, 0.1, 0, 0.7)],
-  wave:    [tone('triangle', 200, 640, 0.2, 0, 0.8)],
-  hit:     [tone('square', 180, 120, 0.08, 0, 0.7)],
-  kill:    [tone('square', 440, 440, 0.07, 0, 0.7), tone('square', 660, 660, 0.1, 0.07, 0.7)],
-  damage:  [tone('sawtooth', 240, 70, 0.24, 0, 1)],
-  pickup:  [tone('sine', 880, 880, 0.06), tone('sine', 1175, 1175, 0.09, 0.06)],
-  full:    [tone('square', 180, 180, 0.12, 0, 0.8), tone('square', 180, 180, 0.12, 0.16, 0.8)],
-  eat:     [tone('triangle', 330, 330, 0.05), tone('triangle', 440, 440, 0.07, 0.06)],
-  heal:    [tone('sine', 523, 523, 0.07), tone('sine', 659, 659, 0.07, 0.07), tone('sine', 784, 784, 0.1, 0.14)],
-  pp:      [tone('sine', 700, 1000, 0.12)],
-  drop:    [tone('triangle', 260, 170, 0.09)],
-  throw:   [tone('triangle', 520, 240, 0.09)],
-  blast:   [tone('sawtooth', 120, 40, 0.32, 0, 1)],
-  sleep:   [tone('sine', 600, 280, 0.3, 0, 0.8)],
-  target:  [tone('sine', 660, 660, 0.08), tone('sine', 880, 880, 0.08, 0.08), tone('sine', 1320, 1320, 0.14, 0.16)],
-  stairs:  [tone('triangle', 400, 800, 0.25)],
-  revive:  [tone('sine', 392, 392, 0.1), tone('sine', 523, 523, 0.1, 0.1), tone('sine', 784, 784, 0.2, 0.2)],
-  escape:  [tone('triangle', 800, 300, 0.3)],
-  defeat:  [tone('sawtooth', 300, 300, 0.18), tone('sawtooth', 220, 220, 0.18, 0.2), tone('sawtooth', 140, 100, 0.4, 0.4)],
-  cleared: [tone('square', 523, 523, 0.1), tone('square', 659, 659, 0.1, 0.1), tone('square', 784, 784, 0.1, 0.2), tone('square', 1047, 1047, 0.25, 0.3)]
-});
+export const audioContext = () => ctx;     // null until the first key press or click
+export const musicOutput = () => musicBus;
+
+// One second of white noise per context. Its own fixed generator: sound never touches game RNG.
+function noiseBuffer(c) {
+  let buffer = noiseCache.get(c);
+  if (buffer) return buffer;
+  buffer = c.createBuffer(1, c.sampleRate, c.sampleRate);
+  const data = buffer.getChannelData(0);
+  let s = 22222;
+  for (let i = 0; i < data.length; i++) { s = (s * 16807) % 2147483647; data[i] = (s / 2147483647) * 2 - 1; }
+  noiseCache.set(c, buffer);
+  return buffer;
+}
+
+// One sound: wave 'noise' is filtered noise (f..f2 = filter cutoff), anything else an oscillator.
+export function playSound(c, out, { type, f, f2, d, v }, start, attack = 0.006) {
+  const gain = c.createGain();
+  const rise = Math.min(attack, d * 0.6);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), start + rise);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + d);
+  gain.connect(out);
+
+  let source;
+  if (type === 'noise') {
+    source = c.createBufferSource();
+    source.buffer = noiseBuffer(c);
+    source.loop = true;
+    const filter = c.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(f, start);
+    if (f2 !== f) filter.frequency.exponentialRampToValueAtTime(f2, start + d);
+    source.connect(filter);
+    filter.connect(gain);
+  } else {
+    source = c.createOscillator();
+    source.type = type;
+    source.frequency.setValueAtTime(f, start);
+    if (f2 !== f) source.frequency.linearRampToValueAtTime(f2, start + d);
+    source.connect(gain);
+  }
+  source.start(start);
+  source.stop(start + d + 0.02);
+}
 
 export function sfx(name) {
   const def = SFX[name];
   if (!def) return false;
-  const c = ensure();
+  const c = ensureAudio();
   if (!c) return false;
+  if (sfxLevel <= 0) return true;   // muted
   try {
     if (c.state === 'suspended') c.resume();
     const t0 = c.currentTime;
-    for (const n of def) {
-      const osc = c.createOscillator();
-      const gain = c.createGain();
-      osc.type = n.type;
-      osc.frequency.setValueAtTime(n.f, t0 + n.at);
-      if (n.f2 !== n.f) osc.frequency.linearRampToValueAtTime(n.f2, t0 + n.at + n.d);
-      gain.gain.setValueAtTime(0.0001, t0 + n.at);
-      gain.gain.exponentialRampToValueAtTime(n.v, t0 + n.at + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + n.at + n.d);
-      osc.connect(gain);
-      gain.connect(master);
-      osc.start(t0 + n.at);
-      osc.stop(t0 + n.at + n.d + 0.02);
-    }
+    for (const n of def) playSound(c, sfxBus, n, t0 + n.at);
     return true;
   } catch (e) {
     return false;

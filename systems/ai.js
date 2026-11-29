@@ -1,5 +1,5 @@
 // Enemy AI: simple chase. After every player turn each enemy acts once:
-//  - asleep (Sleep Orb): skip and count down
+//  - asleep (Nodding Powder): skip and count down
 //  - walking distance to the player > sight: stand still
 //  - next to the player: attack
 //  - otherwise: step to a free neighbouring tile that is closer to the player

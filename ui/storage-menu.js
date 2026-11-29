@@ -1,5 +1,5 @@
-// Storage counter: Toolbox <-> Storage one item at a time, plus money in/out of the bank.
-// Version A friction: this is the only place items move between Toolbox and Storage.
+// Storage counter: Satchel <-> Storage one item at a time, plus money in/out of the bank.
+// Version A friction: this is the only place items move between Satchel and Storage.
 
 import { state } from '../core/state.js';
 import { t } from '../core/i18n.js';
@@ -10,14 +10,14 @@ import { BALANCE } from '../data/balance.js';
 import * as inv from '../systems/inventory.js';
 
 export function openStorageMenu(ctx, onClose) {
-  const toolbox = column('');
+  const satchel = column('');
   const storage = column(t('storage.storage'));
   const money = column(t('storage.money'));
   const wallet = h('p', { class: 'note' });
   const bank = h('p', { class: 'note' });
   money.col.insertBefore(h('div', {}, wallet, bank), money.list);
 
-  const shell = createShell(ctx, 'town.storage', [h('div', { class: 'cols' }, toolbox.col, storage.col, money.col)]);
+  const shell = createShell(ctx, 'town.storage', [h('div', { class: 'cols' }, satchel.col, storage.col, money.col)]);
   const name = (id) => t('item.' + id);
   const fmt = (n) => t('money.fmt', { n });
 
@@ -32,8 +32,8 @@ export function openStorageMenu(ctx, onClose) {
   const step = BALANCE.money.transferStep;
   const zones = [
     {
-      el: toolbox.list,
-      getItems: () => state.inventory.toolbox.map((id, slot) => id
+      el: satchel.list,
+      getItems: () => state.inventory.satchel.map((id, slot) => id
         ? { left: name(id), itemId: id, onConfirm: () => apply(inv.deposit(state.inventory, slot), 'msg.deposited', { name: name(id) }) }
         : { left: t('storage.emptySlot'), muted: true, onConfirm: () => { shell.say(t('err.empty_slot'), true); return false; } })
     },
@@ -71,7 +71,7 @@ export function openStorageMenu(ctx, onClose) {
   new ZoneMenu(zones, {
     afterRender: () => {
       const i = state.inventory;
-      toolbox.title.textContent = t('storage.toolbox', { used: i.toolbox.length - inv.freeSlots(i), total: i.toolbox.length });
+      satchel.title.textContent = t('storage.satchel', { used: i.satchel.length - inv.freeSlots(i), total: i.satchel.length });
       wallet.textContent = t('money.wallet', { n: fmt(i.wallet) });
       bank.textContent = t('money.bank', { n: fmt(i.bank) });
     },

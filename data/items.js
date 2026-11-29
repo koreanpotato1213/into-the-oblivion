@@ -1,6 +1,6 @@
-// Item definitions. Numbers come from balance.js. Names live here (ko/en) and are
-// exposed to the UI as strings.js keys 'item.<id>' so all on-screen text still goes
-// through i18n. `effect` is data only; systems (combat, dungeon) interpret it later.
+// Item definitions. Numbers come from balance.js. Names (approved, DESIGN.md) live here and are
+// exposed to the UI as strings.js keys 'item.<id>' so all on-screen text still goes through i18n.
+// `effect` is data only; systems interpret it. The Sanity and ward items arrive with their mechanics.
 
 import { BALANCE } from './balance.js';
 
@@ -17,27 +17,19 @@ function def(id, category, en, ko, effect = null) {
   });
 }
 
-export const CATEGORIES = ['food', 'healing', 'pp', 'revive', 'tactical', 'valuables'];
+export const CATEGORIES = ['healing', 'focus', 'revive', 'tactical', 'valuables'];
 
 export const ITEMS = Object.freeze([
-  // Food
-  def('apple', 'food', 'Apple', '사과', { type: 'restoreHunger', amount: B.apple.hunger }),
-  def('big_apple', 'food', 'Big Apple', '큰 사과', { type: 'restoreHunger', amount: B.big_apple.hunger }),
-  // Healing
-  def('berry', 'healing', 'Berry', '열매', { type: 'heal', amount: B.berry.heal }),
-  // PP
-  def('ether', 'pp', 'Ether', '에테르', { type: 'restorePP', amount: B.ether.pp, target: 'one' }),
-  def('elixir', 'pp', 'Elixir', '엘릭서', { type: 'restorePP', amount: 'all', target: 'all' }),
-  // Revive
-  def('revive_seed', 'revive', 'Revive Seed', '부활의 씨앗', { type: 'autoRevive', hpPercent: B.revive_seed.reviveHpPercent }),
-  // Tactical
-  def('escape_orb', 'tactical', 'Escape Orb', '탈출 구슬', { type: 'leaveDungeon', keepItems: true }),
-  def('blast_seed', 'tactical', 'Blast Seed', '폭발 씨앗', { type: 'damageFront', damage: B.blast_seed.damage, range: B.blast_seed.range }),
-  def('sleep_orb', 'tactical', 'Sleep Orb', '수면 구슬', { type: 'sleepRoom', turns: B.sleep_orb.sleepTurns }),
-  def('throw_stone', 'tactical', 'Throw Stone', '던지는 돌', { type: 'throw', damage: B.throw_stone.damage, range: B.throw_stone.range }),
-  // Valuables (sell only)
-  def('gold_nugget', 'valuables', 'Gold Nugget', '금덩이'),
-  def('shiny_gem', 'valuables', 'Shiny Gem', '반짝이는 보석')
+  def('mending_paste', 'healing', 'Mending Paste', '새살 고약', { type: 'heal', amount: B.mending_paste.heal }),
+  def('keen_drop', 'focus', 'Keen Drop', '또렷물 한 방울', { type: 'restoreFocus', amount: B.keen_drop.focus, target: 'one' }),
+  def('keen_flask', 'focus', 'Keen Flask', '또렷물 한 병', { type: 'restoreFocus', amount: 'all', target: 'all' }),
+  def('ember_knot', 'revive', 'Ember Knot', '불씨 매듭', { type: 'autoRevive', hpPercent: B.ember_knot.reviveHpPercent }),
+  def('home_thread', 'tactical', 'Home Thread', '귀환의 실', { type: 'leaveDungeon', keepItems: true }),
+  def('flashpowder_twist', 'tactical', 'Flashpowder Twist', '번쩍 화약 봉지', { type: 'damageFront', damage: B.flashpowder_twist.damage, range: B.flashpowder_twist.range }),
+  def('nodding_powder', 'tactical', 'Nodding Powder', '꾸벅 가루', { type: 'sleepRoom', turns: B.nodding_powder.sleepTurns }),
+  def('sling_pebble', 'tactical', 'Sling Pebble', '팔매돌', { type: 'throw', damage: B.sling_pebble.damage, range: B.sling_pebble.range }),
+  def('faded_crownpiece', 'valuables', 'Faded Crownpiece', '빛바랜 옛 금화'),
+  def('starglass_shard', 'valuables', 'Starglass Shard', '별유리 조각')
 ]);
 
 export const ITEM_BY_ID = Object.freeze(Object.fromEntries(ITEMS.map((i) => [i.id, i])));

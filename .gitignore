@@ -1,0 +1,3 @@
+# build output (rebuilt from the sources)
+dist/
+build/*.zip

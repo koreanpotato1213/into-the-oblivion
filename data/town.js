@@ -1,5 +1,5 @@
-// Town layout (tile coordinates, 20x14). Counters are solid; stand next to one and press Enter.
-// Walking distance from Home is deliberate: it is part of the Version A baseline friction.
+// Waylight Square layout (tile coordinates, 20x14). Counters are solid; stand next to one and press Enter.
+// The Lantern House rug is where you start (it gains its roster screen with the tag team).
 
 export const TOWN = Object.freeze({
   cols: 20,

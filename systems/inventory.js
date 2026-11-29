@@ -2,14 +2,14 @@
 // Every function takes an inventory state and returns a NEW one; the input is never changed.
 //
 // state = {
-//   toolbox: Array(slots) of itemId | null   // one item per slot, no stacking
+//   satchel: Array(slots) of itemId | null   // one item per slot, no stacking
 //   storage: { [itemId]: count }              // unlimited, town only (enforced by the caller/UI)
 //   wallet:  number                           // carried into the dungeon
 //   bank:    number                           // stored safely
 // }
 //
 // Each action returns { ok: true, state, ...extras } or { ok: false, reason }.
-// Reasons: unknown_item, not_for_sale, toolbox_full, not_enough_money, invalid_slot,
+// Reasons: unknown_item, not_for_sale, satchel_full, not_enough_money, invalid_slot,
 //          empty_slot, not_in_storage, invalid_amount, invalid_source.
 
 import { BALANCE } from '../data/balance.js';
@@ -20,7 +20,7 @@ const fail = (reason) => ({ ok: false, reason });
 
 export function createInventory(balance = BALANCE) {
   return {
-    toolbox: Array(balance.toolbox.slots).fill(null),
+    satchel: Array(balance.satchel.slots).fill(null),
     storage: { ...balance.startStorage },
     wallet: balance.money.startWallet,
     bank: balance.money.startBank
@@ -28,18 +28,18 @@ export function createInventory(balance = BALANCE) {
 }
 
 export function isFull(state) {
-  return state.toolbox.every((slot) => slot !== null);
+  return state.satchel.every((slot) => slot !== null);
 }
 
 export function freeSlots(state) {
-  return state.toolbox.filter((slot) => slot === null).length;
+  return state.satchel.filter((slot) => slot === null).length;
 }
 
 export function storageCount(state, itemId) {
   return state.storage[itemId] || 0;
 }
 
-const validSlot = (state, slot) => Number.isInteger(slot) && slot >= 0 && slot < state.toolbox.length;
+const validSlot = (state, slot) => Number.isInteger(slot) && slot >= 0 && slot < state.satchel.length;
 
 function withStorage(storage, itemId, delta) {
   const next = { ...storage };
@@ -48,34 +48,34 @@ function withStorage(storage, itemId, delta) {
   return next;
 }
 
-// Put an item into the first empty Toolbox slot (pick-up).
+// Put an item into the first empty Satchel slot (pick-up).
 export function add(state, itemId) {
   if (!ITEM_BY_ID[itemId]) return fail('unknown_item');
-  const slot = state.toolbox.indexOf(null);
-  if (slot === -1) return fail('toolbox_full');
-  const toolbox = state.toolbox.slice();
-  toolbox[slot] = itemId;
-  return ok({ ...state, toolbox }, { slot });
+  const slot = state.satchel.indexOf(null);
+  if (slot === -1) return fail('satchel_full');
+  const satchel = state.satchel.slice();
+  satchel[slot] = itemId;
+  return ok({ ...state, satchel }, { slot });
 }
 
-// Take the item out of a Toolbox slot and discard it (use, drop, throw).
+// Take the item out of a Satchel slot and discard it (use, drop, throw).
 export function remove(state, slot) {
   if (!validSlot(state, slot)) return fail('invalid_slot');
-  const itemId = state.toolbox[slot];
+  const itemId = state.satchel[slot];
   if (itemId === null) return fail('empty_slot');
-  const toolbox = state.toolbox.slice();
-  toolbox[slot] = null;
-  return ok({ ...state, toolbox }, { itemId });
+  const satchel = state.satchel.slice();
+  satchel[slot] = null;
+  return ok({ ...state, satchel }, { itemId });
 }
 
-// Toolbox slot -> Storage.
+// Satchel slot -> Storage.
 export function deposit(state, slot) {
   const r = remove(state, slot);
   if (!r.ok) return r;
   return ok({ ...r.state, storage: withStorage(state.storage, r.itemId, 1) }, { itemId: r.itemId });
 }
 
-// Storage -> first empty Toolbox slot.
+// Storage -> first empty Satchel slot.
 export function withdraw(state, itemId) {
   if (storageCount(state, itemId) < 1) return fail('not_in_storage');
   const r = add(state, itemId);
@@ -83,23 +83,23 @@ export function withdraw(state, itemId) {
   return ok({ ...r.state, storage: withStorage(state.storage, itemId, -1) }, { slot: r.slot });
 }
 
-// Pay from the wallet; the item goes into the Toolbox. Blocked when the Toolbox is full.
+// Pay from the wallet; the item goes into the Satchel. Blocked when the Satchel is full.
 export function buy(state, itemId) {
   const item = ITEM_BY_ID[itemId];
   if (!item) return fail('unknown_item');
   if (item.buy === null) return fail('not_for_sale');
-  if (isFull(state)) return fail('toolbox_full');
+  if (isFull(state)) return fail('satchel_full');
   if (state.wallet < item.buy) return fail('not_enough_money');
   const r = add(state, itemId);
   return ok({ ...r.state, wallet: state.wallet - item.buy }, { slot: r.slot, price: item.buy });
 }
 
 // Sell one item; the money goes to the wallet.
-//   from 'toolbox': ref = slot index      from 'storage': ref = itemId
+//   from 'satchel': ref = slot index      from 'storage': ref = itemId
 export function sell(state, from, ref) {
   let itemId;
   let next;
-  if (from === 'toolbox') {
+  if (from === 'satchel') {
     const r = remove(state, ref);
     if (!r.ok) return r;
     itemId = r.itemId;
@@ -135,13 +135,13 @@ export function addToStorage(state, itemId, n = 1) {
   return ok({ ...state, storage: withStorage(state.storage, itemId, n) });
 }
 
-// Defeat in the dungeon: lose ALL Toolbox items and ALL wallet money.
-// Storage and bank are untouched. (Revive Seed and Escape Orb are handled by the
+// Defeat in the dungeon: lose ALL Satchel items and ALL wallet money.
+// Storage and bank are untouched. (The Ember Knot and Home Thread are handled by the
 // combat/dungeon systems BEFORE this is called.)
 export function loseAllOnDefeat(state) {
-  const items = state.toolbox.filter((slot) => slot !== null);
+  const items = state.satchel.filter((slot) => slot !== null);
   return ok(
-    { ...state, toolbox: Array(state.toolbox.length).fill(null), wallet: 0 },
+    { ...state, satchel: Array(state.satchel.length).fill(null), wallet: 0 },
     { lost: { items, money: state.wallet } }
   );
 }

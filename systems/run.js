@@ -1,7 +1,8 @@
 // The run: turn engine for one trip into the dungeon. No DOM.
-// Every player action that spends a turn is followed by the enemy phase, then the hunger tick.
+// Every player action that spends a turn is followed by the enemy phase, then the death check.
 //   act(run, { type: 'move', dir } | 'face' | 'strike' | 'wave' | 'wait' | 'use' | 'drop' | 'throw' ...)
 // run.outcome becomes 'defeat' | 'cleared' | 'escaped' when the run ends.
+// (Hunger was removed; Sanity arrives in its own phase.)
 
 import { BALANCE } from '../data/balance.js';
 import { ITEM_BY_ID } from '../data/items.js';
@@ -14,8 +15,8 @@ import * as ai from './ai.js';
 import * as itemfx from './itemfx.js';
 import * as inv from './inventory.js';
 
-// The RNG for run number `runIndex` of a session: seed + run number, and nothing else.
-// (The game version, A or B, must never influence the dungeon: tests/run.mjs checks this.)
+// The RNG for run number `runIndex` of a saved game: game seed + run number, and nothing else.
+// Every entry therefore gets a new layout.
 export function runRng(baseRng, runIndex) {
   return baseRng.fork('dungeon-' + runIndex);
 }
@@ -25,14 +26,13 @@ export function createRun({ rng, inventory, job = null, cfg = BALANCE.dungeon })
   const run = {
     cfg, rng, inventory, job,
     floor: 0, turn: 0, kills: 0,
-    targetTaken: false, outcome: null, cause: null, lastDamage: null, starving: false,
-    ranOut: { food: false, pp: false },   // food: hunger reached 0; pp: BOTH moves at 0 PP at once
+    targetTaken: false, outcome: null, cause: null, lastDamage: null,
     log: [],
     events: [],           // feedback events for the UI (see log.js emit)
     player: {
       x: 0, y: 0, facing: 'down',
-      hp: pc.maxHp, maxHp: pc.maxHp, hunger: pc.maxHunger, maxHunger: pc.maxHunger,
-      pp: Object.fromEntries(MOVE_IDS.map((m) => [m, MOVES[m].maxPP]))
+      hp: pc.maxHp, maxHp: pc.maxHp,
+      focus: Object.fromEntries(MOVE_IDS.map((m) => [m, MOVES[m].maxFocus]))
     },
     map: null, enemies: [], items: [], target: null, seen: null, visible: null
   };
@@ -96,7 +96,7 @@ function move(run, dir) {
       log(run, 'log.pickup', { itemKey: 'item.' + floorItem.id });
       emit(run, 'pickup');
     } else {
-      log(run, 'log.toolboxFull');
+      log(run, 'log.satchelFull');
       emit(run, 'full');
     }
   }
@@ -109,14 +109,15 @@ function move(run, dir) {
   return { ok: true, turn: true };
 }
 
+// An Ember Knot in the Satchel triggers BEFORE you fall: you stay in at part of your HP.
 function checkDeath(run) {
   const p = run.player;
   if (p.hp > 0) return;
-  const slot = run.inventory.toolbox.indexOf('revive_seed');
+  const slot = run.inventory.satchel.indexOf('ember_knot');
   if (slot >= 0) {
     run.inventory = inv.remove(run.inventory, slot).state;
-    p.hp = Math.floor(p.maxHp * ITEM_BY_ID.revive_seed.effect.hpPercent / 100);
-    log(run, 'log.reviveAuto');
+    p.hp = Math.floor(p.maxHp * ITEM_BY_ID.ember_knot.effect.hpPercent / 100);
+    log(run, 'log.reviveAuto', { itemKey: 'item.ember_knot' });
     emit(run, 'revive');
     return;
   }
@@ -127,28 +128,11 @@ function checkDeath(run) {
   emit(run, 'defeat');
 }
 
-// Enemies act, then hunger ticks (0 hunger = lose HP every turn), then death/revive check.
+// Enemies act, then the death / revive check.
 function endTurn(run) {
-  const p = run.player;
-  const pc = run.cfg.player;
   run.turn++;
   ai.enemyPhase(run);
-  if (run.turn % pc.hungerEveryTurns === 0) p.hunger = Math.max(0, p.hunger - pc.hungerLoss);
-  if (p.hunger <= 0) {
-    if (!run.starving) { run.starving = true; log(run, 'log.starving'); }
-    p.hp -= pc.starveDamage;
-    emit(run, 'damage');
-    run.lastDamage = { src: 'starved' };
-  } else {
-    run.starving = false;
-  }
   checkDeath(run);
-}
-
-// Telemetry flags: did the player ever starve, or have no PP left in either move?
-function trackShortages(run) {
-  if (run.player.hunger <= 0) run.ranOut.food = true;
-  if (MOVE_IDS.every((m) => run.player.pp[m] <= 0)) run.ranOut.pp = true;
 }
 
 export function act(run, a) {
@@ -166,23 +150,20 @@ export function act(run, a) {
     default: return { ok: false, turn: false, reason: 'unknown_action' };
   }
   if (r.ok && r.turn && !run.outcome) endTurn(run);
-  trackShortages(run);
   return r;
 }
 
 // Turn a finished run into the new town inventory and a result summary.
-//  defeat  -> loseAllOnDefeat (Toolbox and wallet gone; Storage and bank kept)
-//  cleared -> Toolbox kept; with an accepted job: money to the wallet, the valuable to Storage
-//  escaped -> Toolbox kept, no reward
+//  defeat  -> loseAllOnDefeat (Satchel and wallet gone; Storage and bank kept)
+//  cleared -> Satchel kept; with an accepted job: money to the wallet, the valuable to Storage
+//  escaped -> Satchel kept, no reward
 export function applyOutcome(run) {
   let s = run.inventory;
-  const ranOutOf = run.ranOut.food && run.ranOut.pp ? 'both' : run.ranOut.food ? 'food' : run.ranOut.pp ? 'pp' : 'none';
-  const result = { outcome: run.outcome, floor: run.floor, turns: run.turn, kills: run.kills, cause: run.cause, reward: null, lost: null, ranOutOf, itemsLost: 0 };
+  const result = { outcome: run.outcome, floor: run.floor, turns: run.turn, kills: run.kills, cause: run.cause, reward: null, lost: null };
   if (run.outcome === 'defeat') {
     const r = inv.loseAllOnDefeat(s);
     s = r.state;
     result.lost = r.lost;
-    result.itemsLost = r.lost.items.length;
   } else if (run.outcome === 'cleared' && run.job) {
     s = { ...s, wallet: s.wallet + run.job.rewardMoney };
     s = inv.addToStorage(s, run.job.rewardItem).state;

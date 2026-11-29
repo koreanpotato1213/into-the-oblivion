@@ -180,3 +180,14 @@ a script that builds the itch.io zip; telemetry timestamps.
 - **Phase 0 review done (D-056):** all former defaults, new questions and Korean names answered and applied to `DESIGN.md` and `CLAUDE.md`.
   **Waiting** for approval of the whole design document; "go" then means: commit "Phase 0: ...", push, start Phase 1.
 - **Phase 0 approved (D-057).** Committed and pushed; Phase 1 started.
+- **Phase 1 built (2026-11-30, D-058 to D-063):** folder renamed; A/B toggle, telemetry, seed display, tester ID, playtest mode and rating
+  removed; new terms and item names; hunger removed; title, name entry, options menu, settings, controls panel, one-slot save with suspend
+  save. Tests: `run-browser.html` 23/23 (rules), `ui.html` 61/61 (screens), `feedback.html` 30/30, `strings.html` 12/12; `sim.html` is
+  information only. `node tests/run.mjs` was not run (Node is not installed). **Waiting for "go"**: then commit, push, build `/dist`.
+- **Current file map (replaces section 4):** `core/` (audio, i18n, input, rng, save-slot, scenes, settings, state, storage), `data/`
+  (balance, categories, enemies, items, jobs, logo-font, moves, strings, town), `systems/` (pure rules, incl. names, save, settings,
+  suspend), `scenes/` (title, name, town, prep, dungeon, results, lost), `ui/`, `tests/`, `build/` (make-dist, make-zip, game-files).
+  Sections 1-9 above describe the old prototype.
+- **Phase 1 addition (D-064):** user asked for credits "koreanpotato" plus music and sound effects. Added `data/music.js`, `data/sounds.js`,
+  `systems/music.js`, `core/music.js`. Tests now: rules 26/26, screens 66/66, audio 27/27, feedback 30/30, strings 12/12. `audio.html` needs
+  real rendering time. The user has not listened yet. **Still waiting for "go".**

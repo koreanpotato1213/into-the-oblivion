@@ -39,7 +39,7 @@ const emitted = new Set();
 for (const t of Object.values(sources)) for (const m of t.matchAll(/emit\(run, '([a-z]+)'\)/g)) emitted.add(m[1]);
 emitted.add('strike'); emitted.add('wave'); // emit(run, moveId)
 eq('every engine feedback event has a sound', [...emitted].filter((e) => !SFX[e]), []);
-eq('UI sounds exist', ['tick', 'confirm', 'cancel', 'error', 'rate', 'move'].filter((n) => !SFX[n]), []);
+eq('UI sounds exist', ['tick', 'confirm', 'cancel', 'error', 'move'].filter((n) => !SFX[n]), []);
 eq('unknown sound is ignored', sfx('does-not-exist'), false);
 let threw = false;
 try { sfx('tick'); sfx('damage'); sfx('cleared'); } catch (e) { threw = true; }
@@ -63,23 +63,20 @@ run = fresh(); const e1 = addEnemy(run, 'crawler', 0, 1, 5); run.player.facing =
 eq('kill event', events(run, { type: 'strike' }).includes('kill'), true);
 run = fresh(); addEnemy(run, 'stalker', 0, 1);
 eq('player takes damage: damage event', events(run, { type: 'wait' }), ['damage']);
-run = fresh(); run.player.pp.strike = 0;
-eq('no PP: error event, no turn', [events(run, { type: 'strike' }), run.turn], [['error'], 0]);
-run = fresh(); run.items.push({ x: run.player.x + 1, y: run.player.y, id: 'apple' });
+run = fresh(); run.player.focus.strike = 0;
+eq('no Focus: error event, no turn', [events(run, { type: 'strike' }), run.turn], [['error'], 0]);
+run = fresh(); run.items.push({ x: run.player.x + 1, y: run.player.y, id: 'keen_drop' });
 eq('walk onto an item: move + pickup', events(run, { type: 'move', dir: 'right' }), ['move', 'pickup']);
-run = fresh(Array(16).fill('berry')); run.items.push({ x: run.player.x + 1, y: run.player.y, id: 'apple' });
-eq('full Toolbox: move + full', events(run, { type: 'move', dir: 'right' }), ['move', 'full']);
-run = fresh(['apple']); run.player.hunger = 50;
-eq('eating: eat event', events(run, { type: 'use', slot: 0 }).includes('eat'), true);
-run = fresh(['gold_nugget']);
+run = fresh(Array(16).fill('mending_paste')); run.items.push({ x: run.player.x + 1, y: run.player.y, id: 'keen_drop' });
+eq('full Satchel: move + full', events(run, { type: 'move', dir: 'right' }), ['move', 'full']);
+run = fresh(['faded_crownpiece']);
 eq('cannot use a valuable: error event', events(run, { type: 'use', slot: 0 }), ['error']);
 run = fresh(); run.map.stairs = { x: run.player.x + 1, y: run.player.y };
 eq('stairs event', events(run, { type: 'move', dir: 'right' }).includes('stairs'), true);
-run = fresh(); run.player.hp = 1; run.player.hunger = 0;
+run = fresh(); run.player.hp = 1; addEnemy(run, 'brute', 1, 0);
 eq('defeat events', events(run, { type: 'wait' }), ['damage', 'defeat']);
-run = fresh(['revive_seed']); run.player.hp = 1; run.player.hunger = 0;
+run = fresh(['ember_knot']); run.player.hp = 1; addEnemy(run, 'brute', 1, 0);
 eq('revive event', events(run, { type: 'wait' }).includes('revive'), true);
-
 // ---- first-time tips ----
 const overlay = document.createElement('div'); document.body.append(overlay);
 const ctx = { overlay };
@@ -91,11 +88,8 @@ eq('another area still shows', !!showTip(ctx, 'storage', { position: 'top' }), t
 resetTips(); i18n.setLang('ko');
 const tipKo = showTip(ctx, 'prep', { position: 'bottom' });
 eq('Korean tip', [tipKo.textContent.startsWith('팁: '), /[가-힣]/.test(tipKo.textContent), tipKo.classList.contains('bottom')], [true, true, true]);
-const ids = ['town', 'storage', 'shop', 'jobboard', 'gate', 'prep', 'dungeon'];
+const ids = ['town', 'storage', 'shop', 'jobboard', 'prep', 'dungeon'];
 eq('a short tip exists in both languages for every area', ids.filter((i) => !STRINGS.en['tip.' + i] || !STRINGS.ko['tip.' + i] || STRINGS.en['tip.' + i].length > 170 || STRINGS.ko['tip.' + i].length > 120), []);
-const tipText = ids.map((i) => STRINGS.en['tip.' + i] + ' ' + STRINGS.ko['tip.' + i]).join(' ').toLowerCase();
-eq('tips do not explain the hypothesis (no A/B, baseline, test, version)', /hypothes|baseline|\ba\/b\b|playtest|version|가설|실험|버전/.test(tipText), false);
-
 // ---- corner hint ----
 i18n.setLang('en');
 setControls('town.hint');
@@ -105,7 +99,7 @@ i18n.setLang('ko'); i18n.apply();
 eq('corner hint follows the language switch', el.textContent, STRINGS.ko['town.hint']);
 setControls('dungeon.controls', { panel: true });
 eq('panel mode (dungeon)', [el.classList.contains('in-panel'), getControls().panel], [true, true]);
-eq('dungeon hint lists every control', ['1/J', '2/K', 'Esc', 'Space'].every((k) => STRINGS.en['dungeon.controls'].includes(k) && STRINGS.ko['dungeon.controls'].includes(k)), true);
+eq('dungeon hint lists every control', ['1:', '2:', 'Space', 'I / Tab', 'Esc'].every((k) => STRINGS.en['dungeon.controls'].includes(k) && STRINGS.ko['dungeon.controls'].includes(k)), true);
 setControls(null);
 eq('hint hidden when no scene sets one', el.classList.contains('off'), true);
 

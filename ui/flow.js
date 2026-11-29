@@ -1,0 +1,41 @@
+// What "Continue" does with the saved game (rules in systems/save.js).
+
+import { applySave, state } from '../core/state.js';
+import { readSave, writeSave } from '../core/save-slot.js';
+import { loadPlan, applyLostRun, consumeSuspend } from '../systems/save.js';
+import { deserializeRun } from '../systems/suspend.js';
+import { BALANCE } from '../data/balance.js';
+import { JOB_BY_ID } from '../data/jobs.js';
+import { toast } from './persist.js';
+import { t } from '../core/i18n.js';
+
+export function continueGame(scenes) {
+  const data = readSave();
+  const plan = loadPlan(data);
+  if (!plan) return false;
+
+  if (plan === 'resume') {
+    let run = null;
+    try { run = deserializeRun(data.suspend, { cfg: BALANCE.dungeon, jobById: JOB_BY_ID }); } catch (e) { run = null; }
+    if (run) {
+      applySave(data);
+      if (!writeSave(consumeSuspend(data))) toast(t('save.failed'));   // used up as soon as it is loaded
+      scenes.go('dungeon', { run });
+      return true;
+    }
+  }
+
+  if (plan === 'town') {
+    applySave(data);
+    scenes.go('town');
+    return true;
+  }
+
+  // an abandoned (or unreadable) run counts as failed
+  const result = applyLostRun(data);
+  if (!writeSave(result.save)) toast(t('save.failed'));
+  applySave(result.save);
+  state.lostRun = result.lost;
+  scenes.go('lost');
+  return true;
+}

@@ -5,9 +5,8 @@
 import { ITEM_BY_ID } from './items.js';
 
 export const CATEGORY_STYLE = Object.freeze({
-  food:      Object.freeze({ color: '#7bd88f', shape: 'circle' }),
   healing:   Object.freeze({ color: '#ff8fa3', shape: 'plus' }),
-  pp:        Object.freeze({ color: '#6cc6ff', shape: 'diamond' }),
+  focus:     Object.freeze({ color: '#6cc6ff', shape: 'diamond' }),
   revive:    Object.freeze({ color: '#ffe08a', shape: 'square' }),
   tactical:  Object.freeze({ color: '#ff9f68', shape: 'triangle' }),
   valuables: Object.freeze({ color: '#f2d36b', shape: 'hexagon' })

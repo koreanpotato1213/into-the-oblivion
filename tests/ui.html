@@ -1,0 +1,260 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>screen flow tests</title></head>
+<body><pre id="out">running...</pre><iframe id="game" width="960" height="640"></iframe>
+<script type="module">
+// Dev-only: plays the real game in a frame with key presses.
+// Open http://localhost:8080/tests/ui.html
+// Your own save and settings in this browser are put back when the test ends.
+const frame = document.getElementById('game');
+const out = document.getElementById('out');
+let pass = 0, failN = 0; const lines = [];
+const eq = (name, got, want) => {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) pass++; else { failN++; lines.push(`FAIL ${name}: got ${g}, want ${w}`); }
+};
+
+const mine = Object.keys(localStorage).filter((k) => k.startsWith('oblivion.')).map((k) => [k, localStorage.getItem(k)]);
+const wipe = () => Object.keys(localStorage).filter((k) => k.startsWith('oblivion.')).forEach((k) => localStorage.removeItem(k));
+const restore = () => { wipe(); mine.forEach(([k, v]) => localStorage.setItem(k, v)); };
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const errors = [];
+let win, doc, G;
+
+async function waitFor(fn, what) {
+  for (let i = 0; i < 200; i++) { if (fn()) return; await sleep(25); }
+  throw new Error('timed out waiting for ' + what);
+}
+async function boot() {
+  const loaded = new Promise((r) => { frame.onload = r; });
+  frame.src = '/index.html?t=' + Math.random();
+  await loaded;
+  win = frame.contentWindow; doc = frame.contentDocument;
+  win.addEventListener('error', (e) => errors.push(e.message));
+  win.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+  const load = (p) => win.eval(`import('${p}')`);
+  G = {
+    main: await load('/main.js'), state: (await load('/core/state.js')).state, slot: await load('/core/save-slot.js'),
+    strings: (await load('/data/strings.js')).STRINGS, suspend: await load('/systems/suspend.js'),
+    music: await load('/core/music.js'), audio: await load('/core/audio.js')
+  };
+  await waitFor(() => G.main.scenes.name === 'title', 'the title screen');
+}
+
+const scene = () => G.main.scenes.name;
+const press = (code, times = 1, target = null) => {
+  for (let i = 0; i < times; i++) (target || win).dispatchEvent(new win.KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }));
+};
+const T = (key, lang = 'en') => G.strings[lang][key];
+const all = (sel) => Array.from(doc.querySelectorAll(sel));
+const button = (text) => all('#overlay button').filter((b) => b.textContent.startsWith(text)).pop();
+const click = (text) => { const b = button(text); if (!b) throw new Error('no button: ' + text); b.click(); };
+const controls = () => doc.getElementById('controls');
+const optionsOpen = () => !!doc.querySelector('.options-layer');
+const text = (sel) => (doc.querySelector(sel) || { textContent: '' }).textContent;
+const saved = () => G.slot.readSave();
+const setting = (label) => all('.row.setting').find((r) => r.querySelector('.label').textContent === label);
+const picture = (run) => JSON.stringify(G.suspend.serializeRun(run));
+
+async function steps() {
+  wipe();
+  localStorage.setItem('oblivion.settings', JSON.stringify({ lang: 'en' }));
+  localStorage.setItem('oblivion.save', '{broken');
+  await boot();
+
+  // ---- title ----
+  eq('title buttons', all('.title-button').map((b) => b.textContent), ['New Game', 'Continue', 'Settings', 'Credits']);
+  eq('a damaged save leaves Continue greyed out', button('Continue').classList.contains('disabled'), true);
+  eq('title music is chosen', G.music.currentTrack(), 'title');
+  eq('document title and heading', [doc.title, text('h1')], ['Into The Oblivion', 'Into The Oblivion']);
+  eq('removed prototype controls are gone', [!!doc.getElementById('hud'), /tester|seed|version|playtest/i.test(doc.body.textContent)], [false, false]);
+  button('Continue').click();
+  eq('clicking the greyed Continue does nothing', scene(), 'title');
+  press('ArrowDown');
+  eq('keyboard focus skips the greyed Continue', text('.title-button.focused'), 'Settings');
+
+  // ---- settings ----
+  press('Enter');
+  eq('settings rows', all('.row.setting .label').map((e) => e.textContent), ['Language', 'Master volume', 'Music volume', 'Sound effects', 'Text speed', 'Controls panel', 'Reduce distortion']);
+  press('ArrowRight');
+  eq('language changes at once', [setting(T('settings.language', 'ko')) !== undefined, text('h2'), controls().textContent], [true, T('title.settings', 'ko'), T('settings.hint', 'ko')]);
+  press('ArrowRight');
+  const volumeBefore = setting('Master volume').querySelector('.value').textContent;
+  press('ArrowDown'); press('ArrowLeft');
+  eq('volume changes', setting('Master volume').querySelector('.value').textContent === volumeBefore, false);
+  press('ArrowDown', 4); press('Enter');
+  eq('controls panel can be hidden', [controls().classList.contains('user-hidden'), win.getComputedStyle(controls()).display], [true, 'none']);
+  press('Enter');
+  eq('and shown again', controls().classList.contains('user-hidden'), false);
+  press('ArrowDown'); press('Enter');
+  eq('reduce distortion marks the stage', doc.getElementById('stage').classList.contains('reduce-distortion'), true);
+  press('Escape');
+  eq('Esc on the title settings goes back (no options menu there)', [optionsOpen(), all('.title-button').length], [false, 4]);
+  await boot();
+  press('ArrowDown'); press('Enter');
+  eq('settings are remembered after a reload', [setting('Master volume').querySelector('.value').textContent.endsWith(' 7'), setting('Reduce distortion').querySelector('.value').textContent], [true, 'On']);
+  press('Backspace');
+
+  click('Credits');
+  eq('credits open', [text('h2'), text('.title-panel').includes('Made by koreanpotato')], ['Credits', true]);
+  press('Enter');
+  eq('credits close', all('.title-button').length, 4);
+
+  // ---- new game and name ----
+  click('New Game');
+  eq('no save: straight to name entry', scene(), 'name');
+  const field = () => doc.querySelector('.name-input');
+  const type = (v) => { field().value = v; field().dispatchEvent(new win.Event('input')); };
+  type('<b>'); press('Enter', 1, field());
+  eq('bad characters are refused', [scene(), text('.status')], ['name', T('name.err.bad_chars')]);
+  type('abcdefghijk'); press('Enter', 1, field());
+  eq('a long name is refused', [scene(), text('.name-count'), doc.querySelector('.name-count').classList.contains('over')], ['name', '11/10', true]);
+  press('Escape', 1, field());
+  eq('Esc goes back to the title', scene(), 'title');
+  click('New Game'); type('지우'); press('Enter', 1, field());
+  eq('a Korean name starts the game', [scene(), text('.town-title')], ['town', 'Waylight Square · 지우']);
+  eq('arriving in the square saves', [saved().name, saved().runInProgress], ['지우', false]);
+  eq('square music', G.music.currentTrack(), 'plaza');
+  eq('square controls panel', controls().textContent, T('town.hint'));
+
+  // ---- a counter, then the Threshold on foot ----
+  G.main.scenes.go('town', { pos: { x: 3, y: 4 } });
+  press('Enter');
+  eq('the Keeping House opens with menu controls', [!!doc.querySelector('.menu-panel'), controls().textContent], [true, T('menu.hint')]);
+  press('Escape');
+  eq('Esc opens options over a counter menu', [optionsOpen(), controls().textContent], [true, T('options.hint')]);
+  eq('no dungeon warning in the square', text('.options-layer').includes(T('options.dungeonWarning')), false);
+  press('Escape');
+  eq('Esc again resumes the counter menu', [optionsOpen(), !!doc.querySelector('.menu-panel'), controls().textContent], [false, true, T('menu.hint')]);
+  press('Backspace');
+  eq('Backspace closes the counter', [!!doc.querySelector('.menu-panel'), controls().textContent], [false, T('town.hint')]);
+
+  G.main.scenes.go('town');
+  press('ArrowRight', 6); press('ArrowUp', 10); press('ArrowRight');
+  eq('walking reaches the Threshold', text('.town-prompt'), 'Enter: The Threshold');
+  press('Enter');
+  eq('the Threshold opens Prep', [scene(), controls().textContent], ['prep', T('prep.hint')]);
+
+  // ---- options in Prep ----
+  press('Escape');
+  click('Controls');
+  eq('the controls page lists every key', all('table.keys tr').length, 8);
+  press('Backspace'); press('Backspace');
+  eq('back, back: resumed', [optionsOpen(), scene(), controls().textContent], [false, 'prep', T('prep.hint')]);
+  press('Backspace');
+  eq('Backspace in Prep returns to the square', [scene(), text('.town-prompt')], ['town', 'Enter: The Threshold']);
+  press('Enter');
+
+
+  // ---- a preset survives the save ----
+  click('(empty slot 1)'); click(T('prep.save'));
+  press('Backspace');
+  eq('a preset made in Prep is saved on return', saved().presets[0] !== null, true);
+  G.main.scenes.go('prep');
+}
+
+async function dungeonSteps() {
+  click(T('prep.enter'));
+  await waitFor(() => scene() === 'dungeon', 'the dungeon');
+  const dungeon = () => G.main.scenes.scene;
+  eq('entering marks the save "run in progress"', [saved().runInProgress, saved().suspend, saved().runCount], [true, null, 1]);
+  eq('dungeon controls panel', controls().textContent, T('dungeon.controls'));
+  eq('dungeon music', G.music.currentTrack(), 'dungeon');
+  const levelNow = G.audio.audioLevels().music;
+  press('Escape'); click('Settings'); press('ArrowDown', 2); press('ArrowLeft');
+  eq('the music volume setting changes the music level', G.audio.audioLevels().music < levelNow, true);
+  press('ArrowRight'); press('Escape');
+  eq('no hunger or seed on the dungeon panel', /hunger|seed/i.test(text('.dpanel')), false);
+
+  press('Backspace');
+  eq('Backspace does not open the Satchel', !!doc.querySelector('.menu-panel'), false);
+  press('KeyI');
+  eq('I opens the Satchel', [!!doc.querySelector('.menu-panel'), text('.menu-panel h2'), controls().textContent], [true, 'Satchel 0/16', T('satchel.hint')]);
+  press('KeyI');
+  eq('I closes it', !!doc.querySelector('.menu-panel'), false);
+  press('Tab');
+  eq('Tab opens it too', !!doc.querySelector('.menu-panel'), true);
+  press('Backspace');
+  eq('Backspace closes it', [!!doc.querySelector('.menu-panel'), controls().textContent], [false, T('dungeon.controls')]);
+
+  let run = dungeon().run;
+  run.enemies = [];
+  press('Digit1'); press('Digit2');
+  eq('1 and 2 use the moves', [run.player.focus.strike, run.player.focus.wave], [14, 7]);
+
+  press('Escape');
+  eq('options pause the dungeon and warn about leaving', [optionsOpen(), text('.options-layer').includes(T('options.dungeonWarning'))], [true, true]);
+  const turn = run.turn;
+  press('Space');
+  eq('no turns pass while paused', run.turn, turn);
+
+  // language change inside the dungeon rebuilds the screen, same run
+  click('Settings'); press('ArrowRight'); press('Escape');
+  eq('language change keeps the same run, in Korean', [dungeon().run === run, run.turn, controls().textContent], [true, turn, T('dungeon.controls', 'ko')]);
+  press('Escape'); click(T('options.settings', 'ko')); press('ArrowRight'); press('Escape');
+
+  // a failing save keeps you in the game
+  const proto = win.Storage.prototype, realSet = proto.setItem;
+  proto.setItem = () => { throw new Error('blocked'); };
+  press('Escape'); click('Save and quit');
+  eq('failed save: stays, says so', [scene(), optionsOpen(), text('.options-layer .status')], ['dungeon', true, T('save.failed')]);
+  proto.setItem = realSet;
+
+  const before = picture(run);
+  click('Save and quit');
+  eq('save and quit goes to the title with a suspend save', [scene(), saved().runInProgress, saved().suspend !== null], ['title', true, true]);
+
+  await boot();
+  eq('Continue is available and focused', [button('Continue').classList.contains('disabled'), text('.title-button.focused')], [false, 'Continue']);
+  press('Enter');
+  await waitFor(() => scene() === 'dungeon', 'the resumed dungeon');
+  run = dungeon().run;
+  eq('the run resumes exactly', picture(run) === before, true);
+  eq('the suspend save is used up on load', [saved().suspend, saved().runInProgress], [null, true]);
+
+  // ---- leaving without saving = failed run ----
+  const wallet = run.inventory.wallet;
+  await boot();
+  press('Enter');
+  eq('reload mid-run: told what was lost', [scene(), text('.lost-panel').includes(`${wallet} G`), saved().inventory.wallet, saved().runInProgress], ['lost', true, 0, false]);
+  press('Enter');
+  eq('then back in the square', scene(), 'town');
+
+  // ---- defeat ----
+  G.main.scenes.go('prep');
+  click(T('prep.enter'));
+  await waitFor(() => scene() === 'dungeon', 'the dungeon again');
+  run = dungeon().run;
+  eq('a new entry counts up (new layout)', saved().runCount, 2);
+  run.items = []; run.inventory = { ...run.inventory, wallet: 55 };
+  run.enemies = [{ id: 900, type: 'brute', x: run.player.x + 1, y: run.player.y, hp: 50, maxHp: 50, sleep: 0 }];
+  run.player.hp = 1;
+  press('Space');
+  eq('defeat shows Results and the save is already written', [scene(), saved().runInProgress, saved().inventory.wallet], ['results', false, 0]);
+  eq('results have no rating or test wording', /rate|rating|playtest/i.test(text('.results')), false);
+  eq('music stops for the end-of-run sound', G.music.currentTrack(), null);
+  press('Enter');
+  eq('back to the square', scene(), 'town');
+
+  // ---- new game over an existing save ----
+  press('Escape'); click('Save and quit');
+  click('New Game');
+  eq('overwriting a save asks first', [scene(), text('.title-menu .warn')], ['title', T('title.confirmNew')]);
+  press('Enter');
+  eq('the safe choice is focused and keeps the save', [all('.title-button').length, saved().name], [4, '지우']);
+  click('New Game'); click(T('title.confirmYes'));
+  press('Enter', 1, doc.querySelector('.name-input'));
+  eq('an empty name uses the default', [scene(), text('.town-title'), saved().name, saved().runCount], ['town', 'Waylight Square · Keeper', '', 0]);
+}
+
+try {
+  await steps();
+  await dungeonSteps();
+  eq('no script errors in the game', errors, []);
+} catch (e) {
+  failN++; lines.push('ERROR ' + e.message + '\n' + (e.stack || ''));
+} finally {
+  restore();
+}
+out.textContent = `RESULT pass=${pass} fail=${failN}\n` + lines.join('\n');
+</script></body></html>

@@ -1,21 +1,21 @@
-import { state, onStateChange } from './core/state.js';
-import * as i18n from './core/i18n.js';
+import { applySettings } from './core/settings.js';
 import { input } from './core/input.js';
 import { SceneManager } from './core/scenes.js';
-import { h } from './ui/dom.js';
+import { initMusic, playMusic } from './core/music.js';
+import { SCENE_MUSIC } from './data/music.js';
+import { toggleOptions, forgetOptions } from './ui/options-menu.js';
 import { titleScene } from './scenes/title.js';
+import { nameScene } from './scenes/name.js';
 import { townScene } from './scenes/town.js';
 import { prepScene } from './scenes/prep.js';
 import { dungeonScene } from './scenes/dungeon.js';
 import { resultsScene } from './scenes/results.js';
-import { dataScene } from './scenes/data.js';
-import * as telemetry from './systems/telemetry.js';
+import { lostScene } from './scenes/lost.js';
 
 const W = 960, H = 640;
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('game');
 const overlay = document.getElementById('overlay');
-const hud = document.getElementById('hud');
 
 // Scale the fixed 960x640 stage to fit the window, keeping aspect ratio.
 function fit() {
@@ -27,28 +27,21 @@ function fit() {
 window.addEventListener('resize', fit);
 fit();
 
-const scenes = new SceneManager({ overlay, canvas, g: canvas.getContext('2d') });
+export const scenes = new SceneManager({ overlay, canvas, g: canvas.getContext('2d') });
 scenes.register('title', titleScene);
+scenes.register('name', nameScene);
 scenes.register('town', townScene);
 scenes.register('prep', prepScene);
 scenes.register('dungeon', dungeonScene);
 scenes.register('results', resultsScene);
-scenes.register('data', dataScene);
+scenes.register('lost', lostScene);
+scenes.onChange(forgetOptions);
+scenes.onChange((name) => playMusic(SCENE_MUSIC[name]));
 
-// HUD: seed and version on every screen except Title (which shows them itself).
-function renderHud() {
-  hud.replaceChildren(
-    h('span', { class: 'hud-item' }, h('span', { i18n: 'hud.seed' }), h('span', { class: 'mono' }, state.seed)),
-    h('span', { class: 'hud-item' }, h('span', { i18n: 'hud.version' }), h('span', { class: 'mono', i18n: 'version.' + state.version })));
-  i18n.apply(hud);
-}
-scenes.onChange((name) => hud.classList.toggle('hidden', name === 'title'));
-onStateChange(renderHud);
-
-i18n.setLang(state.lang);
-renderHud();
+applySettings();                                     // language, volume, controls panel, distortion
+initMusic();                                         // before input, so the first key unlocks sound
 input.init();
-telemetry.installInputCounters();
+input.setOptionsHook(() => toggleOptions(scenes));   // Esc: options in the plaza and dungeon
 scenes.go('title');
 
 function frame() {

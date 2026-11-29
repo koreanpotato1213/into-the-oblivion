@@ -1,6 +1,6 @@
 // Item effects inside the dungeon: use, drop, throw. No DOM.
 // Every function returns { ok, turn, ... }. `turn: true` means the action cost the player's turn.
-// The Toolbox itself is only ever changed through systems/inventory.js.
+// The Satchel itself is only ever changed through systems/inventory.js.
 
 import { ITEM_BY_ID } from '../data/items.js';
 import { MOVES, MOVE_IDS } from '../data/moves.js';
@@ -17,23 +17,15 @@ function consume(run, slot) {
   run.inventory = inv.remove(run.inventory, slot).state;
 }
 
-// Use the item in Toolbox slot `slot`. opts.move: which move an Ether restores (asked for via { needs: 'move' }).
+// Use the item in Satchel slot `slot`. opts.move: which move a Keen Drop restores (asked for via { needs: 'move' }).
 export function useItem(run, slot, opts = {}) {
-  const id = run.inventory.toolbox[slot];
+  const id = run.inventory.satchel[slot];
   if (!id) return fail('empty_slot');
   const fx = ITEM_BY_ID[id].effect;
   const p = run.player;
   if (!fx) { log(run, 'log.cantUse', { itemKey: itemKey(id) }); emit(run, 'error'); return fail('cant_use'); }
 
   switch (fx.type) {
-    case 'restoreHunger': {
-      const before = p.hunger;
-      p.hunger = Math.min(p.maxHunger, p.hunger + fx.amount);
-      consume(run, slot);
-      log(run, 'log.eat', { itemKey: itemKey(id), n: p.hunger - before });
-      emit(run, 'eat');
-      return { ok: true, turn: true };
-    }
     case 'heal': {
       const before = p.hp;
       p.hp = Math.min(p.maxHp, p.hp + fx.amount);
@@ -42,20 +34,20 @@ export function useItem(run, slot, opts = {}) {
       emit(run, 'heal');
       return { ok: true, turn: true };
     }
-    case 'restorePP': {
+    case 'restoreFocus': {
       if (fx.target === 'all') {
-        MOVE_IDS.forEach((m) => { p.pp[m] = MOVES[m].maxPP; });
+        MOVE_IDS.forEach((m) => { p.focus[m] = MOVES[m].maxFocus; });
         consume(run, slot);
-        log(run, 'log.ppAll', { itemKey: itemKey(id) });
-        emit(run, 'pp');
+        log(run, 'log.focusAll', { itemKey: itemKey(id) });
+        emit(run, 'focus');
         return { ok: true, turn: true };
       }
       if (!MOVE_IDS.includes(opts.move)) return { ok: false, turn: false, needs: 'move' };
-      const before = p.pp[opts.move];
-      p.pp[opts.move] = Math.min(MOVES[opts.move].maxPP, before + fx.amount);
+      const before = p.focus[opts.move];
+      p.focus[opts.move] = Math.min(MOVES[opts.move].maxFocus, before + fx.amount);
       consume(run, slot);
-      log(run, 'log.pp', { itemKey: itemKey(id), moveKey: 'move.' + opts.move, n: p.pp[opts.move] - before });
-      emit(run, 'pp');
+      log(run, 'log.focus', { itemKey: itemKey(id), moveKey: 'move.' + opts.move, n: p.focus[opts.move] - before });
+      emit(run, 'focus');
       return { ok: true, turn: true };
     }
     case 'autoRevive':
@@ -73,7 +65,7 @@ export function useItem(run, slot, opts = {}) {
       const [dx, dy] = DIRS[p.facing];
       const target = enemyAt(run, p.x + dx * fx.range, p.y + dy * fx.range);
       emit(run, 'blast');
-      if (target) { log(run, 'log.blast'); damageEnemy(run, target, fx.damage); } else log(run, 'log.blastMiss');
+      if (target) { log(run, 'log.blast', { itemKey: itemKey(id) }); damageEnemy(run, target, fx.damage); } else log(run, 'log.blastMiss', { itemKey: itemKey(id) });
       return { ok: true, turn: true };
     }
     case 'sleepRoom': {
@@ -94,7 +86,7 @@ export function useItem(run, slot, opts = {}) {
 
 // Put the item on the floor under the player (one item per tile).
 export function dropItem(run, slot) {
-  const id = run.inventory.toolbox[slot];
+  const id = run.inventory.satchel[slot];
   if (!id) return fail('empty_slot');
   const p = run.player;
   if (floorItemAt(run, p.x, p.y)) { log(run, 'log.dropNoRoom'); emit(run, 'error'); return fail('no_room'); }
@@ -105,10 +97,10 @@ export function dropItem(run, slot) {
   return { ok: true, turn: true };
 }
 
-// Throw along the facing direction. A Throw Stone damages the first enemy it meets and breaks;
+// Throw along the facing direction. A Sling Pebble damages the first enemy it meets and breaks;
 // anything else (or a miss) lands on the floor where it stops.
 export function throwItem(run, slot) {
-  const id = run.inventory.toolbox[slot];
+  const id = run.inventory.satchel[slot];
   if (!id) return fail('empty_slot');
   const fx = ITEM_BY_ID[id].effect;
   const stone = !!fx && fx.type === 'throw';

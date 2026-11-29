@@ -1,5 +1,5 @@
-// Shop counter: buy one item at a time (paid from the wallet), sell from the Toolbox.
-// The Shop shows only the wallet. It does not show free Toolbox slots or Storage.
+// Shop counter: buy one item at a time (paid from the wallet), sell from the Satchel.
+// The Shop shows only the wallet. It does not show free Satchel slots or Storage.
 
 import { state } from '../core/state.js';
 import { t } from '../core/i18n.js';
@@ -36,14 +36,14 @@ export function openShopMenu(ctx, onClose) {
     {
       el: sell.list,
       emptyKey: 'shop.sellEmpty',
-      getItems: () => state.inventory.toolbox
+      getItems: () => state.inventory.satchel
         .map((id, slot) => ({ id, slot }))
         .filter((e) => e.id !== null)
         .map((e) => ({
           left: name(e.id),
           itemId: e.id,
           right: fmt(ITEM_BY_ID[e.id].sell),
-          onConfirm: () => apply(inv.sell(state.inventory, 'toolbox', e.slot), 'msg.sold', { name: name(e.id), price: fmt(ITEM_BY_ID[e.id].sell) })
+          onConfirm: () => apply(inv.sell(state.inventory, 'satchel', e.slot), 'msg.sold', { name: name(e.id), price: fmt(ITEM_BY_ID[e.id].sell) })
         }))
     }
   ];

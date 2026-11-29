@@ -21,9 +21,9 @@ export function tally(ids) {
   return ITEMS.filter((i) => counts[i.id]).map((i) => ({ id: i.id, n: counts[i.id] }));
 }
 
-// "Save current Toolbox as preset" and the automatic "Last run": valuables are left out.
-export function presetFromToolbox(state) {
-  return sorted(tally(state.toolbox.filter((id) => id !== null && !isValuable(id))).map((e) => ({ id: e.id, qty: e.n })));
+// "Save current Satchel as preset" and the automatic "Last run": valuables are left out.
+export function presetFromSatchel(state) {
+  return sorted(tally(state.satchel.filter((id) => id !== null && !isValuable(id))).map((e) => ({ id: e.id, qty: e.n })));
 }
 
 // Editor +/-. Returns { ok, items } or { ok:false, reason: 'unknown_item' | 'not_allowed' | 'preset_full' }.
@@ -36,15 +36,15 @@ export function adjustItem(items, id, delta, maxTotal) {
   return { ok: true, items: sorted([...items.filter((e) => e.id !== id), { id, qty }]) };
 }
 
-// What the Toolbox is still short of compared with a preset: [{ id, qty }].
+// What the Satchel is still short of compared with a preset: [{ id, qty }].
 export function shortfall(state, items) {
   const have = {};
-  state.toolbox.forEach((id) => { if (id !== null) have[id] = (have[id] || 0) + 1; });
+  state.satchel.forEach((id) => { if (id !== null) have[id] = (have[id] || 0) + 1; });
   return items.map((e) => ({ id: e.id, qty: e.qty - (have[e.id] || 0) })).filter((e) => e.qty > 0);
 }
 
 // Apply a preset, in this order:
-//  1. deposit all valuables, every Toolbox item not in the preset, and any surplus copies
+//  1. deposit all valuables, every Satchel item not in the preset, and any surplus copies
 //  2. withdraw the preset items from Storage
 //  3. buy whatever is still missing while the wallet allows (in preset order)
 //  4. return a summary: { deposited[], withdrawn[], bought[{id,price}], spent, missing[{id,qty,reason}] }
@@ -55,7 +55,7 @@ export function applyPreset(inventory, items) {
 
   // 1. deposit
   const allowance = Object.fromEntries(items.map((e) => [e.id, e.qty]));
-  inventory.toolbox.forEach((id, slot) => {
+  inventory.satchel.forEach((id, slot) => {
     if (id === null) return;
     if (!isValuable(id) && allowance[id] > 0) { allowance[id]--; return; } // keep this copy
     const r = inv.deposit(s, slot);

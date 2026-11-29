@@ -10,7 +10,7 @@ window.addEventListener('error', (e) => { document.getElementById('out').textCon
 //  2. every string key used in the code exists; dynamic key families are complete
 //  3. no hard-coded UI text in the code
 //  4. no banned (original-IP) names or terms in the shipped files
-// "WARN" lines are information for the designer, not failures.
+// "INFO" lines are information for the designer, not failures.
 import { STRINGS, LANGS } from '../data/strings.js';
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
@@ -54,13 +54,16 @@ eq('keys used in code but not defined', [...used].filter((k) => !(k in en)), [])
 const invReasons = [...texts['systems/inventory.js'].matchAll(/fail\('([a-z_]+)'\)/g)].map((m) => m[1]);
 const families = [
   ...ITEMS.map((i) => 'item.' + i.id), ...ENEMIES.map((e) => 'enemy.' + e.id), ...MOVE_IDS.map((m) => 'move.' + m),
-  ...JOBS.map((j) => 'job.' + j.id), 'version.a', 'version.b', 'version.a.desc', 'version.b.desc', 'lang.ko', 'lang.en',
+  ...JOBS.map((j) => 'job.' + j.id), 'lang.ko', 'lang.en',
   ...['defeat', 'cleared', 'escaped'].map((o) => 'results.outcome.' + o),
-  ...['town', 'storage', 'shop', 'jobboard', 'gate', 'prep', 'dungeon'].map((i) => 'tip.' + i),
+  ...['town', 'storage', 'shop', 'jobboard', 'prep', 'dungeon'].map((i) => 'tip.' + i),
+  ...['slow', 'normal', 'fast'].map((s) => 'settings.speed.' + s),
+  ...['master', 'music', 'sfx'].map((k) => 'settings.' + k),
+  ...['bad_chars', 'too_long'].map((r) => 'name.err.' + r),
   ...[...new Set(invReasons)].map((r) => 'err.' + r),
   ...['unknown_item', 'not_allowed', 'preset_full'].map((r) => 'prep.err.' + r)
 ];
-eq('dynamic key families complete (items, enemies, moves, jobs, versions, outcomes, tips, errors)', families.filter((k) => !(k in en) || !(k in ko)), []);
+eq('dynamic key families complete (items, enemies, moves, jobs, outcomes, tips, settings, errors)', families.filter((k) => !(k in en) || !(k in ko)), []);
 const referenced = new Set([...used, ...families]);
 const unused = enKeys.filter((k) => !referenced.has(k));
 lines.push(`INFO keys defined but not referenced anywhere: ${JSON.stringify(unused)}`);
@@ -77,21 +80,22 @@ for (const f of shipped.filter((x) => x.endsWith('.js') && x !== 'data/strings.j
 }
 eq('hard-coded UI text in code', hard, []);
 
-// ---- 4. banned terms (original IP) in shipped files ----
-const banned = /pok[eé]mon|poké|mystery dungeon|rescue team|rtdx|pikachu|kangaskhan|duskull|wigglytuff|chunsoft|game freak|nintendo|treasure town|\bpmd\b|sitrus|\boran\b|gummi|reviver|\bbelly\b/i;
+// ---- 4. banned terms (the reference series and the removed prototype names) in shipped files ----
+const banned = /pok[eé]mon|poké|mystery dungeon|rescue team|rtdx|pikachu|kangaskhan|duskull|wigglytuff|chunsoft|game freak|nintendo|treasure town|\bpmd\b|sitrus|\boran\b|gummi|reviver|\bbelly\b|\bether\b|elixir|escape orb|blast seed|revive seed|slumber orb|sleep orb|gravelerock|big apple|toolbox|\bPP\b|pack\s*(&|and)\s*delve|packdelve/i;
 const bannedHits = [];
-for (const f of shipped) texts[f].split('\n').forEach((line, i) => { if (banned.test(line)) bannedHits.push(`${f}:${i + 1}`); });
+for (const f of shipped.concat(['style.css'])) texts[f].split('\n').forEach((line, i) => { if (banned.test(line)) bannedHits.push(`${f}:${i + 1}`); });
 eq('banned names/terms in shipped files', bannedHits, []);
-const shippedTypes = files.filter((f) => !/\.(js|html|css)$/.test(f));
+
+// the removed A/B test features must not come back
+const removed = /telemetry|playtest|testerId|\.version\b|dataScene|\.csv|state\.seed\s*\)\s*\+|URLSearchParams/i;
+const removedHits = [];
+for (const f of shipped) texts[f].split('\n').forEach((line, i) => { if (removed.test(line)) removedHits.push(`${f}:${i + 1}`); });
+eq('removed prototype features absent from game code', removedHits, []);
+const shippedTypes = files.filter((f) => /\.(png|jpe?g|gif|webp|svg|bmp|ico|mp3|ogg|wav|m4a|ttf|otf|woff2?)$/i.test(f));
 eq('no image/audio/font assets (only code files)', shippedTypes, []);
 const externals = [];
 for (const f of shipped.concat(['style.css'])) for (const m of texts[f].matchAll(/https?:\/\/[^\s'")]+/g)) externals.push(`${f}: ${m[0]}`);
 eq('no external URLs (no CDN, no remote assets)', externals, []);
-
-// WARN: words the reference series also uses (a design decision, not a failure)
-const suspects = /\b(ether|elixir|revive|escape orb|blast seed|big apple|sleep orb|toolbox|PP)\b/i;
-const warn = enKeys.filter((k) => suspects.test(en[k]) && !k.startsWith('tip.') && !k.startsWith('log.')).map((k) => `${k}="${en[k]}"`);
-lines.push(`WARN English strings with terms that also appear in the reference series (item names, Toolbox, PP): ${warn.length} -> ${warn.slice(0, 40).join(' | ')}`);
 
 document.getElementById('out').textContent = `RESULT pass=${pass} fail=${failN}\n` + lines.join('\n');
 </script></body></html>

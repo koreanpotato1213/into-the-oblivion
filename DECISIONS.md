@@ -490,6 +490,70 @@ Entries above belong to the "Pack & Delve" A/B prototype and are kept as history
 - **Decision:** The whole of `DESIGN.md` is approved, including everything that was still labelled PROPOSED (the user was shown the list of what that covered). No `/dist` build for Phase 0, because the code is still the old prototype. Next: Phase 1.
 - **Decided by:** User
 - **Alternatives:** Request changes first; build `/dist` now.
+### D-058: Phase 1: food and hunger removed now
+- **Date:** 2026-11-30
+- **Decision:** Apple and Big Apple are deleted and hunger is switched off in Phase 1. Sanity arrives in Phase 4.
+- **Alternatives:** Keep hunger with renamed food until Phase 4.
+- **Decided by:** User.
+- **Why:** The approved design has no food items.
+
+### D-059: Phase 1: items and places
+- **Date:** 2026-11-30
+- **Decision:** The 10 items that already exist now carry their approved names. The 5 Sanity and counter items are added in Phase 4.
+  The town counters use the approved place names; the screen title is Waylight Square.
+- **Alternatives:** Add the 5 new items now with no effect.
+- **Decided by:** AI.
+- **Why:** An item that does nothing would confuse a tester.
+
+### D-060: Phase 1: gate, keys and removed URL options
+- **Date:** 2026-11-30
+- **Decision:** The Threshold opens the Prep screen directly (the old gate menu is gone). J and K no longer use moves; 1 and 2 do.
+  Backspace or X closes menus; Esc is the options menu everywhere in the plaza (including counter menus and Prep) and the dungeon.
+  On the title and name screens Esc means "back". The `?v`, `?seed` and `?lang` URL options are removed.
+- **Alternatives:** Keep J/K as extra move keys; keep a confirm menu at the gate.
+- **Decided by:** AI (Esc and I/Tab come from the brief).
+- **Why:** One key per job keeps the controls panel short.
+
+### D-061: Phase 1: when the game saves
+- **Date:** 2026-11-30
+- **Decision:** Saved on: arriving in the plaza, entering the dungeon (marked "run in progress"), the end of a run (before Results),
+  and "Save and quit". A suspend save is used up when loaded. A failed run found on Continue empties the Satchel and wallet and
+  shows what was lost. The accepted job stays accepted (job failure rules come in Phase 6). A save that cannot be written shows a
+  warning, and "Save and quit" then stays in the game.
+- **Alternatives:** Save only on arriving in the plaza (would let a reload undo a defeat).
+- **Decided by:** AI, following the user's D4 answer.
+- **Why:** Closing the page must not be a free way to undo a bad run.
+
+### D-062: Phase 1: name, title and settings details
+- **Date:** 2026-11-30
+- **Decision:** Names take Korean letters, English letters, digits and spaces, up to 10 (in `balance.js`); empty means Keeper / 지기.
+  New Game over a save asks first. The pixel logo is in English in both languages. "Reduce distortion" stops screen shake and
+  flashing now. Music volume and text speed are stored but do nothing until music and dialogue exist (the screen says so).
+  Credits name no person yet.
+- **Alternatives:** Allow any characters; hide the two settings that have no effect yet.
+- **Decided by:** AI (name length and default approved in D-057).
+- **Why:** The brief lists these settings for Phase 1.
+
+### D-063: Phase 1: old tests and GitHub Pages files removed
+- **Date:** 2026-11-30
+- **Decision:** The old UI test pages are replaced by `tests/ui.html`, which plays the real game with key presses; rules tests are in
+  `tests/run.mjs`. `build/github-pages/`, `build/make-pages.ps1`, `GITHUB_PAGES.md` and the old zip are deleted (they remain in Git
+  history). New: `build/make-dist.ps1` for Netlify. Browser storage keys now start with `oblivion.`.
+- **Alternatives:** Patch the old test pages one by one; keep the Pages files.
+- **Decided by:** AI (never using GitHub Pages is the user's rule).
+- **Why:** The old pages tested screens that no longer exist.
+### D-064: Phase 1 addition: credits name, music and sound effects
+- **Date:** 2026-11-30
+- **Decision (user):** Credits show "koreanpotato". The game gets music and sound effects now. This replaces the parts of D-062
+  that said Credits name no one and that music volume has no effect.
+- **Decision (AI):** All sound is original, written as data (`data/music.js`, `data/sounds.js`) and generated with WebAudio.
+  Three looping tracks: title (also name entry), Waylight Square (also Prep) and dungeon. Results and the lost-run screen are
+  silent so the end-of-run sound is heard. Music starts after the first key press or click (browser rule), keeps playing under
+  the options menu so the volume can be judged, and pauses while the tab is hidden. Mix levels are in `balance.js`.
+  The single dungeon track is a stand-in: Phase 5 gives each themed dungeon its own cue.
+- **Alternatives:** Wait for Phase 5 for music; use audio files (would break the original, code-only rule unless self-made).
+- **Checked:** `tests/audio.html` renders each track and effect and checks it is audible and does not clip. Nobody has listened
+  to it yet: the user judges how it sounds.
 ## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
 
 These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.

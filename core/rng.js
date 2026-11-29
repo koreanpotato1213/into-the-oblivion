@@ -12,7 +12,7 @@ export function hashSeed(str) {
   return h >>> 0;
 }
 
-// Only used to pick the default seed string; it is then shown and logged.
+// Only used to pick a new game's seed. The seed is internal (never shown to the player).
 export function randomSeedString() {
   try {
     const a = new Uint32Array(1);

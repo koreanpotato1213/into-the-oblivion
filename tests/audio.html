@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>audio render tests</title></head>
+<body><pre id="out">running...</pre>
+<script type="module">
+// Dev-only: renders every track and sound effect offline (silently) with the game's own audio code,
+// and checks that each one makes sound and does not clip. It cannot judge how they sound.
+// Open http://localhost:8080/tests/audio.html
+import { TRACKS } from '../data/music.js';
+import { BALANCE } from '../data/balance.js';
+import { SFX, playSound } from '../core/audio.js';
+import { compiledTrack, playNote } from '../core/music.js';
+
+const out = document.getElementById('out');
+let pass = 0, failN = 0; const lines = [];
+const check = (name, ok, info) => { if (ok) pass++; else { failN++; lines.push(`FAIL ${name}: ${info}`); } };
+const RATE = 22050;
+async function render(seconds, volume, schedule) {
+  const c = new OfflineAudioContext(1, Math.ceil(RATE * seconds), RATE);
+  const bus = c.createGain(); bus.gain.value = volume; bus.connect(c.destination);
+  schedule(c, bus);
+  // A request stays in flight while rendering, so a headless test runner's fast clock waits for it.
+  let done = false;
+  const keepAlive = (async () => { while (!done) await fetch('/index.html', { cache: 'no-store' }); })();
+  const data = (await c.startRendering()).getChannelData(0);
+  done = true;
+  await keepAlive;
+  out.textContent += '.';
+  let peak = 0, sum = 0;
+  for (const s of data) { peak = Math.max(peak, Math.abs(s)); sum += s * s; }
+  return { peak, rms: Math.sqrt(sum / data.length), data };
+}
+
+try {
+  for (const name of Object.keys(TRACKS)) {
+    const music = compiledTrack(name);
+    const length = music.steps * music.stepSeconds;
+    const r = await render(length + 0.2, BALANCE.audio.musicVolume, (c, bus) => {
+      for (const e of music.events) playNote(c, bus, TRACKS[name], music, e, e.step * music.stepSeconds);
+    });
+    check(`music ${name}`, r.rms > 0.003 && r.peak < 0.9, `peak ${r.peak.toFixed(3)} rms ${r.rms.toFixed(4)}`);
+    lines.push(`INFO music ${name}: ${length.toFixed(1)} s loop, peak ${r.peak.toFixed(3)}, rms ${r.rms.toFixed(4)}`);
+  }
+  const levels = [];
+  for (const [name, parts] of Object.entries(SFX)) {
+    const r = await render(1.2, BALANCE.audio.sfxVolume, (c, bus) => { for (const n of parts) playSound(c, bus, n, n.at); });
+    check(`sound ${name}`, r.peak > 0.01 && r.peak < 0.9, `peak ${r.peak.toFixed(3)}`);
+    levels.push(`${name} ${r.peak.toFixed(2)}`);
+  }
+  lines.push('INFO sound effect peaks: ' + levels.join(', '));
+} catch (e) {
+  failN++; lines.push('ERROR ' + e.message);
+}
+document.getElementById('out').textContent = `RESULT pass=${pass} fail=${failN}\n` + lines.join('\n');
+</script></body></html>

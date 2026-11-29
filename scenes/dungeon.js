@@ -2,13 +2,17 @@
 // (run.js turn engine, dungeon-gen.js, combat.js, ai.js, itemfx.js, inventory.js).
 //
 // Layout (960x640): map 40x28 tiles at 20px = 800x560, message log under it, status panel on the right.
-// Keys: arrows/WASD move or turn (turning toward a wall or enemy is free), 1/J Strike, 2/K Wave,
-// Space wait, Esc Toolbox. Moving into an enemy never attacks (there is no free attack).
+// Keys: arrows/WASD move or turn (turning toward a wall or enemy is free), 1 Strike, 2 Wave,
+// Space wait, I or Tab Satchel, Esc options. Moving into an enemy never attacks (no free attack).
+// Entering marks the save "run in progress"; "Save and quit" writes a suspend save.
 
 import { h } from '../ui/dom.js';
 import { t } from '../core/i18n.js';
 import { input } from '../core/input.js';
-import { state, noteRunFinished } from '../core/state.js';
+import { state } from '../core/state.js';
+import { Rng } from '../core/rng.js';
+import { persist } from '../ui/persist.js';
+import { serializeRun } from '../systems/suspend.js';
 import { MOVES, MOVE_IDS } from '../data/moves.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import { ITEM_BY_ID } from '../data/items.js';
@@ -16,8 +20,7 @@ import { JOB_BY_ID } from '../data/jobs.js';
 import { DIRS, FLOOR } from '../systems/grid.js';
 import { createRun, act, applyOutcome, runRng } from '../systems/run.js';
 import * as inv from '../systems/inventory.js';
-import * as telemetry from '../systems/telemetry.js';
-import { openToolboxMenu } from '../ui/toolbox-menu.js';
+import { openSatchelMenu } from '../ui/satchel-menu.js';
 import { sfx } from '../core/audio.js';
 import { CATEGORY_STYLE } from '../data/categories.js';
 import { BALANCE } from '../data/balance.js';
@@ -27,7 +30,7 @@ import { flash, reducedMotion } from '../ui/feedback.js';
 
 const T = 20;                       // tile size in px
 const LOG_LINES = 4;
-const PP_KEYS = { strike: '1/J', wave: '2/K' }; // shown next to each move's PP
+const FOCUS_KEYS = { strike: '1', wave: '2' }; // the key shown next to each move
 
 const COLORS = {
   floorSeen: '#1f2431', floorVisible: '#2b3245', wall: '#3a4254',
@@ -76,33 +79,44 @@ function drawEnemy(g, e) {
 }
 
 export const dungeonScene = {
-  enter(ctx) {
-    const job = state.job ? JOB_BY_ID[state.job] : null;
-    // Telemetry: entering the dungeon stops the prep clock. Each run gets its own dungeon
-    // (seed + run number), so run 4 is not a replay of run 1.
-    this.prep = telemetry.endPrep();
-    this.entryToolbox = state.inventory.toolbox.slice();
-    const run = createRun({ rng: runRng(state.rng, telemetry.peekRunIndex()), inventory: state.inventory, job });
+  pause() {
+    return {
+      inDungeon: true,
+      // suspend save: the exact run; it is used up when loaded
+      saveAndQuit: () => persist({ runInProgress: true, inventory: this.run.inventory, suspend: serializeRun(this.run) }),
+      relocalize: () => this.ctx.scenes.go('dungeon', { run: this.run })
+    };
+  },
+
+  enter(ctx, params) {
+    this.ctx = ctx;
+    let run = params && params.run;
+    if (!run) {
+      // a new entry: its own layout (seed + entry number), and the save is marked "run in progress"
+      state.runCount++;
+      const job = state.job ? JOB_BY_ID[state.job] : null;
+      run = createRun({ rng: runRng(new Rng(state.seed), state.runCount), inventory: state.inventory, job });
+      persist({ runInProgress: true });
+    }
     this.run = run;
     this.finished = false;
 
     // ---- DOM: status panel (right) and message log (below the map) ----
     const hp = bar('dungeon.hp', 'hp');
-    const hunger = bar('dungeon.hunger', 'hunger');
-    const ppEls = Object.fromEntries(MOVE_IDS.map((m) => [m, h('div', { class: 'pp' })]));
+    const focusEls = Object.fromEntries(MOVE_IDS.map((m) => [m, h('div', { class: 'focus' })]));
     const floorEl = h('div', { class: 'floorline' });
-    const toolboxEl = h('div', {});
+    const satchelEl = h('div', {});
     const targetEl = h('div', { class: 'note' });
     const logEl = h('div', { class: 'dlog' });
     ctx.overlay.append(
       h('div', { class: 'dpanel' },
         h('h2', { i18n: 'dungeon.title' }),
-        floorEl, hp.row, hunger.row,
-        h('div', { class: 'pps' }, ...MOVE_IDS.map((m) => ppEls[m])),
-        toolboxEl, targetEl),
+        floorEl, hp.row,
+        h('div', { class: 'focuses' }, ...MOVE_IDS.map((m) => focusEls[m])),
+        satchelEl, targetEl),
       logEl);
     this.shakeUntil = 0;   // screen shake end time (ms)
-    this.fullUntil = 0;    // "Toolbox full" flash end time (ms)
+    this.fullUntil = 0;    // "Satchel full" flash end time (ms)
 
     const logText = (e) => {
       const params = {};
@@ -117,15 +131,13 @@ export const dungeonScene = {
       floorEl.textContent = t('dungeon.floor', { n: run.floor, max: run.cfg.floors });
       hp.value.textContent = `${p.hp}/${p.maxHp}`;
       hp.fill.style.width = (100 * p.hp / p.maxHp) + '%';
-      hunger.value.textContent = `${p.hunger}/${p.maxHunger}`;
-      hunger.fill.style.width = (100 * p.hunger / p.maxHunger) + '%';
       MOVE_IDS.forEach((m) => {
-        ppEls[m].textContent = t('dungeon.ppLine', { keys: PP_KEYS[m], move: t('move.' + m), cur: p.pp[m], max: MOVES[m].maxPP });
-        ppEls[m].classList.toggle('empty', p.pp[m] === 0);
+        focusEls[m].textContent = t('dungeon.focusLine', { keys: FOCUS_KEYS[m], move: t('move.' + m), cur: p.focus[m], max: MOVES[m].maxFocus });
+        focusEls[m].classList.toggle('empty', p.focus[m] === 0);
       });
       const i = run.inventory;
-      toolboxEl.textContent = t('dungeon.toolbox', { used: i.toolbox.length - inv.freeSlots(i), total: i.toolbox.length });
-      toolboxEl.classList.toggle('full', inv.isFull(i));
+      satchelEl.textContent = t('dungeon.satchel', { used: i.satchel.length - inv.freeSlots(i), total: i.satchel.length });
+      satchelEl.classList.toggle('full', inv.isFull(i));
       const st = run.targetTaken ? 'dungeon.targetHave' : (run.floor === run.cfg.targetFloor ? 'dungeon.targetFind' : 'dungeon.targetNone');
       targetEl.textContent = t('dungeon.target', { state: t(st) });
       logEl.replaceChildren(...run.log.slice(-LOG_LINES).map((e) => h('div', {}, logText(e))));
@@ -137,12 +149,7 @@ export const dungeonScene = {
       state.inventory = out.inventory;
       if (out.result.outcome === 'cleared' && run.job) state.job = null;
       state.lastResult = out.result;
-      state.lastRowIndex = telemetry.recordRun({
-        testerId: state.testerId, version: state.version, lang: state.lang, seed: state.seed,
-        prep: this.prep, toolbox: this.entryToolbox, result: out.result
-      });
-      noteRunFinished();
-      console.info('[PackDelve] run end', out.result);
+      persist();   // the run is over: clears "run in progress" before Results is shown
       ctx.scenes.go('results');
     };
 
@@ -152,7 +159,7 @@ export const dungeonScene = {
         sfx(ev);
         if (ev === 'damage' || ev === 'blast') this.shakeUntil = performance.now() + BALANCE.feedback.shakeMs;
         if (ev === 'damage') flash(hp.row);
-        if (ev === 'full') { this.fullUntil = performance.now() + BALANCE.feedback.fullFlashMs; flash(toolboxEl); }
+        if (ev === 'full') { this.fullUntil = performance.now() + BALANCE.feedback.fullFlashMs; flash(satchelEl); }
       }
     };
 
@@ -169,8 +176,8 @@ export const dungeonScene = {
       else if (action === 'move1') perform({ type: 'strike' });
       else if (action === 'move2') perform({ type: 'wave' });
       else if (action === 'wait') perform({ type: 'wait' });
-      else if (action === 'cancel') {
-        openToolboxMenu(ctx, run, {
+      else if (action === 'satchel') {
+        openSatchelMenu(ctx, run, {
           perform,
           onClose: () => { if (this.finished) return; input.setHandler(handler); refresh(); }
         });
@@ -199,11 +206,11 @@ export const dungeonScene = {
     this.drawMap(g);
     g.restore();
 
-    // flashing "Toolbox full" above the player
+    // flashing "Satchel full" above the player
     if (now < this.fullUntil) {
       const p = run.player;
       const on = Math.floor(now / 140) % 2 === 0;
-      const label = t('log.toolboxFull');
+      const label = t('log.satchelFull');
       g.font = 'bold 15px "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
       g.textAlign = 'center';
       g.textBaseline = 'middle';

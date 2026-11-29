@@ -1,37 +1,39 @@
-// Town scene (Version A baseline): walk to a counter, press Enter, use that counter's own menu.
-// Only one menu can be open at a time. No screen shows the whole kit (Toolbox + Storage + money).
-// Esc does nothing here (no accidental exit); reload the page to return to the Title.
+// Waylight Square: walk to a place, press Enter. The Threshold (dungeon gate) opens the Prep screen,
+// which is the normal way to prepare; the other counters stay available. Returning here auto-saves.
 
 import { h } from '../ui/dom.js';
 import { input } from '../core/input.js';
 import { t } from '../core/i18n.js';
+import { displayName } from '../core/state.js';
 import { TOWN } from '../data/town.js';
-import * as telemetry from '../systems/telemetry.js';
 import { sfx } from '../core/audio.js';
 import { setControls } from '../ui/controls.js';
 import { showTip } from '../ui/tips.js';
+import { persist } from '../ui/persist.js';
 import { openStorageMenu } from '../ui/storage-menu.js';
 import { openShopMenu } from '../ui/shop-menu.js';
 import { openJobBoardMenu } from '../ui/jobboard-menu.js';
-import { openGateMenu } from '../ui/gate-menu.js';
 
 const T = 40;                 // tile size in px
 const OX = 80, OY = 40;       // map origin on the 960x640 stage (20x14 tiles = 800x560)
 const FONT = '14px "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const MENUS = { storage: openStorageMenu, shop: openShopMenu, jobboard: openJobBoardMenu, gate: openGateMenu };
+const MENUS = { storage: openStorageMenu, shop: openShopMenu, jobboard: openJobBoardMenu };
 
 const inRect = (x, y, r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 const counterAt = (x, y) => TOWN.counters.find((c) => inRect(x, y, c)) || null;
 
 export const townScene = {
-  enter(ctx) {
-    this.player = { x: TOWN.start.x, y: TOWN.start.y };
+  enter(ctx, params) {
+    this.ctx = ctx;
+    const from = (params && params.pos) || TOWN.start;
+    this.player = { x: from.x, y: from.y };
     this.menuOpen = false;
+    persist();   // auto-save on returning to the plaza
 
     const prompt = h('div', { class: 'town-prompt' });
     ctx.overlay.append(
-      h('div', { class: 'town-title', i18n: 'town.title' }),
+      h('div', { class: 'town-title' }, `${t('town.title')} · ${displayName()}`),
       prompt);
     setControls('town.hint');
     showTip(ctx, 'town');
@@ -58,16 +60,15 @@ export const townScene = {
         if (nx < 0 || ny < 0 || nx >= TOWN.cols || ny >= TOWN.rows || counterAt(nx, ny)) return;
         this.player.x = nx; this.player.y = ny;
         sfx('move');
-        if (!inRect(nx, ny, TOWN.home)) telemetry.startPrep(); // prep clock starts when you leave Home
         updatePrompt();
       } else if (action === 'confirm') {
         const c = nearby();
         if (!c) return;
+        sfx('confirm');
+        if (c.id === 'gate') { ctx.scenes.go('prep'); return; }
         this.menuOpen = true;
         prompt.textContent = '';
         ctx.overlay.classList.add('menu-open');
-        telemetry.noteMenuOpened();
-        sfx('confirm');
         showTip(ctx, c.id);   // first-time tip for this counter
         MENUS[c.id](ctx, () => {   // onClose: back to walking
           this.menuOpen = false;
@@ -82,6 +83,13 @@ export const townScene = {
     updatePrompt();
   },
 
+  pause() {
+    return {
+      inDungeon: false,
+      saveAndQuit: () => persist(),
+      relocalize: () => this.ctx.scenes.go('town', { pos: { ...this.player } })
+    };
+  },
   render(g) {
     g.fillStyle = '#1b2a22';
     g.fillRect(OX, OY, TOWN.cols * T, TOWN.rows * T);

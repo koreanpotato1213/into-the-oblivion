@@ -176,8 +176,8 @@ repository, then start the next phase.
   text, so the user decided: keep this repository private and publish from a new one with clean history.
 
 ## Environment notes
-- Project path (copy it, never retype it): `C:\Users\kille\OneDrive\바탕 화면\Games Made\RTDX_AI_Portfolio` (renamed in Phase 1).
-  In PowerShell: `Join-Path ([Environment]::GetFolderPath('Desktop')) 'Games Made\RTDX_AI_Portfolio'`. It stays in OneDrive.
+- Project path (copy it, never retype it): `C:\Users\kille\OneDrive\바탕 화면\Games Made\Into_The_Oblivion`.
+  In PowerShell: `Join-Path ([Environment]::GetFolderPath('Desktop')) 'Games Made\Into_The_Oblivion'`. It stays in OneDrive.
 - Shell is Windows PowerShell 5.1 (no `&&`). Git and the GitHub CLI are installed and signed in.
 - ES modules do not load from `file://`. Dev server: `powershell -ExecutionPolicy Bypass -File serve.ps1`, then
   `http://localhost:8080/`. Python and Node were not installed when last checked.

@@ -1,7 +1,7 @@
-// Version B only: the Prep screen at the Dungeon Gate. One screen with presets, Toolbox,
-// Storage, Shop prices and money. Every item/money change goes through systems/inventory.js
-// (directly, or via systems/prep.js applyPreset), the same functions the Version A town menus use.
-// Version A never shows this scene (guard redirects to the dungeon).
+// The Prep screen at the Threshold (dungeon gate): the normal way to prepare. One screen with
+// presets, Satchel, Storage, Shop prices and money. Every item/money change goes through
+// systems/inventory.js (directly, or via systems/prep.js applyPreset), the same functions the
+// town counters use.
 
 import { h } from '../ui/dom.js';
 import { flash } from '../ui/feedback.js';
@@ -15,15 +15,22 @@ import { ITEMS, ITEM_BY_ID } from '../data/items.js';
 import { BALANCE } from '../data/balance.js';
 import * as inv from '../systems/inventory.js';
 import * as prep from '../systems/prep.js';
-import * as telemetry from '../systems/telemetry.js';
+import { persist } from '../ui/persist.js';
+import { TOWN } from '../data/town.js';
 
 const EDITABLE = ITEMS.filter((i) => i.category !== 'valuables');
 
+const GATE = TOWN.counters.find((c) => c.id === 'gate');
+const AT_GATE = Object.freeze({ x: GATE.x, y: GATE.y + GATE.h });   // where you step back to in the square
+
 export const prepScene = {
-  guard() { return state.version === 'b' ? null : 'dungeon'; },
+  pause() {
+    return { inDungeon: false, saveAndQuit: () => persist(), relocalize: () => this.ctx.scenes.go('prep') };
+  },
 
   enter(ctx) {
-    telemetry.noteMenuOpened(); // the Prep screen counts as a menu opened
+    this.ctx = ctx;
+    const toTown = () => ctx.scenes.go('town', { pos: { ...AT_GATE } });
     const name = (id) => t('item.' + id);
     const fmt = (n) => t('money.fmt', { n });
     const sep = t('prep.listSep');
@@ -44,7 +51,7 @@ export const prepScene = {
 
     // ---- DOM ------------------------------------------------------------
     const left = column(t('prep.presets'));
-    const toolbox = column('');
+    const satchel = column('');
     const storage = column(t('storage.storage'));
     const shop = column(t('prep.shop'));
     const money = column(t('storage.money'));
@@ -58,7 +65,7 @@ export const prepScene = {
     renameInput.placeholder = t('prep.namePlaceholder');
     left.col.insertBefore(renameInput, left.list);
     left.col.classList.add('prep-left');
-    [toolbox, storage, shop].forEach((c) => c.col.classList.add('prep-col'));
+    [satchel, storage, shop].forEach((c) => c.col.classList.add('prep-col'));
     money.col.classList.add('prep-money');
 
     const preview = h('p', { class: 'preview' });
@@ -72,7 +79,7 @@ export const prepScene = {
         h('div', { class: 'prep-body' },
           left.col,
           h('div', { class: 'prep-right' },
-            h('div', { class: 'prep-cols' }, toolbox.col, storage.col, shop.col, money.col),
+            h('div', { class: 'prep-cols' }, satchel.col, storage.col, shop.col, money.col),
             h('div', { class: 'prep-info' }, preview, summaryEl))),
         status,
         null));
@@ -94,7 +101,6 @@ export const prepScene = {
       applied = items;
       summary = r.summary;
       say(t('prep.msg.applied', { name: presetName(selected) }));
-      telemetry.notePresetApply();
     };
 
     const doSave = () => {
@@ -104,10 +110,9 @@ export const prepScene = {
         if (slot === 0) { say(t('prep.err.noFreeSlot'), true); return false; }
       }
       const existing = slotOf(slot);
-      state.presets[slot - 1] = { name: existing ? existing.name : '', items: prep.presetFromToolbox(state.inventory) };
+      state.presets[slot - 1] = { name: existing ? existing.name : '', items: prep.presetFromSatchel(state.inventory) };
       selected = slot;
       say(t('prep.msg.saved', { name: presetName(slot) }));
-      telemetry.notePresetEdit();
     };
 
     const doEdit = () => {
@@ -123,26 +128,26 @@ export const prepScene = {
       renameInput.value = slotOf(slot).name;
       renameInput.classList.remove('hidden');
       renameInput.focus();
-      const finish = () => { renameInput.classList.add('hidden'); renameInput.blur(); menu.activate(); menu.render(); };
+      setControls('prep.rename.hint');
+      const finish = () => { renameInput.classList.add('hidden'); renameInput.blur(); setControls('prep.hint'); menu.activate(); menu.render(); };
       input.setHandler((a) => {
         if (a === 'confirm') {
           slotOf(slot).name = renameInput.value.trim().slice(0, BALANCE.prep.nameMaxLength);
           finish();
           say(t('prep.msg.renamed', { name: presetName(slot) }));
-          telemetry.notePresetEdit();
         } else if (a === 'cancel') finish();
       });
     };
 
     const doEnter = () => {
-      state.lastRun = { items: prep.presetFromToolbox(state.inventory) }; // automatic "Last run"
+      state.lastRun = { items: prep.presetFromSatchel(state.inventory) }; // automatic "Last run"
       ctx.scenes.go('dungeon');
     };
 
     // ---- preset editor (+/-) -------------------------------------------
     const openEditor = (slot) => {
       const p = slotOf(slot);
-      const max = state.inventory.toolbox.length;
+      const max = state.inventory.satchel.length;
       const list = column(t('prep.edit.title', { name: presetName(slot) }));
       const total = h('p', { class: 'note' });
       const shell = createShell(ctx, 'prep.title', [h('div', { class: 'cols' }, list.col), total], 'prep.edit.hint', t('prep.edit.title', { name: presetName(slot) }));
@@ -150,10 +155,7 @@ export const prepScene = {
       const qty = (id) => (p.items.find((e) => e.id === id) || { qty: 0 }).qty;
       const change = (id, d) => {
         const r = prep.adjustItem(p.items, id, d, max);
-        if (r.ok) {
-          if (prep.presetTotal(r.items) !== prep.presetTotal(p.items)) telemetry.notePresetEdit(); // only real changes
-          p.items = r.items; shell.say('');
-        } else shell.say(t('prep.err.' + r.reason, { max }), true);
+        if (r.ok) { p.items = r.items; shell.say(''); } else shell.say(t('prep.err.' + r.reason, { max }), true);
       };
       const close = () => { shell.remove(); menu.activate(); menu.render(); };
       const spin = (id) => h('span', { class: 'qty' },
@@ -209,15 +211,15 @@ export const prepScene = {
       rows.push({ left: t('prep.rename'), onConfirm: doRename });
       rows.push({ skip: true, node: warningNode() });
       rows.push({ left: t('prep.enter'), cls: 'primary', onConfirm: doEnter });
-      rows.push({ left: t('common.toTown'), onConfirm: () => ctx.scenes.go('town') });
+      rows.push({ left: t('common.toTown'), onConfirm: toTown });
       return rows;
     };
 
     const zones = [
       { el: left.list, getItems: leftItems },
       {
-        el: toolbox.list,
-        getItems: () => state.inventory.toolbox.map((id, slot) => id
+        el: satchel.list,
+        getItems: () => state.inventory.satchel.map((id, slot) => id
           ? { left: name(id), itemId: id, onConfirm: () => apply(inv.deposit(state.inventory, slot), 'msg.deposited', { name: name(id) }) }
           : { left: t('storage.emptySlot'), muted: true, onConfirm: () => { say(t('err.empty_slot'), true); return false; } })
       },
@@ -264,7 +266,7 @@ export const prepScene = {
     const menu = new ZoneMenu(zones, {
       afterRender: () => {
         const s = state.inventory;
-        toolbox.title.textContent = t('storage.toolbox', { used: s.toolbox.length - inv.freeSlots(s), total: s.toolbox.length });
+        satchel.title.textContent = t('storage.satchel', { used: s.satchel.length - inv.freeSlots(s), total: s.satchel.length });
         wallet.textContent = t('money.wallet', { n: fmt(s.wallet) });
         bank.textContent = t('money.bank', { n: fmt(s.bank) });
         renderInfo();
@@ -273,7 +275,7 @@ export const prepScene = {
         const f = zi === 0 && item && item.presetIndex !== undefined ? item.presetIndex : null;
         if (f !== focusPreset) { focusPreset = f; renderInfo(); }
       },
-      onCancel: () => ctx.scenes.go('town')
+      onCancel: toTown
     });
   }
 };

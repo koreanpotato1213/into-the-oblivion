@@ -1,6 +1,7 @@
 // ZoneMenu: one or more side-by-side lists ("zones") with a single cursor.
 //   Up/Down moves in the active list (wraps), Left/Right switches list (or, on a row that
-//   defines onLeft/onRight, acts on that row), Enter confirms, Esc calls onCancel.
+//   defines onLeft/onRight, acts on that row), Enter confirms, Backspace/X calls onCancel.
+//   (Esc belongs to the options menu.)
 //   Mouse: hover focuses, click confirms.
 // zone = { el, getItems(): item[], emptyKey? }
 // item = { left, right? (string or Node), itemId? (shows the category colour + shape), muted?, cls?,
@@ -108,6 +109,7 @@ export class ZoneMenu {
     }
     else if (action === 'confirm') this.confirm();
     else if (action === 'cancel' && this.opts.onCancel) { sfx('cancel'); this.opts.onCancel(); }
+    else if (action === 'satchel' && this.opts.onSatchel) { sfx('cancel'); this.opts.onSatchel(); }
   }
 }
 

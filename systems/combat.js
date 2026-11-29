@@ -1,4 +1,4 @@
-// Combat rules: the player's moves (PP-limited, no free attack) and enemy attacks. No DOM.
+// Combat rules: the player's moves (Focus-limited, no free attack) and enemy attacks. No DOM.
 // "Adjacent" means the 4 orthogonal tiles.
 
 import { MOVES } from '../data/moves.js';
@@ -30,16 +30,16 @@ export function enemyAttack(run, enemy) {
   emit(run, 'damage');
 }
 
-// Strike: front tile. Wave: every adjacent tile. Costs 1 PP; with 0 PP nothing happens and no turn is spent.
+// Strike: front tile. Wave: every adjacent tile. Costs 1 Focus; with 0 Focus nothing happens and no turn is spent.
 export function useMove(run, moveId) {
   const move = MOVES[moveId];
   const p = run.player;
-  if (p.pp[moveId] <= 0) {
-    log(run, 'log.noPP', { moveKey: 'move.' + moveId });
+  if (p.focus[moveId] <= 0) {
+    log(run, 'log.noFocus', { moveKey: 'move.' + moveId });
     emit(run, 'error');
-    return { ok: false, reason: 'no_pp', turn: false };
+    return { ok: false, reason: 'no_focus', turn: false };
   }
-  p.pp[moveId]--;
+  p.focus[moveId]--;
   emit(run, moveId);
   const spots = move.shape === 'front'
     ? [DIRS[p.facing]]

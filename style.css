@@ -180,8 +180,8 @@ input.hidden { display: none; }
 .bar .fill { height: 100%; }
 .bar .fill.hp { background: #e06c75; }
 .bar .fill.hunger { background: #e5a04a; }
-.pps { display: flex; flex-direction: column; gap: 2px; }
-.pp.empty { color: #ff8a7a; }
+.focuses { display: flex; flex-direction: column; gap: 2px; }
+.focus.empty { color: #ff8a7a; }
 .dpanel .full { color: #ff8a7a; font-weight: 700; }
 .dpanel .note { font-size: 12px; }
 .help { margin-top: auto; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
@@ -244,8 +244,46 @@ button.item .name { display: inline-flex; align-items: center; gap: 7px; min-wid
 .dot-triangle { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .dot-hexagon { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
 
-/* Flashing feedback (errors, damage, "Toolbox full") */
+/* Flashing feedback (errors, damage, "Satchel full") */
 @keyframes flashAnim { 0%, 33%, 66% { background: #c0392b; color: #fff; } 16%, 50%, 83%, 100% { background: transparent; } }
 .flash { animation: flashAnim 0.9s linear 1; border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; background: #c0392b; color: #fff; } }
-.pp { font-size: 12px; white-space: nowrap; }
+.focus { font-size: 12px; white-space: nowrap; }
+
+/* Title screen and name entry */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.title-root { position: absolute; inset: 0; }
+.title-menu { position: absolute; left: 330px; width: 300px; top: 326px; display: flex; flex-direction: column; gap: 10px; }
+.title-menu.wide-menu { left: 260px; width: 440px; }
+.title-menu .warn { text-align: center; background: rgba(20, 10, 14, 0.9); }
+button.title-button { text-align: center; background: rgba(30, 28, 48, 0.9); font-size: 17px; }
+button.title-button.focused { background: #3a335c; }
+.title-panel { position: absolute; left: 200px; top: 60px; width: 560px; background: rgba(22, 22, 36, 0.95); }
+.name-row { grid-template-columns: 1fr 60px; }
+.name-count.over { color: #ff8a7a; }
+
+/* Settings, options menu, key list */
+.menu.settings { gap: 4px; }
+.row.setting { grid-template-columns: 170px 1fr; padding: 5px 8px; }
+.setting-value { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.setting-value .value { flex: 1; text-align: center; font-size: 14px; }
+.setting-value .pm { cursor: pointer; padding: 0 8px; color: var(--muted); }
+.note.small, p.small { font-size: 12px; }
+.options-layer { z-index: 70; background: rgba(6, 6, 12, 0.9); }
+.panel.options { width: 520px; gap: 10px; padding: 18px 28px; }
+table.keys { border-collapse: collapse; font-size: 14px; }
+table.keys th { text-align: left; padding: 4px 18px 4px 0; color: var(--accent); font-weight: 600; white-space: nowrap; }
+table.keys td { padding: 4px 0; color: var(--text); }
+
+/* Controls panel can be hidden in Settings */
+#controls.user-hidden { display: none; }
+#controls { z-index: 80; }
+
+/* Save warnings */
+.toast { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 90; max-width: 640px; padding: 8px 14px; background: #5a1f1a; border: 1px solid #ff6e5a; border-radius: 8px; color: #ffe2dc; font-size: 13px; }
+.lost-panel p { color: var(--text); }
+
+/* "Reduce distortion": flashes become a steady highlight */
+.reduce-distortion .flash { animation: none; background: #c0392b; color: #fff; }
+.prep-col .right { white-space: nowrap; }
+.prep-col .item .name { min-width: 0; }
