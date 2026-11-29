@@ -11,7 +11,7 @@ export function serializeRun(run) {
   // cfg is rebuilt from balance.js, the job from its id; events are momentary UI feedback.
   const { cfg, rng, job, map, seen, visible, events, ...plain } = run;
   return {
-    v: 1,
+    v: 2,
     ...copy(plain),
     jobId: job ? job.id : null,
     rng: { seedStr: rng.seedStr, s: rng.s },
@@ -23,7 +23,7 @@ export function serializeRun(run) {
 
 // Throws if the data is not a usable run.
 export function deserializeRun(data, { cfg, jobById }) {
-  const ok = data && data.v === 1 && data.map && data.player && data.inventory && data.rng
+  const ok = data && data.v === 2 && Array.isArray(data.team) && data.team.length > 0 && !!data.team[data.active] && data.map && data.player && data.inventory && data.rng
     && typeof data.map.tiles === 'string' && data.map.tiles.length === data.map.w * data.map.h
     && typeof data.seen === 'string' && data.seen.length === data.map.tiles.length
     && Array.isArray(data.inventory.satchel) && Array.isArray(data.enemies) && Array.isArray(data.items);

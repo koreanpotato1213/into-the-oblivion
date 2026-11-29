@@ -5,6 +5,7 @@
 //   options                 Esc (the options menu in the plaza and dungeon)
 //   satchel                 I or Tab (dungeon Satchel)
 //   move1, move2, wait      1, 2, Space (dungeon)
+//   swap                    C (dungeon: change who is on the field)
 // One active handler at a time; scenes set it on enter and the scene manager clears it on every
 // scene change. A global hook sees "options" first. While a text field has focus, only
 // Up/Down/Enter/Esc act, so typing (including Backspace) is never stolen.
@@ -20,10 +21,11 @@ const MAP = {
   KeyI: 'satchel', Tab: 'satchel',
   Digit1: 'move1', Numpad1: 'move1',
   Digit2: 'move2', Numpad2: 'move2',
+  KeyC: 'swap',
   Space: 'wait'
 };
 const WHILE_TYPING = new Set(['ArrowUp', 'ArrowDown', 'Enter', 'NumpadEnter', 'Escape']);
-const NO_REPEAT = new Set(['confirm', 'cancel', 'options', 'satchel']);
+const NO_REPEAT = new Set(['confirm', 'cancel', 'options', 'satchel', 'swap']);
 
 let handler = null;
 let optionsHook = null;

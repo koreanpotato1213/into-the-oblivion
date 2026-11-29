@@ -12,6 +12,7 @@ window.addEventListener('error', (e) => { document.getElementById('out').textCon
 // tactical items, so real players can do a little better.
 import { createRun, act } from '../systems/run.js';
 import * as inv from '../systems/inventory.js';
+import { lead, swapChoices } from '../systems/team.js';
 import { bfs, DIRS, DIR_LIST, isFloor } from '../systems/grid.js';
 import { Rng } from '../core/rng.js';
 
@@ -37,7 +38,7 @@ const KITS = {
   long_run: ['mending_paste', 'mending_paste', 'mending_paste', 'keen_drop', 'keen_drop', 'keen_flask', 'ember_knot', 'home_thread']
 };
 function step(run) {
-  const p = run.player, bag = run.inventory.satchel, map = run.map;
+  const p = run.player, m = lead(run), bag = run.inventory.satchel, map = run.map;
   const slot = (id) => bag.indexOf(id);
   const use = (id, extra = {}) => act(run, { type: 'use', slot: slot(id), ...extra });
 
@@ -45,16 +46,20 @@ function step(run) {
   const enemyNear = run.enemies.some((e) => Math.abs(e.x - p.x) + Math.abs(e.y - p.y) <= 6);
   if (DAWDLE > 0 && !enemyNear && rng.chance(DAWDLE)) return act(run, { type: 'wait' });
   // Leave only when there is no Ember Knot left to fall back on
-  if (p.hp <= 14 && slot('home_thread') >= 0 && slot('ember_knot') < 0) return use('home_thread');
-  if (p.hp <= 28 && slot('mending_paste') >= 0) return use('mending_paste');
-  if (p.focus.strike <= 1 && slot('keen_flask') >= 0) return use('keen_flask');
-  if (p.focus.strike <= 2 && slot('keen_drop') >= 0) return use('keen_drop', { move: 'strike' });
+  if (m.hp <= 14 && slot('home_thread') >= 0 && slot('ember_knot') < 0) return use('home_thread');
+  if (m.hp <= 28 && slot('mending_paste') >= 0) return use('mending_paste');
+  if (m.focus.strike <= 1 && slot('keen_flask') >= 0) return use('keen_flask');
+  if (m.focus.strike <= 2 && slot('keen_drop') >= 0) return use('keen_drop', { move: 'strike' });
+  // pass the light to a clearly healthier (or still armed) companion
+  const better = swapChoices(run).find((i) => { const o = run.team[i]; return (m.hp <= 18 && o.hp > m.hp + 15) || (m.focus.strike + m.focus.wave === 0 && o.focus.strike + o.focus.wave > 0); });
+  if (better !== undefined) return act(run, { type: 'swap', to: better });
+
   // fight whatever is adjacent
   const adj = DIR_LIST.map(([dx, dy]) => ({ e: run.enemies.find((e) => e.x === p.x + dx && e.y === p.y + dy), d: DIRNAME[dx + ',' + dy] })).filter((a) => a.e);
   if (adj.length) {
-    if (adj.length >= 2 && p.focus.wave > 0) return act(run, { type: 'wave' });
-    if (p.focus.strike > 0) { act(run, { type: 'face', dir: adj[0].d }); return act(run, { type: 'strike' }); }
-    if (p.focus.wave > 0) return act(run, { type: 'wave' });
+    if (adj.length >= 2 && m.focus.wave > 0) return act(run, { type: 'wave' });
+    if (m.focus.strike > 0) { act(run, { type: 'face', dir: adj[0].d }); return act(run, { type: 'strike' }); }
+    if (m.focus.wave > 0) return act(run, { type: 'wave' });
   }
   // navigate
   // Enemies do not block planning: if one is in the way it becomes adjacent and the fight branch handles it.
@@ -91,22 +96,28 @@ function step(run) {
   return act(run, { type: 'wait' });
 }
 
-function play(seed, ids) {
-  const run = createRun({ rng: new Rng('sim-' + seed).fork('dungeon'), inventory: kit(ids), job: null });
+const PARTIES = {
+  dolmoss: ['dolmoss'], origale: ['origale'], patchmere: ['patchmere'],
+  trio: ['dolmoss', 'origale', 'patchmere']
+};
+
+function play(seed, ids, species) {
+  const run = createRun({ rng: new Rng('sim-' + seed).fork('dungeon'), inventory: kit(ids), party: species.map((s, i) => ({ memberId: i + 1, species: s })), job: null });
   rng = new Rng('bot-' + seed);
   let noFocusFloor = 0;
   let guard = 0;
   while (!run.outcome && run.turn < 3000 && guard++ < 20000) {
     step(run);
-    if (!noFocusFloor && run.player.focus.strike === 0 && run.player.focus.wave === 0) noFocusFloor = run.floor;
+    if (!noFocusFloor && run.team.every((t) => t.fainted || (t.focus.strike === 0 && t.focus.wave === 0))) noFocusFloor = run.floor;
   }
   return { run, noFocusFloor };
 }
 const out = {};
-for (const [name, ids] of Object.entries(KITS)) {
+for (const [who, species] of Object.entries(PARTIES)) for (const [kitName, ids] of Object.entries(KITS)) {
+  const name = who + ' / ' + kitName;
   const agg = { cleared: 0, defeat: 0, escaped: 0, stuck: 0, defeatFloor: { 1: 0, 2: 0, 3: 0 }, noFocusBy: { 1: 0, 2: 0, 3: 0 }, turns: 0, kills: 0 };
   for (let i = 1; i <= N; i++) {
-    const { run, noFocusFloor } = play(i, ids);
+    const { run, noFocusFloor } = play(i, ids, species);
     agg.turns += run.turn; agg.kills += run.kills;
     if (noFocusFloor) agg.noFocusBy[noFocusFloor]++;
     if (!run.outcome) agg.stuck++;

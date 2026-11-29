@@ -7,6 +7,7 @@ import { h } from './dom.js';
 import { ZoneMenu, createShell, column } from './zonemenu.js';
 import { MOVES, MOVE_IDS } from '../data/moves.js';
 import * as inv from '../systems/inventory.js';
+import { lead } from '../systems/team.js';
 
 // perform(action) runs run actions and returns the result; onClose() hands control back to the dungeon.
 export function openSatchelMenu(ctx, run, { perform, onClose }) {
@@ -37,7 +38,7 @@ export function openSatchelMenu(ctx, run, { perform, onClose }) {
         if (choosingMove) {
           return MOVE_IDS.map((m) => ({
             left: t('move.' + m),
-            right: `${run.player.focus[m]}/${MOVES[m].maxFocus}`,
+            right: `${lead(run).focus[m]}/${MOVES[m].maxFocus}`,
             onConfirm: () => finish(perform({ type: 'use', slot: picked, move: m }))
           }));
         }

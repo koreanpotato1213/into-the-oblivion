@@ -12,6 +12,7 @@ export const state = {
   name: '',                       // the Keeper's name; '' = the default name in the current language
   seed: randomSeedString(),
   runCount: 0,                    // dungeon entries so far (gives every entry a new layout)
+  roster: null,                   // your companions (systems/roster.js); null until the starter is chosen
   inventory: createInventory(),   // see systems/inventory.js
   job: null,                      // accepted Job Board job id, or null
   presets: emptyPresets(),        // null | { name, items:[{id,qty}] }
@@ -22,14 +23,14 @@ export const state = {
 
 export function newGame(name) {
   Object.assign(state, {
-    name, seed: randomSeedString(), runCount: 0, inventory: createInventory(), job: null,
+    name, seed: randomSeedString(), runCount: 0, roster: null, inventory: createInventory(), job: null,
     presets: emptyPresets(), lastRun: { items: [] }, lastResult: null, lostRun: null
   });
 }
 
 export function applySave(data) {
   Object.assign(state, {
-    name: data.name, seed: data.seed, runCount: data.runCount, inventory: data.inventory, job: data.job,
+    name: data.name, seed: data.seed, runCount: data.runCount, roster: data.roster, inventory: data.inventory, job: data.job,
     presets: data.presets, lastRun: data.lastRun, lastResult: null, lostRun: null
   });
 }

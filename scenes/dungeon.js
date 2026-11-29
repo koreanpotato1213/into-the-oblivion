@@ -3,7 +3,7 @@
 //
 // Layout (960x640): map 40x28 tiles at 20px = 800x560, message log under it, status panel on the right.
 // Keys: arrows/WASD move or turn (turning toward a wall or enemy is free), 1 Strike, 2 Wave,
-// Space wait, I or Tab Satchel, Esc options. Moving into an enemy never attacks (no free attack).
+// C swap companion, Space wait, I or Tab Satchel, Esc options. Moving into an enemy never attacks (no free attack).
 // Entering marks the save "run in progress"; "Save and quit" writes a suspend save.
 
 import { h } from '../ui/dom.js';
@@ -13,7 +13,12 @@ import { state } from '../core/state.js';
 import { Rng } from '../core/rng.js';
 import { persist } from '../ui/persist.js';
 import { serializeRun } from '../systems/suspend.js';
-import { MOVES, MOVE_IDS } from '../data/moves.js';
+import { teamPanel } from '../ui/team-panel.js';
+import { openSwapMenu } from '../ui/swap-menu.js';
+import { memberLabel } from '../ui/member-label.js';
+import { drawSprite } from '../ui/sprite.js';
+import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
+import { recordJobSuccess } from '../systems/roster.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import { ITEM_BY_ID } from '../data/items.js';
 import { JOB_BY_ID } from '../data/jobs.js';
@@ -30,18 +35,11 @@ import { flash, reducedMotion } from '../ui/feedback.js';
 
 const T = 20;                       // tile size in px
 const LOG_LINES = 4;
-const FOCUS_KEYS = { strike: '1', wave: '2' }; // the key shown next to each move
 
 const COLORS = {
   floorSeen: '#1f2431', floorVisible: '#2b3245', wall: '#3a4254',
-  player: '#ffb454', stairs: '#8a6ac0', target: '#f2d36b'
+  light: 'rgba(255, 198, 92, 0.18)', facing: '#ffc65c', stairs: '#8a6ac0', target: '#f2d36b'
 };
-
-function bar(labelKey, cls) {
-  const value = h('span', { class: 'mono' });
-  const fill = h('div', { class: 'fill ' + cls });
-  return { row: h('div', { class: 'bar-row' }, h('div', { class: 'top' }, h('span', { i18n: labelKey }), value), h('div', { class: 'bar' }, fill)), value, fill };
-}
 
 // Item icon by category: the same colour and shape as in every menu (data/categories.js).
 function drawItem(g, category, cx, cy) {
@@ -95,15 +93,14 @@ export const dungeonScene = {
       // a new entry: its own layout (seed + entry number), and the save is marked "run in progress"
       state.runCount++;
       const job = state.job ? JOB_BY_ID[state.job] : null;
-      run = createRun({ rng: runRng(new Rng(state.seed), state.runCount), inventory: state.inventory, job });
+      run = createRun({ rng: runRng(new Rng(state.seed), state.runCount), inventory: state.inventory, party: partyFromRoster(state.roster), job });
       persist({ runInProgress: true });
     }
     this.run = run;
     this.finished = false;
 
     // ---- DOM: status panel (right) and message log (below the map) ----
-    const hp = bar('dungeon.hp', 'hp');
-    const focusEls = Object.fromEntries(MOVE_IDS.map((m) => [m, h('div', { class: 'focus' })]));
+    const team = teamPanel(run);
     const floorEl = h('div', { class: 'floorline' });
     const satchelEl = h('div', {});
     const targetEl = h('div', { class: 'note' });
@@ -111,8 +108,7 @@ export const dungeonScene = {
     ctx.overlay.append(
       h('div', { class: 'dpanel' },
         h('h2', { i18n: 'dungeon.title' }),
-        floorEl, hp.row,
-        h('div', { class: 'focuses' }, ...MOVE_IDS.map((m) => focusEls[m])),
+        floorEl, team.el,
         satchelEl, targetEl),
       logEl);
     this.shakeUntil = 0;   // screen shake end time (ms)
@@ -121,20 +117,15 @@ export const dungeonScene = {
     const logText = (e) => {
       const params = {};
       for (const [k, v] of Object.entries(e.params)) {
-        if (k.endsWith('Key')) params[k.slice(0, -3)] = t(v); else params[k] = v;
+        if (k === 'who') params.who = memberLabel(v);
+        else if (k.endsWith('Key')) params[k.slice(0, -3)] = t(v); else params[k] = v;
       }
       return t(e.key, params);
     };
 
     const refresh = () => {
-      const p = run.player;
       floorEl.textContent = t('dungeon.floor', { n: run.floor, max: run.cfg.floors });
-      hp.value.textContent = `${p.hp}/${p.maxHp}`;
-      hp.fill.style.width = (100 * p.hp / p.maxHp) + '%';
-      MOVE_IDS.forEach((m) => {
-        focusEls[m].textContent = t('dungeon.focusLine', { keys: FOCUS_KEYS[m], move: t('move.' + m), cur: p.focus[m], max: MOVES[m].maxFocus });
-        focusEls[m].classList.toggle('empty', p.focus[m] === 0);
-      });
+      team.update();
       const i = run.inventory;
       satchelEl.textContent = t('dungeon.satchel', { used: i.satchel.length - inv.freeSlots(i), total: i.satchel.length });
       satchelEl.classList.toggle('full', inv.isFull(i));
@@ -147,8 +138,14 @@ export const dungeonScene = {
       this.finished = true;
       const out = applyOutcome(run);
       state.inventory = out.inventory;
-      if (out.result.outcome === 'cleared' && run.job) state.job = null;
-      state.lastResult = out.result;
+      let joined = null;
+      if (out.result.outcome === 'cleared' && run.job) {
+        state.job = null;
+        const r = recordJobSuccess(state.roster);   // after the 1st and 2nd job another starter joins
+        state.roster = r.roster;
+        joined = r.joined;
+      }
+      state.lastResult = { ...out.result, hadJob: !!run.job, joined };
       persist();   // the run is over: clears "run in progress" before Results is shown
       ctx.scenes.go('results');
     };
@@ -158,7 +155,7 @@ export const dungeonScene = {
       for (const ev of events) {
         sfx(ev);
         if (ev === 'damage' || ev === 'blast') this.shakeUntil = performance.now() + BALANCE.feedback.shakeMs;
-        if (ev === 'damage') flash(hp.row);
+        if (ev === 'damage') flash(team.activeEl());
         if (ev === 'full') { this.fullUntil = performance.now() + BALANCE.feedback.fullFlashMs; flash(satchelEl); }
       }
     };
@@ -176,6 +173,11 @@ export const dungeonScene = {
       else if (action === 'move1') perform({ type: 'strike' });
       else if (action === 'move2') perform({ type: 'wave' });
       else if (action === 'wait') perform({ type: 'wait' });
+      else if (action === 'swap') {
+        const choices = swapChoices(run);
+        if (choices.length < 2) perform({ type: 'swap', to: choices.length ? choices[0] : -1 });
+        else openSwapMenu(ctx, run, choices, { perform, onClose: () => { input.setHandler(handler); refresh(); } });
+      }
       else if (action === 'satchel') {
         openSatchelMenu(ctx, run, {
           perform,
@@ -263,12 +265,18 @@ export const dungeonScene = {
     for (const it of run.items) if (seen[at(it.x, it.y)]) drawItem(g, ITEM_BY_ID[it.id].category, it.x * T + T / 2, it.y * T + T / 2);
     // enemies (only where you can currently see)
     for (const e of run.enemies) if (visible[at(e.x, e.y)]) drawEnemy(g, e);
-    // player
+    // the companion on the field, standing in the lantern's light
     const cx = p.x * T + T / 2, cy = p.y * T + T / 2;
-    g.fillStyle = COLORS.player;
-    g.beginPath(); g.arc(cx, cy, 7, 0, Math.PI * 2); g.fill();
+    g.fillStyle = COLORS.light;
+    g.beginPath(); g.arc(cx, cy, T * 0.9, 0, Math.PI * 2); g.fill();
+    // 24px sprite at 1x, centred on the 20px tile; it looks left or right with you
+    drawSprite(g, lead(run).species, cx - 12, cy - 14, 1, p.facing === 'left');
     const [fx, fy] = DIRS[p.facing];
-    g.fillStyle = '#5a3a00';
-    g.beginPath(); g.arc(cx + fx * 4, cy + fy * 4, 2.2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = COLORS.facing;
+    g.beginPath();
+    g.moveTo(cx + fx * 17, cy + fy * 17);
+    g.lineTo(cx + fx * 12 - fy * 4, cy + fy * 12 - fx * 4);
+    g.lineTo(cx + fx * 12 + fy * 4, cy + fy * 12 + fx * 4);
+    g.closePath(); g.fill();
   }
 };

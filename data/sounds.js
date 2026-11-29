@@ -28,6 +28,8 @@ export const SFX = Object.freeze({
   blast:   [noise(3000, 60, 0.45, 0, 1), tone('sawtooth', 110, 36, 0.4, 0, 0.8)],
   sleep:   [tone('sine', 659, 440, 0.2, 0, 0.6), tone('sine', 523, 330, 0.24, 0.18, 0.6), tone('sine', 392, 247, 0.34, 0.38, 0.5)],
   // dungeon events
+  swap:    [tone('sine', 440, 880, 0.12, 0, 0.7), tone('sine', 660, 1320, 0.14, 0.07, 0.4)],
+  faint:   [tone('triangle', 330, 150, 0.34, 0, 0.9), noise(600, 120, 0.2, 0.05, 0.4)],
   target:  [tone('triangle', 659, 659, 0.08, 0, 0.8), tone('triangle', 880, 880, 0.08, 0.08, 0.8), tone('triangle', 1319, 1319, 0.2, 0.16, 0.8)],
   stairs:  [tone('triangle', 262, 262, 0.07, 0, 0.7), tone('triangle', 330, 330, 0.07, 0.08, 0.7), tone('triangle', 392, 392, 0.07, 0.16, 0.7), tone('triangle', 523, 523, 0.16, 0.24, 0.7)],
   revive:  [noise(200, 2000, 0.3, 0, 0.35), tone('sine', 392, 392, 0.1, 0, 0.9), tone('sine', 523, 523, 0.1, 0.1, 0.9), tone('sine', 784, 784, 0.24, 0.2, 0.9)],

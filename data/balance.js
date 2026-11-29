@@ -28,6 +28,22 @@ export const BALANCE = {
   },
   textSpeeds: ['slow', 'normal', 'fast'],
 
+  // Your companions. HP is used now; Power and Guard arrive with their own moves, Nerve with Sanity.
+  species: {
+    dolmoss:   { hp: 70, power: 4, guard: 3, nerve: 10 },
+    origale:   { hp: 52, power: 5, guard: 1, nerve: 5 },
+    patchmere: { hp: 62, power: 3, guard: 2, nerve: 25 }
+  },
+
+  team: {
+    size: 3,                  // companions on a team (one on the field, the rest on the bench)
+    rosterMax: 36,            // all companions you can keep
+    nameMax: 10,              // a companion's name (empty = its species name)
+    joinAfterJobs: [1, 2],    // the other two starters join after these successful jobs
+    sanityMax: 100,
+    bench: { hp: 1, hpEvery: 4, sanity: 1, sanityEvery: 5 }   // benched recovery: +hp every hpEvery turns
+  },
+
   // Job Board: floor and money reward (the valuable reward is set in jobs.js).
   jobs: {
     lost_compass: { floor: 3, money: 200 },
@@ -48,9 +64,6 @@ export const BALANCE = {
     enemySight: 8,            // enemies chase when the walking distance to the player is at most this
     throwRange: 5,            // range for thrown items that are not Sling Pebbles
 
-    player: {
-      maxHp: 60
-    },
 
     moves: {
       strike: { damage: 15, maxFocus: 15 },   // front tile (replaced by the monsters' moves later)

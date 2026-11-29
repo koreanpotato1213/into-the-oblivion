@@ -30,6 +30,7 @@ export function showTip(ctx, id, { position = 'top' } = {}) {
   if (s.has(id)) return null;
   s.add(id);
   save(KEY, JSON.stringify([...s]));
+  ctx.overlay.querySelectorAll('.tip').forEach((old) => old.remove());   // one tip at a time
 
   const el = h('div', { class: 'tip ' + position, role: 'status' }, h('strong', {}, t('tip.label') + ' '), t('tip.' + id));
   ctx.overlay.append(el);

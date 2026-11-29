@@ -5,7 +5,6 @@ import { t } from '../core/i18n.js';
 import { Menu } from '../ui/menu.js';
 import { setControls } from '../ui/controls.js';
 import { createTitleArt } from '../ui/title-art.js';
-import { persist } from '../ui/persist.js';
 import { flash } from '../ui/feedback.js';
 import { newGame } from '../core/state.js';
 import { validateName, cleanName } from '../systems/names.js';
@@ -29,9 +28,8 @@ export const nameScene = {
     const submit = () => {
       const r = validateName(field.value, max);
       if (!r.ok) { status.textContent = t('name.err.' + r.reason, { max }); flash(status); field.focus(); return false; }
-      newGame(r.name);
-      persist();
-      ctx.scenes.go('town');
+      newGame(r.name);        // saved once the starter is chosen
+      ctx.scenes.go('starter');
       return true;
     };
     const back = () => ctx.scenes.go('title');

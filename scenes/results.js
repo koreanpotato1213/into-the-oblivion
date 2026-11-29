@@ -6,6 +6,7 @@ import { t } from '../core/i18n.js';
 import { state } from '../core/state.js';
 import { Menu, buttonItem } from '../ui/menu.js';
 import { setControls } from '../ui/controls.js';
+import { BALANCE } from '../data/balance.js';
 
 export const resultsScene = {
   enter(ctx) {
@@ -23,6 +24,8 @@ export const resultsScene = {
       }
       if (r.outcome === 'defeat' && r.lost) lines.push(t('results.lost', { n: r.lost.items.length, money: money(r.lost.money) }));
       else lines.push(t('results.kept'));
+      if (r.joined) lines.push(t('results.joined'));
+      else if (r.outcome === 'cleared' && !r.hadJob && state.roster.jobsDone < BALANCE.team.joinAfterJobs.length) lines.push(t('results.noJobJoin'));
     }
 
     const toTown = () => ctx.scenes.go('town');

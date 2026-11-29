@@ -10,6 +10,7 @@ const ROWS = [
   ['Esc', 'controls.options'],
   ['1', 'controls.move1'],
   ['2', 'controls.move2'],
+  ['C', 'controls.swap'],
   ['Space', 'controls.wait'],
   ['I / Tab', 'controls.satchel']
 ];

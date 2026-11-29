@@ -5,6 +5,7 @@ import { MOVES } from '../data/moves.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import { DIRS, DIR_LIST } from './grid.js';
 import { log, emit } from './log.js';
+import { lead } from './team.js';
 
 export function enemyAt(run, x, y) {
   return run.enemies.find((e) => e.x === x && e.y === y) || null;
@@ -24,7 +25,7 @@ export function damageEnemy(run, enemy, amount) {
 
 export function enemyAttack(run, enemy) {
   const dmg = ENEMY_BY_ID[enemy.type].damage;
-  run.player.hp -= dmg;
+  lead(run).hp -= dmg;
   run.lastDamage = { src: 'enemy', type: enemy.type };
   log(run, 'log.enemyHit', { enemyKey: 'enemy.' + enemy.type, n: dmg });
   emit(run, 'damage');
@@ -34,12 +35,13 @@ export function enemyAttack(run, enemy) {
 export function useMove(run, moveId) {
   const move = MOVES[moveId];
   const p = run.player;
-  if (p.focus[moveId] <= 0) {
+  const member = lead(run);
+  if (member.focus[moveId] <= 0) {
     log(run, 'log.noFocus', { moveKey: 'move.' + moveId });
     emit(run, 'error');
     return { ok: false, reason: 'no_focus', turn: false };
   }
-  p.focus[moveId]--;
+  member.focus[moveId]--;
   emit(run, moveId);
   const spots = move.shape === 'front'
     ? [DIRS[p.facing]]

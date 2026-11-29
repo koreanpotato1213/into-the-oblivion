@@ -13,12 +13,18 @@ import { persist } from '../ui/persist.js';
 import { openStorageMenu } from '../ui/storage-menu.js';
 import { openShopMenu } from '../ui/shop-menu.js';
 import { openJobBoardMenu } from '../ui/jobboard-menu.js';
+import { openRosterMenu } from '../ui/roster-menu.js';
+import { openJoinScene } from '../ui/join-scene.js';
+import { state } from '../core/state.js';
+import { clearPendingJoin } from '../systems/roster.js';
 
 const T = 40;                 // tile size in px
 const OX = 80, OY = 40;       // map origin on the 960x640 stage (20x14 tiles = 800x560)
 const FONT = '14px "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const MENUS = { storage: openStorageMenu, shop: openShopMenu, jobboard: openJobBoardMenu };
+const MENUS = { storage: openStorageMenu, shop: openShopMenu, jobboard: openJobBoardMenu, home: openRosterMenu };
+// The Lantern House (your base) is a rug you can stand on, not a counter.
+const HOME = Object.freeze({ id: 'home', labelKey: 'town.home' });
 
 const inRect = (x, y, r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 const counterAt = (x, y) => TOWN.counters.find((c) => inRect(x, y, c)) || null;
@@ -44,7 +50,7 @@ export const townScene = {
         const c = counterAt(x + dx, y + dy);
         if (c) return c;
       }
-      return null;
+      return inRect(x, y, TOWN.home) ? HOME : null;
     };
 
     const updatePrompt = () => {
@@ -79,8 +85,30 @@ export const townScene = {
       }
     };
 
-    input.setHandler(walk);
-    updatePrompt();
+    const resume = () => {
+      this.menuOpen = false;
+      ctx.overlay.classList.remove('menu-open');
+      setControls('town.hint');
+      input.setHandler(walk);
+      updatePrompt();
+    };
+
+    // a companion that joined after the last job appears now (no name prompt)
+    const showJoins = () => {
+      const id = state.roster.pendingJoin[0];
+      if (id === undefined) { resume(); return; }
+      this.menuOpen = true;
+      prompt.textContent = '';
+      ctx.overlay.classList.add('menu-open');
+      openJoinScene(ctx, state.roster, id, () => {
+        state.roster = clearPendingJoin(state.roster, id);
+        persist();
+        showJoins();
+      });
+    };
+
+    resume();
+    if (state.roster.pendingJoin.length) showJoins();
   },
 
   pause() {

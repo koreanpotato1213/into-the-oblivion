@@ -25,9 +25,9 @@ export function continueGame(scenes) {
     }
   }
 
-  if (plan === 'town') {
+  if (plan === 'town' || plan === 'starter') {
     applySave(data);
-    scenes.go('town');
+    scenes.go(plan);
     return true;
   }
 

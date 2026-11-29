@@ -7,6 +7,7 @@ import { MOVES, MOVE_IDS } from '../data/moves.js';
 import { DIRS, isFloor, roomIndexAt } from './grid.js';
 import { enemyAt, damageEnemy } from './combat.js';
 import { log, emit } from './log.js';
+import { lead } from './team.js';
 import * as inv from './inventory.js';
 
 const itemKey = (id) => 'item.' + id;
@@ -22,31 +23,32 @@ export function useItem(run, slot, opts = {}) {
   const id = run.inventory.satchel[slot];
   if (!id) return fail('empty_slot');
   const fx = ITEM_BY_ID[id].effect;
-  const p = run.player;
+  const p = run.player;     // position and facing
+  const m = lead(run);      // healing and Focus go to the companion on the field
   if (!fx) { log(run, 'log.cantUse', { itemKey: itemKey(id) }); emit(run, 'error'); return fail('cant_use'); }
 
   switch (fx.type) {
     case 'heal': {
-      const before = p.hp;
-      p.hp = Math.min(p.maxHp, p.hp + fx.amount);
+      const before = m.hp;
+      m.hp = Math.min(m.maxHp, m.hp + fx.amount);
       consume(run, slot);
-      log(run, 'log.heal', { itemKey: itemKey(id), n: p.hp - before });
+      log(run, 'log.heal', { itemKey: itemKey(id), n: m.hp - before });
       emit(run, 'heal');
       return { ok: true, turn: true };
     }
     case 'restoreFocus': {
       if (fx.target === 'all') {
-        MOVE_IDS.forEach((m) => { p.focus[m] = MOVES[m].maxFocus; });
+        MOVE_IDS.forEach((id) => { m.focus[id] = MOVES[id].maxFocus; });
         consume(run, slot);
         log(run, 'log.focusAll', { itemKey: itemKey(id) });
         emit(run, 'focus');
         return { ok: true, turn: true };
       }
       if (!MOVE_IDS.includes(opts.move)) return { ok: false, turn: false, needs: 'move' };
-      const before = p.focus[opts.move];
-      p.focus[opts.move] = Math.min(MOVES[opts.move].maxFocus, before + fx.amount);
+      const before = m.focus[opts.move];
+      m.focus[opts.move] = Math.min(MOVES[opts.move].maxFocus, before + fx.amount);
       consume(run, slot);
-      log(run, 'log.focus', { itemKey: itemKey(id), moveKey: 'move.' + opts.move, n: p.focus[opts.move] - before });
+      log(run, 'log.focus', { itemKey: itemKey(id), moveKey: 'move.' + opts.move, n: m.focus[opts.move] - before });
       emit(run, 'focus');
       return { ok: true, turn: true };
     }

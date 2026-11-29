@@ -1,4 +1,4 @@
-# Dev-only static file server (no Python/Node needed). Not part of the shipped game.
+﻿# Dev-only static file server (no Python/Node needed). Not part of the shipped game.
 # Usage:  powershell -ExecutionPolicy Bypass -File serve.ps1 [-Port 8080]
 # Then open http://localhost:8080/  (ES modules do not load from file://)
 param([int]$Port = 8080)
@@ -23,7 +23,7 @@ try {
       $rel = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath).TrimStart('/')
       if ($rel -eq '') { $rel = 'index.html' }
       if ($rel -eq '__files.json') {   # dev-only: list of source files, used by tests/strings.html
-        $list = Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object { $_.Extension -in '.js', '.html', '.css' } | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') }
+        $list = Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object { $_.Extension -in '.js', '.html', '.css' -and -not $_.FullName.StartsWith((Join-Path $root 'dist\')) } | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') }
         $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject @($list) -Compress))
         $res.ContentType = 'application/json; charset=utf-8'
         $res.OutputStream.Write($bytes, 0, $bytes.Length)

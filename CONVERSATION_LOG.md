@@ -191,3 +191,8 @@ a script that builds the itch.io zip; telemetry timestamps.
 - **Phase 1 addition (D-064):** user asked for credits "koreanpotato" plus music and sound effects. Added `data/music.js`, `data/sounds.js`,
   `systems/music.js`, `core/music.js`. Tests now: rules 26/26, screens 66/66, audio 27/27, feedback 30/30, strings 12/12. `audio.html` needs
   real rendering time. The user has not listened yet. **Still waiting for "go".**
+- **Phase 1 approved** ("go"): committed `516ff32`, pushed, `/dist` built and checked; user told to drag it to Netlify Drop.
+- **Phase 2 built (D-066 to D-071):** starter choice, three starter sprites (`data/species.js`, `data/sprites.js`), roster and rename at
+  the Lantern House, join scenes, tag team in the dungeon (`systems/roster.js`, `systems/team.js`), save version 2. Tests: rules 36/36,
+  screens 101/101, audio 29/29, feedback and strings pass. A screenshot caught a missing `tip.home` string (fixed; tests now check).
+  **Waiting for "go"**: then commit "Phase 2: ...", push, rebuild `/dist`, start Phase 3. `/dist` still holds Phase 1.

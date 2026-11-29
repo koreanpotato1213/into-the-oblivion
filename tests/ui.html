@@ -55,6 +55,7 @@ const text = (sel) => (doc.querySelector(sel) || { textContent: '' }).textConten
 const saved = () => G.slot.readSave();
 const setting = (label) => all('.row.setting').find((r) => r.querySelector('.label').textContent === label);
 const picture = (run) => JSON.stringify(G.suspend.serializeRun(run));
+const rawKeys = () => (doc.getElementById('stage').textContent.match(/[a-z]+\.[a-z][A-Za-z0-9_.]*/g) || []).filter((k) => k.split('.')[0] in { tip: 1, town: 1, roster: 1, log: 1, dungeon: 1, join: 1, swap: 1, starter: 1, species: 1, results: 1, prep: 1, err: 1, title: 1, options: 1 });
 
 async function steps() {
   wipe();
@@ -112,7 +113,35 @@ async function steps() {
   press('Escape', 1, field());
   eq('Esc goes back to the title', scene(), 'title');
   click('New Game'); type('지우'); press('Enter', 1, field());
-  eq('a Korean name starts the game', [scene(), text('.town-title')], ['town', 'Waylight Square · 지우']);
+  eq('a Korean name leads to the starter choice', [scene(), all('.starter-card strong').map((e) => e.textContent)], ['starter', ['Dolmoss', 'Origale', 'Patchmere']]);
+  eq('nothing is saved before choosing', saved(), null);
+  eq('each card has a picture, a description and three moves', all('.starter-card').map((c) => [!!c.querySelector('canvas'), c.querySelector('.desc').textContent.length > 10, c.querySelectorAll('li').length]), [[true, true, 3], [true, true, 3], [true, true, 3]]);
+  eq('starter music and hint', [G.music.currentTrack(), controls().textContent], ['title', T('starter.hint')]);
+  press('ArrowRight');
+  eq('arrows look at the next card', text('.starter-card.focused strong'), 'Origale');
+  press('Enter');
+  eq('choosing asks to confirm', text('.starter-confirm h2'), 'Take Origale with you?');
+  press('Backspace');
+  eq('Backspace goes back to the cards', all('.starter-card').length, 3);
+  press('Enter'); press('Enter');
+  eq('confirming starts the game', [scene(), text('.town-title')], ['town', 'Waylight Square · 지우']);
+  eq('the team is just the starter', [saved().roster.members.map((m) => m.species), saved().roster.team], [['origale'], [1]]);
+
+  // ---- the Lantern House (you start on its rug) ----
+  eq('the base can be used from the rug', text('.town-prompt'), 'Enter: Lantern House');
+  press('Enter');
+  eq('roster opens', [text('.menu-panel h2'), controls().textContent], [T('roster.title'), T('roster.hint')]);
+  eq('no raw text keys on screen (tips included)', rawKeys(), []);
+  click('Origale'); click(T('roster.remove'));
+  eq('the only companion cannot leave the team', text('.menu-panel .status'), T('roster.err.team_min'));
+  click(T('roster.rename'));
+  const nameField = () => doc.querySelector('.roster-input');
+  nameField().value = 'bad!'; press('Enter', 1, nameField());
+  eq('bad names are refused', text('.menu-panel .status'), T('name.err.bad_chars').replace('{max}', '10'));
+  nameField().value = '종이'; press('Enter', 1, nameField());
+  eq('renamed at base', [text('.menu-panel .status'), nameField().classList.contains('hidden')], ['Now called 종이.', true]);
+  press('Backspace'); press('Backspace');
+  eq('Backspace leaves the roster', [!!doc.querySelector('.menu-panel'), controls().textContent], [false, T('town.hint')]);
   eq('arriving in the square saves', [saved().name, saved().runInProgress], ['지우', false]);
   eq('square music', G.music.currentTrack(), 'plaza');
   eq('square controls panel', controls().textContent, T('town.hint'));
@@ -138,7 +167,7 @@ async function steps() {
   // ---- options in Prep ----
   press('Escape');
   click('Controls');
-  eq('the controls page lists every key', all('table.keys tr').length, 8);
+  eq('the controls page lists every key', all('table.keys tr').length, 9);
   press('Backspace'); press('Backspace');
   eq('back, back: resumed', [optionsOpen(), scene(), controls().textContent], [false, 'prep', T('prep.hint')]);
   press('Backspace');
@@ -165,6 +194,9 @@ async function dungeonSteps() {
   eq('the music volume setting changes the music level', G.audio.audioLevels().music < levelNow, true);
   press('ArrowRight'); press('Escape');
   eq('no hunger or seed on the dungeon panel', /hunger|seed/i.test(text('.dpanel')), false);
+  eq('the team panel shows the renamed companion with HP, Sanity and Focus', [all('.member').length, text('.member.active .who'), text('.member.active').includes('HP 52/52'), text('.member.active').includes('Sanity 100'), text('.member.active').includes('Focus 15/15')], [1, '종이', true, true, true]);
+  press('KeyC');
+  eq('alone, C says nobody else can come out', [dungeon().run.turn, text('.dlog').includes(T('log.noSwap'))], [0, true]);
 
   press('Backspace');
   eq('Backspace does not open the Satchel', !!doc.querySelector('.menu-panel'), false);
@@ -180,7 +212,7 @@ async function dungeonSteps() {
   let run = dungeon().run;
   run.enemies = [];
   press('Digit1'); press('Digit2');
-  eq('1 and 2 use the moves', [run.player.focus.strike, run.player.focus.wave], [14, 7]);
+  eq('1 and 2 use the moves', [run.team[0].focus.strike, run.team[0].focus.wave], [14, 7]);
 
   press('Escape');
   eq('options pause the dungeon and warn about leaving', [optionsOpen(), text('.options-layer').includes(T('options.dungeonWarning'))], [true, true]);
@@ -228,7 +260,7 @@ async function dungeonSteps() {
   eq('a new entry counts up (new layout)', saved().runCount, 2);
   run.items = []; run.inventory = { ...run.inventory, wallet: 55 };
   run.enemies = [{ id: 900, type: 'brute', x: run.player.x + 1, y: run.player.y, hp: 50, maxHp: 50, sleep: 0 }];
-  run.player.hp = 1;
+  run.team[0].hp = 1;
   press('Space');
   eq('defeat shows Results and the save is already written', [scene(), saved().runInProgress, saved().inventory.wallet], ['results', false, 0]);
   eq('results have no rating or test wording', /rate|rating|playtest/i.test(text('.results')), false);
@@ -244,12 +276,93 @@ async function dungeonSteps() {
   eq('the safe choice is focused and keeps the save', [all('.title-button').length, saved().name], [4, '지우']);
   click('New Game'); click(T('title.confirmYes'));
   press('Enter', 1, doc.querySelector('.name-input'));
+  eq('the old save is still there while choosing', saved().name, '지우');
+  press('Enter'); press('Enter');
   eq('an empty name uses the default', [scene(), text('.town-title'), saved().name, saved().runCount], ['town', 'Waylight Square · Keeper', '', 0]);
+}
+
+async function teamSteps() {
+  const dungeon = () => G.main.scenes.scene;
+  const enterDungeon = async () => { G.main.scenes.go('prep'); click(T('prep.enter')); await waitFor(() => scene() === 'dungeon', 'the dungeon'); return dungeon().run; };
+  // finish a run successfully: stand next to the stairs on the last floor with the target taken
+  const finishRun = async (withJob) => {
+    G.state.job = withJob ? 'lost_compass' : null;
+    const run = await enterDungeon();
+    run.floor = run.cfg.floors; run.targetTaken = true; run.target = null; run.enemies = []; run.items = [];
+    const dirs = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+    const [key, [dx, dy]] = Object.entries(dirs).find(([, [x, y]]) => run.map.tiles[(run.player.y + y) * run.map.w + run.player.x + x] === 1);
+    run.map.stairs = { x: run.player.x + dx, y: run.player.y + dy };
+    press(key);
+  };
+
+  await finishRun(false);
+  eq('a success without a job brings nobody, and says why', [scene(), G.state.roster.members.length, text('.results').includes(T('results.noJobJoin'))], ['results', 1, true]);
+  press('Enter');
+
+  await finishRun(true);
+  eq('1st successful job: a companion joins (saved at once)', [scene(), text('.results').includes(T('results.joined')), saved().roster.members.length, saved().roster.pendingJoin], ['results', true, 2, [2]]);
+  press('Enter');
+  eq('a join scene plays in the square, with no name prompt', [scene(), text('.join-panel').includes('Origale'), !!doc.querySelector('.join-panel input')], ['town', true, false]);
+  press('ArrowRight');
+  eq('you cannot walk during the scene', !!doc.querySelector('.join-panel'), true);
+  press('Enter');
+  eq('the scene is shown once', [!!doc.querySelector('.join-panel'), saved().roster.pendingJoin], [false, []]);
+
+  await finishRun(true);
+  press('Enter'); press('Enter');
+  eq('2nd successful job: the third joins and the team is full', [saved().roster.members.map((m) => m.species), saved().roster.team], [['dolmoss', 'origale', 'patchmere'], [1, 2, 3]]);
+
+  // reorder at base
+  G.main.scenes.go('town');
+  press('Enter'); click('Patchmere'); click(T('roster.makeLead')); press('Backspace'); press('Backspace');
+  eq('"send out first" changes the order', G.state.roster.team, [3, 1, 2]);
+
+  let run = await enterDungeon();
+  eq('three companions, the chosen one in the light', [all('.member').length, text('.member.active .who'), run.team.map((m) => m.species)], [3, 'Patchmere', ['patchmere', 'dolmoss', 'origale']]);
+  run.enemies = [];
+  press('KeyC');
+  eq('C asks who comes out', [text('.menu-panel h2'), all('.swap-cols button').length], [T('swap.title'), 2]);
+  press('Backspace');
+  eq('Backspace cancels without using a turn', [!!doc.querySelector('.menu-panel'), run.turn, controls().textContent], [false, 0, T('dungeon.controls')]);
+  press('KeyC'); press('ArrowDown'); press('Enter');
+  eq('swapping costs one turn and moves the highlight', [run.turn, run.active, text('.member.active .who')], [1, 2, 'Origale']);
+
+  // a faint: the next one steps in for free
+  run.enemies = [{ id: 900, type: 'brute', x: run.player.x + 1, y: run.player.y, hp: 50, maxHp: 50, sleep: 0 }];
+  run.inventory = { ...run.inventory, satchel: run.inventory.satchel.map(() => null) };
+  run.team[2].hp = 1;
+  press('Space');
+  eq('faint: replaced for free, shown as fainted', [scene(), run.turn, run.active, all('.member.fainted').length], ['dungeon', 2, 0, 1]);
+  run.enemies = [];
+  press('KeyC');
+  eq('with one choice left, C swaps at once', [run.active, !!doc.querySelector('.menu-panel')], [1, false]);
+
+  // the whole team survives a suspend save
+  const before = picture(run);
+  press('Escape'); click('Save and quit');
+  await boot();
+  press('Enter');
+  await waitFor(() => scene() === 'dungeon', 'the resumed team');
+  eq('no raw text keys on the team screen', rawKeys(), []);
+  eq('suspend keeps the team exactly', [picture(dungeon().run) === before, all('.member').length, all('.member.fainted').length], [true, 3, 1]);
+  run = await (async () => { press('Escape'); click('Save and quit'); await boot(); press('Enter'); await waitFor(() => scene() === 'dungeon', 'resume'); return dungeon().run; })();
+  run.floor = run.cfg.floors;
+
+  // an older save without companions
+  const old = { ...saved(), v: 1, runInProgress: true, suspend: null };
+  delete old.roster;
+  localStorage.setItem('oblivion.save', JSON.stringify(old));
+  await boot();
+  press('Enter');
+  eq('an older save asks for a starter, with no penalty', [scene(), G.state.inventory.wallet, G.state.name], ['starter', old.inventory.wallet, old.name]);
+  press('Enter'); press('Enter');
+  eq('and then continues in the square', [scene(), saved().v, saved().roster.members.length], ['town', 2, 1]);
 }
 
 try {
   await steps();
   await dungeonSteps();
+  await teamSteps();
   eq('no script errors in the game', errors, []);
 } catch (e) {
   failN++; lines.push('ERROR ' + e.message + '\n' + (e.stack || ''));

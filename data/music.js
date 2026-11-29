@@ -48,5 +48,5 @@ export const TRACKS = Object.freeze({
 
 // Which track each screen plays (null = silence, so the end-of-run sound is heard).
 export const SCENE_MUSIC = Object.freeze({
-  title: 'title', name: 'title', town: 'plaza', prep: 'plaza', dungeon: 'dungeon', results: null, lost: null
+  title: 'title', name: 'title', starter: 'title', town: 'plaza', prep: 'plaza', dungeon: 'dungeon', results: null, lost: null
 });

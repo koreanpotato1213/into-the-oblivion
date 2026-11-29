@@ -16,6 +16,7 @@ import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { JOBS } from '../data/jobs.js';
 import { MOVE_IDS } from '../data/moves.js';
+import { SPECIES } from '../data/species.js';
 
 let pass = 0, failN = 0; const lines = [];
 const eq = (name, got, want) => {
@@ -53,10 +54,12 @@ eq('keys used in code but not defined', [...used].filter((k) => !(k in en)), [])
 
 const invReasons = [...texts['systems/inventory.js'].matchAll(/fail\('([a-z_]+)'\)/g)].map((m) => m[1]);
 const families = [
+  ...SPECIES.flatMap((s) => ['species.' + s.id, 'starter.desc.' + s.id, ...s.moves.flatMap((m) => ['smove.' + m.id, 'cat.' + m.category])]),
+  ...['team_full', 'team_min', 'already_in_team', 'not_in_team', 'unknown_member'].map((r) => 'roster.err.' + r),
   ...ITEMS.map((i) => 'item.' + i.id), ...ENEMIES.map((e) => 'enemy.' + e.id), ...MOVE_IDS.map((m) => 'move.' + m),
   ...JOBS.map((j) => 'job.' + j.id), 'lang.ko', 'lang.en',
   ...['defeat', 'cleared', 'escaped'].map((o) => 'results.outcome.' + o),
-  ...['town', 'storage', 'shop', 'jobboard', 'prep', 'dungeon'].map((i) => 'tip.' + i),
+  ...['town', 'home', 'storage', 'shop', 'jobboard', 'prep', 'dungeon'].map((i) => 'tip.' + i),
   ...['slow', 'normal', 'fast'].map((s) => 'settings.speed.' + s),
   ...['master', 'music', 'sfx'].map((k) => 'settings.' + k),
   ...['bad_chars', 'too_long'].map((r) => 'name.err.' + r),
@@ -83,7 +86,8 @@ eq('hard-coded UI text in code', hard, []);
 // ---- 4. banned terms (the reference series and the removed prototype names) in shipped files ----
 const banned = /pok[eé]mon|poké|mystery dungeon|rescue team|rtdx|pikachu|kangaskhan|duskull|wigglytuff|chunsoft|game freak|nintendo|treasure town|\bpmd\b|sitrus|\boran\b|gummi|reviver|\bbelly\b|\bether\b|elixir|escape orb|blast seed|revive seed|slumber orb|sleep orb|gravelerock|big apple|toolbox|\bPP\b|pack\s*(&|and)\s*delve|packdelve/i;
 const bannedHits = [];
-for (const f of shipped.concat(['style.css'])) texts[f].split('\n').forEach((line, i) => { if (banned.test(line)) bannedHits.push(`${f}:${i + 1}`); });
+// data/sprites.js is pixel art: its rows are letters, not words
+for (const f of shipped.concat(['style.css']).filter((x) => x !== 'data/sprites.js')) texts[f].split('\n').forEach((line, i) => { if (banned.test(line)) bannedHits.push(`${f}:${i + 1}`); });
 eq('banned names/terms in shipped files', bannedHits, []);
 
 // the removed A/B test features must not come back

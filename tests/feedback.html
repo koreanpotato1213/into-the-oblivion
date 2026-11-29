@@ -34,7 +34,7 @@ eq('unknown item has no style', styleOfItem('nope'), undefined);
 
 // ---- sounds ----
 const sources = {};
-for (const f of ['systems/run.js', 'systems/combat.js', 'systems/itemfx.js']) sources[f] = await (await fetch('/' + f)).text();
+for (const f of ['systems/run.js', 'systems/combat.js', 'systems/itemfx.js', 'systems/team.js']) sources[f] = await (await fetch('/' + f)).text();
 const emitted = new Set();
 for (const t of Object.values(sources)) for (const m of t.matchAll(/emit\(run, '([a-z]+)'\)/g)) emitted.add(m[1]);
 emitted.add('strike'); emitted.add('wave'); // emit(run, moveId)
@@ -50,7 +50,7 @@ eq('all sounds are short beeps (<= 1 s)', Object.values(SFX).every((tones) => to
 const fresh = (ids = []) => {
   let s = inv.createInventory();
   for (const id of ids) s = inv.add(s, id).state;
-  const run = createRun({ rng: new Rng('fb').fork('dungeon'), inventory: s, job: null });
+  const run = createRun({ rng: new Rng('fb').fork('dungeon'), inventory: s, party: [{ memberId: 1, species: 'dolmoss' }], job: null });
   run.enemies = []; run.items = []; run.target = null; run.events.length = 0;
   return run;
 };
@@ -63,7 +63,7 @@ run = fresh(); const e1 = addEnemy(run, 'crawler', 0, 1, 5); run.player.facing =
 eq('kill event', events(run, { type: 'strike' }).includes('kill'), true);
 run = fresh(); addEnemy(run, 'stalker', 0, 1);
 eq('player takes damage: damage event', events(run, { type: 'wait' }), ['damage']);
-run = fresh(); run.player.focus.strike = 0;
+run = fresh(); run.team[0].focus.strike = 0;
 eq('no Focus: error event, no turn', [events(run, { type: 'strike' }), run.turn], [['error'], 0]);
 run = fresh(); run.items.push({ x: run.player.x + 1, y: run.player.y, id: 'keen_drop' });
 eq('walk onto an item: move + pickup', events(run, { type: 'move', dir: 'right' }), ['move', 'pickup']);
@@ -73,22 +73,23 @@ run = fresh(['faded_crownpiece']);
 eq('cannot use a valuable: error event', events(run, { type: 'use', slot: 0 }), ['error']);
 run = fresh(); run.map.stairs = { x: run.player.x + 1, y: run.player.y };
 eq('stairs event', events(run, { type: 'move', dir: 'right' }).includes('stairs'), true);
-run = fresh(); run.player.hp = 1; addEnemy(run, 'brute', 1, 0);
+run = fresh(); run.team[0].hp = 1; addEnemy(run, 'brute', 1, 0);
 eq('defeat events', events(run, { type: 'wait' }), ['damage', 'defeat']);
-run = fresh(['ember_knot']); run.player.hp = 1; addEnemy(run, 'brute', 1, 0);
+run = fresh(['ember_knot']); run.team[0].hp = 1; addEnemy(run, 'brute', 1, 0);
 eq('revive event', events(run, { type: 'wait' }).includes('revive'), true);
 // ---- first-time tips ----
 const overlay = document.createElement('div'); document.body.append(overlay);
 const ctx = { overlay };
 i18n.setLang('en'); resetTips();
 const tip = showTip(ctx, 'dungeon');
-eq('tip shown the first time', [!!tip, tip && tip.textContent.startsWith('Tip: Arrows move and turn you.'), overlay.querySelectorAll('.tip').length], [true, true, 1]);
+eq('tip shown the first time', [!!tip, tip && tip.textContent.startsWith('Tip: Arrows move and turn.'), overlay.querySelectorAll('.tip').length], [true, true, 1]);
 eq('tip shown only once', [showTip(ctx, 'dungeon'), hasSeenTip('dungeon'), overlay.querySelectorAll('.tip').length], [null, true, 1]);
 eq('another area still shows', !!showTip(ctx, 'storage', { position: 'top' }), true);
+eq('a new tip replaces the old one', overlay.querySelectorAll('.tip').length, 1);
 resetTips(); i18n.setLang('ko');
 const tipKo = showTip(ctx, 'prep', { position: 'bottom' });
 eq('Korean tip', [tipKo.textContent.startsWith('팁: '), /[가-힣]/.test(tipKo.textContent), tipKo.classList.contains('bottom')], [true, true, true]);
-const ids = ['town', 'storage', 'shop', 'jobboard', 'prep', 'dungeon'];
+const ids = ['town', 'home', 'storage', 'shop', 'jobboard', 'prep', 'dungeon'];
 eq('a short tip exists in both languages for every area', ids.filter((i) => !STRINGS.en['tip.' + i] || !STRINGS.ko['tip.' + i] || STRINGS.en['tip.' + i].length > 170 || STRINGS.ko['tip.' + i].length > 120), []);
 // ---- corner hint ----
 i18n.setLang('en');
@@ -99,7 +100,7 @@ i18n.setLang('ko'); i18n.apply();
 eq('corner hint follows the language switch', el.textContent, STRINGS.ko['town.hint']);
 setControls('dungeon.controls', { panel: true });
 eq('panel mode (dungeon)', [el.classList.contains('in-panel'), getControls().panel], [true, true]);
-eq('dungeon hint lists every control', ['1:', '2:', 'Space', 'I / Tab', 'Esc'].every((k) => STRINGS.en['dungeon.controls'].includes(k) && STRINGS.ko['dungeon.controls'].includes(k)), true);
+eq('dungeon hint lists every control', ['1:', '2:', 'C:', 'Space', 'I / Tab', 'Esc'].every((k) => STRINGS.en['dungeon.controls'].includes(k) && STRINGS.ko['dungeon.controls'].includes(k)), true);
 setControls(null);
 eq('hint hidden when no scene sets one', el.classList.contains('off'), true);
 

@@ -18,6 +18,10 @@ import { serializeRun, deserializeRun } from '../systems/suspend.js';
 import { snapshot, parseSave, loadPlan, applyLostRun, consumeSuspend } from '../systems/save.js';
 import { validateName, cleanName } from '../systems/names.js';
 import { defaultSettings, sanitizeSettings } from '../systems/settings.js';
+import { createRoster, addToTeam, removeFromTeam, makeLead, rename, recordJobSuccess, clearPendingJoin, copyNumber, labelFor, isValidRoster } from '../systems/roster.js';
+import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
+import { SPECIES, SPECIES_BY_ID, STARTER_IDS } from '../data/species.js';
+import { SPRITES } from '../data/sprites.js';
 import { compileTrack, noteHz } from '../systems/music.js';
 import { TRACKS, SCENE_MUSIC } from '../data/music.js';
 import { SFX } from '../data/sounds.js';
@@ -55,9 +59,16 @@ function invariants(s, where) {
   ok(Object.values(s.storage).every((n) => Number.isInteger(n) && n > 0), `${where}: bad storage count`);
   ok(Number.isInteger(s.wallet) && s.wallet >= 0 && Number.isInteger(s.bank) && s.bank >= 0, `${where}: negative money`);
 }
+const SOLO = partyFromRoster(createRoster('dolmoss'));       // 70 HP
+function fullRoster(first = 'dolmoss') {
+  let r = createRoster(first);
+  r = recordJobSuccess(r).roster;
+  return recordJobSuccess(r).roster;
+}
+const TRIO = () => partyFromRoster(fullRoster());
 // a run with the enemies removed, so the test controls what happens
 function quiet(ids = [], seed = 'rules', opts = {}) {
-  const run = createRun({ rng: new Rng(seed).fork('dungeon'), inventory: inventory({ satchel: ids, ...opts }), job: null });
+  const run = createRun({ rng: new Rng(seed).fork('dungeon'), inventory: inventory({ satchel: ids, ...opts }), party: opts.party || SOLO, job: null });
   run.enemies = []; run.items = []; run.target = null; run.events.length = 0;
   return run;
 }
@@ -214,13 +225,13 @@ test('dungeon: 600 generated floors are valid (rooms, reachability, stairs, spaw
 test('dungeon: no hunger; turns, Strike, Wave, Focus and no free attack', () => {
   let run = quiet();
   ok(!('hunger' in run.player), 'hunger is gone');
-  eq([run.player.hp, run.player.focus.strike, run.player.focus.wave], [60, 15, 8]);
+  eq([lead(run).hp, lead(run).focus.strike, lead(run).focus.wave], [70, 15, 8]);
   for (let i = 0; i < 300; i++) act(run, { type: 'wait' });
-  eq([run.player.hp, run.outcome], [60, null], 'waiting never hurts');
+  eq([lead(run).hp, run.outcome], [70, null], 'waiting never hurts');
   run = quiet(); let e = enemy(run, 'stalker', 0, 1); run.player.facing = 'down';
   act(run, { type: 'strike' });
-  eq([e.hp, run.player.focus.strike], [C.enemies.stalker.hp - 15, 14]);
-  run.player.focus.strike = 0;
+  eq([e.hp, lead(run).focus.strike], [C.enemies.stalker.hp - 15, 14]);
+  lead(run).focus.strike = 0;
   const r = act(run, { type: 'strike' });
   eq([r.ok, r.turn, r.reason], [false, false, 'no_focus']);
   run = quiet(); e = enemy(run, 'crawler', 1, 0);
@@ -228,19 +239,19 @@ test('dungeon: no hunger; turns, Strike, Wave, Focus and no free attack', () => 
   eq([m.turn, e.hp], [false, C.enemies.crawler.hp], 'moving into an enemy never attacks');
   run = quiet(); const ws = [enemy(run, 'brute', 1, 0), enemy(run, 'brute', -1, 0), enemy(run, 'brute', 0, -1)];
   act(run, { type: 'wave' });
-  eq([ws.map((x) => x.hp), run.player.focus.wave], [[35, 35, 35], 7]);
+  eq([ws.map((x) => x.hp), lead(run).focus.wave], [[35, 35, 35], 7]);
   run = quiet(); enemy(run, 'stalker', 0, 1);
   act(run, { type: 'wait' });
-  eq(run.player.hp, 60 - C.enemies.stalker.damage);
+  eq(lead(run).hp, 70 - C.enemies.stalker.damage);
 });
 
 test('dungeon: item effects', () => {
   const run = quiet(['mending_paste', 'keen_drop', 'keen_flask', 'flashpowder_twist', 'nodding_powder', 'sling_pebble', 'faded_crownpiece']);
-  run.player.hp = 20; act(run, { type: 'use', slot: 0 }); eq(run.player.hp, 50);
-  run.player.focus.strike = 2;
+  lead(run).hp = 20; act(run, { type: 'use', slot: 0 }); eq(lead(run).hp, 50);
+  lead(run).focus.strike = 2;
   eq(act(run, { type: 'use', slot: 1 }).needs, 'move');
-  act(run, { type: 'use', slot: 1, move: 'strike' }); eq(run.player.focus.strike, 12);
-  run.player.focus = { strike: 1, wave: 1 }; act(run, { type: 'use', slot: 2 }); eq(run.player.focus, { strike: 15, wave: 8 });
+  act(run, { type: 'use', slot: 1, move: 'strike' }); eq(lead(run).focus.strike, 12);
+  lead(run).focus = { strike: 1, wave: 1 }; act(run, { type: 'use', slot: 2 }); eq(lead(run).focus, { strike: 15, wave: 8 });
   let e = enemy(run, 'brute', 0, 1); run.player.facing = 'down';
   act(run, { type: 'use', slot: 3 }); eq(e.hp, C.enemies.brute.hp - 30);
   run.enemies = []; e = enemy(run, 'crawler', 1, 0); act(run, { type: 'use', slot: 4 }); eq(e.sleep, 4);
@@ -253,10 +264,10 @@ test('dungeon: item effects', () => {
 
 test('dungeon: the Ember Knot triggers before you fall (stay in at 50% HP), once', () => {
   const run = quiet(['ember_knot']);
-  run.player.hp = 1; enemy(run, 'brute', 1, 0);
+  lead(run).hp = 1; enemy(run, 'brute', 1, 0);
   act(run, { type: 'wait' });
-  eq([run.outcome, run.player.hp, run.inventory.satchel.includes('ember_knot')], [null, 30, false]);
-  run.player.hp = 1; act(run, { type: 'wait' });
+  eq([run.outcome, lead(run).hp, run.inventory.satchel.includes('ember_knot')], [null, 35, false]);
+  lead(run).hp = 1; act(run, { type: 'wait' });
   eq([run.outcome, run.cause], ['defeat', { src: 'enemy', type: 'brute' }]);
 });
 
@@ -278,7 +289,7 @@ test('dungeon: stairs, target and outcomes (job reward to wallet and Keeping Hou
 const picture = (run) => JSON.stringify([run.floor, Array.from(run.map.tiles).join(''), run.map.stairs, run.enemies, run.items, run.target]);
 
 test('determinism: same seed and entry number give the same dungeon; each entry is a new layout', () => {
-  const make = (seed, n) => createRun({ rng: runRng(new Rng(seed), n), inventory: inv.createInventory() });
+  const make = (seed, n) => createRun({ rng: runRng(new Rng(seed), n), inventory: inv.createInventory(), party: SOLO });
   for (const seed of ['alpha', '12345', '테스트']) {
     eq(picture(make(seed, 3)), picture(make(seed, 3)));
     ok(picture(make(seed, 1)) !== picture(make(seed, 2)), 'next entry must differ');
@@ -291,6 +302,7 @@ test('determinism: same seed and entry number give the same dungeon; each entry 
 // ======================================================= suspend save
 function randomAction(rng) {
   const k = rng.int(0, 9);
+  if (k === 5 && rng.int(0, 1)) return { type: 'swap', to: rng.int(0, 2) };
   if (k < 6) return { type: 'move', dir: rng.pick(['up', 'down', 'left', 'right']) };
   if (k === 6) return { type: 'strike' };
   if (k === 7) return { type: 'wave' };
@@ -300,7 +312,7 @@ function randomAction(rng) {
 
 test('suspend save: a restored run behaves exactly like the original (30 runs, incl. later floors)', () => {
   for (let n = 0; n < 30; n++) {
-    const original = createRun({ rng: runRng(new Rng('suspend-' + n), 1), inventory: inventory({ satchel: ['mending_paste', 'keen_drop', 'ember_knot', 'nodding_powder', 'sling_pebble'] }), job: JOBS[n % 3] });
+    const original = createRun({ rng: runRng(new Rng('suspend-' + n), 1), inventory: inventory({ satchel: ['mending_paste', 'keen_drop', 'ember_knot', 'nodding_powder', 'sling_pebble'] }), party: TRIO(), job: JOBS[n % 3] });
     const rng = new Rng('actions-' + n);
     for (let i = 0; i < 40 && !original.outcome; i++) act(original, randomAction(rng));
     const text = JSON.stringify(serializeRun(original));
@@ -315,7 +327,7 @@ test('suspend save: a restored run behaves exactly like the original (30 runs, i
 });
 
 test('suspend save: damaged data is rejected', () => {
-  for (const bad of [null, {}, { v: 1 }, { v: 2 }]) {
+  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 2, team: [] }]) {
     let threw = false;
     try { deserializeRun(bad, { cfg: C, jobById: JOB_BY_ID }); } catch (e) { threw = true; }
     ok(threw, 'should throw for ' + JSON.stringify(bad));
@@ -323,12 +335,13 @@ test('suspend save: damaged data is rejected', () => {
 });
 
 // ======================================================= the save slot
-const game = () => ({ name: '지우', seed: 'abc', runCount: 4, inventory: inventory({ satchel: ['keen_drop'], storage: { mending_paste: 2 }, wallet: 210, bank: 50 }), job: 'moon_charm', presets: [{ name: 'Long', items: preset(['mending_paste', 3]) }, null, null], lastRun: { items: preset(['keen_drop', 1]) } });
+const game = () => ({ name: '지우', seed: 'abc', runCount: 4, roster: fullRoster('origale'), inventory: inventory({ satchel: ['keen_drop'], storage: { mending_paste: 2 }, wallet: 210, bank: 50 }), job: 'moon_charm', presets: [{ name: 'Long', items: preset(['mending_paste', 3]) }, null, null], lastRun: { items: preset(['keen_drop', 1]) } });
 
 test('save: round trip keeps everything', () => {
   const g = game();
   const back = parseSave(JSON.stringify(snapshot(g)));
   for (const k of Object.keys(g)) eq(back[k], g[k], k);
+  ok(back.roster.members.length === 3, 'companions saved');
   eq([back.runInProgress, back.suspend, loadPlan(back)], [false, null, 'town']);
 });
 
@@ -392,7 +405,7 @@ test('music: every track compiles (voices equal length) and every screen maps to
     ok(m.steps === 64, `${name}: ${m.steps} steps`);
     ok(m.events.length > 30 && m.events[0].step === 0, `${name}: events`);
   }
-  eq(Object.keys(SCENE_MUSIC), ['title', 'name', 'town', 'prep', 'dungeon', 'results', 'lost']);
+  eq(Object.keys(SCENE_MUSIC), ['title', 'name', 'starter', 'town', 'prep', 'dungeon', 'results', 'lost']);
   ok(Object.values(SCENE_MUSIC).every((n) => n === null || TRACKS[n]), 'unknown track');
 });
 
@@ -400,6 +413,111 @@ test('sounds: every effect is short and well formed', () => {
   for (const [name, parts] of Object.entries(SFX)) {
     ok(parts.every((n) => n.d > 0 && n.at >= 0 && n.at + n.d <= 1 && n.v > 0 && n.v <= 1 && n.f > 0 && n.f2 > 0), name);
   }
+});
+
+// ======================================================= companions
+test('species: three starters, numbers from balance.js, three starting moves each, no types yet', () => {
+  eq(STARTER_IDS, ['dolmoss', 'origale', 'patchmere']);
+  eq(SPECIES.map((s) => [s.hp, s.moves.length, s.types.length]), [[70, 3, 0], [52, 3, 0], [62, 3, 0]]);
+});
+
+test('sprites: every companion has a 24x24 picture using only its palette', () => {
+  for (const s of SPECIES) {
+    const sp = SPRITES[s.id];
+    ok(sp.rows.length === 24, `${s.id}: ${sp.rows.length} rows`);
+    sp.rows.forEach((row, y) => ok(row.length === 24 && [...row].every((ch) => ch === '.' || sp.palette[ch]), `${s.id} row ${y}: "${row}"`));
+  }
+});
+
+test('roster: the other two join after the 1st and 2nd successful jobs, in order, without a name', () => {
+  for (const [first, others] of [['dolmoss', ['origale', 'patchmere']], ['origale', ['dolmoss', 'patchmere']], ['patchmere', ['dolmoss', 'origale']]]) {
+    let r = createRoster(first);
+    eq([r.members.length, r.team], [1, [1]]);
+    const a = recordJobSuccess(r), b = recordJobSuccess(a.roster), c = recordJobSuccess(b.roster);
+    eq(b.roster.members.map((m) => m.species), [first, ...others]);
+    eq(b.roster.members.map((m) => m.name), ['', '', '']);
+    eq([a.joined, b.joined, c.joined, c.roster.members.length, c.roster.team, c.roster.jobsDone], [2, 3, null, 3, [1, 2, 3], 3]);
+    eq(clearPendingJoin(c.roster, 2).pendingJoin, [3]);
+    eq(r.members.length, 1, 'input untouched');
+    ok(isValidRoster(c.roster), 'valid');
+  }
+});
+
+test('roster: team of 1 to 3, who goes first, and renaming rules', () => {
+  let r = fullRoster();
+  eq(addToTeam(r, 1).reason, 'already_in_team');
+  r = removeFromTeam(r, 2).roster; r = removeFromTeam(r, 3).roster;
+  eq([r.team, removeFromTeam(r, 1).reason, removeFromTeam(r, 3).reason], [[1], 'team_min', 'not_in_team']);
+  eq(makeLead(r, 3).roster.team, [3, 1], 'make first also puts it in the team');
+  const four = { ...fullRoster(), members: [...fullRoster().members, { id: 4, species: 'origale', name: '' }], nextId: 5 };
+  eq([addToTeam(four, 4).reason, makeLead(four, 4).reason], ['team_full', 'team_full']);
+  eq([copyNumber(four, 2), copyNumber(four, 4)], [1, 2]);
+  eq([labelFor({ name: '', number: 2 }, 'Origale'), labelFor({ name: '', number: 1 }, 'Origale'), labelFor({ name: 'Kite', number: 1 }, 'Origale')], ['Origale 2', 'Origale', 'Kite']);
+  eq(rename(r, 1, '  돌돌 ').roster.members[0].name, '돌돌');
+  eq(rename(rename(r, 1, 'Rocky').roster, 1, '').roster.members[0].name, '', 'empty brings the species name back');
+  eq([rename(r, 1, 'x!').reason, rename(r, 1, 'abcdefghijk').reason, rename(r, 9, 'a').reason], ['bad_chars', 'too_long', 'unknown_member']);
+});
+
+// ======================================================= the tag team in the dungeon
+test('team: everyone enters at full strength in team order', () => {
+  const run = quiet([], 'team', { party: partyFromRoster(makeLead(fullRoster(), 3).roster) });
+  eq(run.team.map((m) => [m.species, m.hp, m.sanity, m.focus.strike, m.fainted]), [['patchmere', 62, 100, 15, false], ['dolmoss', 70, 100, 15, false], ['origale', 52, 100, 15, false]]);
+  eq(run.active, 0);
+});
+
+test('team: swapping costs one turn, Focus and HP belong to each companion', () => {
+  const run = quiet([], 'swap', { party: TRIO() });
+  act(run, { type: 'strike' });
+  const turn = run.turn;
+  const r = act(run, { type: 'swap', to: 2 });
+  eq([r.turn, run.turn, run.active, lead(run).focus.strike, run.team[0].focus.strike], [true, turn + 1, 2, 15, 14]);
+  const e = enemy(run, 'stalker', 1, 0);
+  const before = lead(run).hp;
+  act(run, { type: 'swap', to: 1 });
+  eq([e.type, lead(run).hp, run.team[2].hp], ['stalker', lead(run).maxHp - C.enemies.stalker.damage, before], 'the newcomer takes the hit');
+  const bad = act(run, { type: 'swap', to: 1 });
+  eq([bad.ok, bad.turn, act(run, { type: 'swap', to: 7 }).ok], [false, false, false]);
+});
+
+test('team: a fainted companion is replaced for free; all fainted = the run fails', () => {
+  const run = quiet([], 'faint', { party: TRIO() });
+  enemy(run, 'brute', 1, 0);
+  lead(run).hp = 1;
+  act(run, { type: 'wait' });
+  eq([run.outcome, run.active, run.team[0].fainted, run.team[0].hp, lead(run).hp, run.turn], [null, 1, true, 0, 52, 1]);
+  eq(swapChoices(run), [2], 'the fainted one cannot come back out');
+  eq(act(run, { type: 'swap', to: 0 }).ok, false);
+  lead(run).hp = 1; act(run, { type: 'wait' });
+  eq([run.active, run.outcome], [2, null]);
+  lead(run).hp = 1; act(run, { type: 'wait' });
+  eq([run.outcome, run.team.every((m) => m.fainted)], ['defeat', true]);
+});
+
+test('team: an Ember Knot works before the faint, so there is no swap', () => {
+  const run = quiet(['ember_knot'], 'knot', { party: TRIO() });
+  enemy(run, 'brute', 1, 0);
+  lead(run).hp = 1;
+  act(run, { type: 'wait' });
+  eq([run.active, lead(run).fainted, lead(run).hp], [0, false, 35]);
+});
+
+test('team: the bench recovers slowly; the companion on the field and the fainted do not', () => {
+  const B = BALANCE.team.bench;
+  const run = quiet([], 'bench', { party: TRIO() });
+  run.team[0].hp = 10; run.team[1].hp = 10; run.team[1].sanity = 50; run.team[2].hp = 0; run.team[2].fainted = true;
+  for (let i = 0; i < 20; i++) act(run, { type: 'wait' });
+  eq([run.team[0].hp, run.team[1].hp, run.team[1].sanity, run.team[2].hp], [10, 10 + Math.floor(20 / B.hpEvery) * B.hp, 50 + Math.floor(20 / B.sanityEvery) * B.sanity, 0]);
+  run.team[1].hp = run.team[1].maxHp; run.team[1].sanity = 100;
+  for (let i = 0; i < 20; i++) act(run, { type: 'wait' });
+  eq([run.team[1].hp, run.team[1].sanity], [run.team[1].maxHp, 100], 'never above full');
+});
+
+test('save: a save from before companions keeps everything and asks for a starter', () => {
+  const old = { ...snapshot(game(), { runInProgress: true, suspend: { v: 1 } }), v: 1 };
+  delete old.roster;
+  const back = parseSave(JSON.stringify(old));
+  eq([back.roster, back.runInProgress, back.suspend, loadPlan(back), back.inventory.wallet, back.name], [null, false, null, 'starter', 210, '지우']);
+  eq(parseSave(JSON.stringify(snapshot({ ...game(), roster: { members: [] } }))), null, 'a damaged roster is refused');
 });
 
 // ---------------------------------------------------------------- run everything

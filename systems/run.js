@@ -1,12 +1,11 @@
 // The run: turn engine for one trip into the dungeon. No DOM.
 // Every player action that spends a turn is followed by the enemy phase, then the death check.
-//   act(run, { type: 'move', dir } | 'face' | 'strike' | 'wave' | 'wait' | 'use' | 'drop' | 'throw' ...)
+//   act(run, { type: 'move', dir } | 'face' | 'strike' | 'wave' | 'wait' | 'swap', to | 'use' | 'drop' | 'throw')
 // run.outcome becomes 'defeat' | 'cleared' | 'escaped' when the run ends.
 // (Hunger was removed; Sanity arrives in its own phase.)
 
 import { BALANCE } from '../data/balance.js';
 import { ITEM_BY_ID } from '../data/items.js';
-import { MOVES, MOVE_IDS } from '../data/moves.js';
 import { generateFloor, populateFloor } from './dungeon-gen.js';
 import { DIRS, inBounds, isFloor, roomIndexAt } from './grid.js';
 import { log, emit } from './log.js';
@@ -14,6 +13,7 @@ import * as combat from './combat.js';
 import * as ai from './ai.js';
 import * as itemfx from './itemfx.js';
 import * as inv from './inventory.js';
+import { createTeam, lead, swapTo, benchRecovery, replaceFainted } from './team.js';
 
 // The RNG for run number `runIndex` of a saved game: game seed + run number, and nothing else.
 // Every entry therefore gets a new layout.
@@ -21,19 +21,16 @@ export function runRng(baseRng, runIndex) {
   return baseRng.fork('dungeon-' + runIndex);
 }
 
-export function createRun({ rng, inventory, job = null, cfg = BALANCE.dungeon }) {
-  const pc = cfg.player;
+// party: the team to take down, first one on the field (see team.js partyFromRoster).
+export function createRun({ rng, inventory, party, job = null, cfg = BALANCE.dungeon }) {
   const run = {
     cfg, rng, inventory, job,
+    team: createTeam(party), active: 0,
     floor: 0, turn: 0, kills: 0,
     targetTaken: false, outcome: null, cause: null, lastDamage: null,
     log: [],
     events: [],           // feedback events for the UI (see log.js emit)
-    player: {
-      x: 0, y: 0, facing: 'down',
-      hp: pc.maxHp, maxHp: pc.maxHp,
-      focus: Object.fromEntries(MOVE_IDS.map((m) => [m, MOVES[m].maxFocus]))
-    },
+    player: { x: 0, y: 0, facing: 'down' },
     map: null, enemies: [], items: [], target: null, seen: null, visible: null
   };
   startFloor(run, 1);
@@ -109,9 +106,10 @@ function move(run, dir) {
   return { ok: true, turn: true };
 }
 
-// An Ember Knot in the Satchel triggers BEFORE you fall: you stay in at part of your HP.
+// An Ember Knot in the Satchel triggers BEFORE a faint: the same companion stays in at part of its HP.
+// Otherwise it faints and the next one steps in for free. The run fails when all have fainted.
 function checkDeath(run) {
-  const p = run.player;
+  const p = lead(run);
   if (p.hp > 0) return;
   const slot = run.inventory.satchel.indexOf('ember_knot');
   if (slot >= 0) {
@@ -121,7 +119,7 @@ function checkDeath(run) {
     emit(run, 'revive');
     return;
   }
-  p.hp = 0;
+  if (replaceFainted(run)) return;
   run.outcome = 'defeat';
   run.cause = run.lastDamage;
   log(run, 'log.defeat');
@@ -133,6 +131,7 @@ function endTurn(run) {
   run.turn++;
   ai.enemyPhase(run);
   checkDeath(run);
+  if (!run.outcome) benchRecovery(run);
 }
 
 export function act(run, a) {
@@ -144,6 +143,7 @@ export function act(run, a) {
     case 'strike':
     case 'wave': r = combat.useMove(run, a.type); break;
     case 'wait': r = { ok: true, turn: true }; break;
+    case 'swap': r = swapTo(run, a.to); break;
     case 'use': r = itemfx.useItem(run, a.slot, a); break;
     case 'drop': r = itemfx.dropItem(run, a.slot); break;
     case 'throw': r = itemfx.throwItem(run, a.slot); break;

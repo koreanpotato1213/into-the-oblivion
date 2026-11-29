@@ -1,7 +1,8 @@
 // The single save slot: its shape, validation, and what "Continue" must do. No DOM, no storage
 // (core/save-slot.js reads and writes it).
 //
-// save = { v, name, seed, runCount, inventory, job, presets, lastRun, runInProgress, suspend }
+// save = { v, name, seed, runCount, roster, inventory, job, presets, lastRun, runInProgress, suspend }
+//   roster         your companions (systems/roster.js); null only for a save made before companions existed
 //   runInProgress  set when you enter a dungeon. Loading a save that has it, without a suspend save,
 //                  counts as a FAILED run (closing or reloading cannot undo a bad run).
 //   suspend        the exact run, written by "Save and quit" inside a dungeon. Used up when loaded.
@@ -10,8 +11,9 @@ import { BALANCE } from '../data/balance.js';
 import { ITEM_BY_ID } from '../data/items.js';
 import { JOB_BY_ID } from '../data/jobs.js';
 import { loseAllOnDefeat } from './inventory.js';
+import { isValidRoster } from './roster.js';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export function snapshot(game, extra = {}) {
   return {
@@ -19,6 +21,7 @@ export function snapshot(game, extra = {}) {
     name: game.name,
     seed: game.seed,
     runCount: game.runCount,
+    roster: game.roster,
     inventory: game.inventory,
     job: game.job,
     presets: game.presets,
@@ -45,6 +48,10 @@ export function parseSave(text) {
   if (!text) return null;
   let d;
   try { d = JSON.parse(text); } catch (e) { return null; }
+  // A version 1 save has no companions yet: keep everything, drop any unfinished run without
+  // penalty (it cannot be resumed without a team), and let the player choose a starter.
+  if (d && d.v === 1) d = { ...d, v: SAVE_VERSION, roster: null, runInProgress: false, suspend: null };
+  else if (d && d.roster !== null && !isValidRoster(d.roster)) return null;
   if (!d || d.v !== SAVE_VERSION || typeof d.name !== 'string' || typeof d.seed !== 'string' || !isCount(d.runCount) || !validInventory(d.inventory)) return null;
   const presets = Array.from({ length: BALANCE.prep.maxPresets }, (_, i) => {
     const p = Array.isArray(d.presets) ? d.presets[i] : null;
@@ -60,9 +67,11 @@ export function parseSave(text) {
   };
 }
 
-// What Continue must do: null (no save) | 'town' | 'resume' (suspend save) | 'lost' (run abandoned)
+// What Continue must do: null (no save) | 'starter' (no companions yet) | 'town' |
+// 'resume' (suspend save) | 'lost' (run abandoned)
 export function loadPlan(save) {
   if (!save) return null;
+  if (!save.roster) return 'starter';
   if (save.suspend) return 'resume';
   return save.runInProgress ? 'lost' : 'town';
 }

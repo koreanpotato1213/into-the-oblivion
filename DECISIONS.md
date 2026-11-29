@@ -554,6 +554,57 @@ Entries above belong to the "Pack & Delve" A/B prototype and are kept as history
 - **Alternatives:** Wait for Phase 5 for music; use audio files (would break the original, code-only rule unless self-made).
 - **Checked:** `tests/audio.html` renders each track and effect and checks it is audible and does not clip. Nobody has listened
   to it yet: the user judges how it sounds.
+### D-065: Phase 1 approved, committed and pushed
+- **Date:** 2026-11-30
+- **Decision:** "go": commit `516ff32` pushed to the private repository. `/dist` (61 files) was built and checked by serving that
+  folder alone. `serve.ps1` now leaves `dist/` out of the file list the text test scans.
+- **Decided by:** User (approval).
+
+### D-066: Phase 2: what companions fight with for now
+- **Date:** 2026-11-30
+- **Decision:** Following the phase order, every companion uses Strike and Wave (each with its own Focus) until Phase 3. HP comes
+  from the species. Power, Guard and Nerve are stored but unused until their moves and Sanity arrive. The starter cards show the
+  design's three starting moves with a note that they come later. Sanity is shown and bench recovery works; nothing drains it
+  until Phase 4, so the sharp drop on a teammate's faint also waits for Phase 4.
+- **Alternatives:** Bring the Phase 3 moves forward; hide the moves on the cards.
+- **Decided by:** AI.
+
+### D-067: Phase 2: swapping and fainting
+- **Date:** 2026-11-30
+- **Decision:** C swaps. With one possible companion it swaps at once; with two a small list asks who (Backspace cancels, no turn).
+  A swap costs one turn. When the active one faints, the next one in team order steps in for free. Fainted companions cannot
+  return during that run. The whole team is full again at every entry.
+- **Alternatives:** C cycles through the team; let the player pick the replacement after a faint.
+- **Decided by:** AI (faint order follows DESIGN.md 0.2, "the light passes on by itself").
+
+### D-068: Phase 2: which runs bring the other starters
+- **Date:** 2026-11-30
+- **Decision:** A "successful job" means clearing the dungeon with an accepted job. Clearing without a job counts for nothing, and
+  Results says so. The two others join in list order (Dolmoss, Origale, Patchmere, skipping your starter), go into the team,
+  and appear in a short scene on return to the square. No name prompt.
+- **Alternatives:** Count any cleared run.
+- **Decided by:** AI (reading "1st and 2nd successful jobs"; order was PROPOSED in DESIGN.md and approved).
+
+### D-069: Phase 2: the Lantern House roster
+- **Date:** 2026-11-30
+- **Decision:** Press Enter on the Lantern House rug. Actions: put in or take out of the team (at least 1, at most 3), "send out
+  first", rename (10 characters; empty restores the species name). The 36 limit and copy numbering are in the data; nothing can
+  exceed 3 members until recruiting arrives. Releasing is Phase 6.
+- **Decided by:** AI for the controls; the rules are from DESIGN.md.
+
+### D-070: Phase 2: saves from Phase 1
+- **Date:** 2026-11-30
+- **Decision:** A Phase 1 save keeps name, items, money, job and presets and asks for a starter on Continue. An unfinished run in
+  such a save is dropped without penalty because it has no team. Save version is now 2. A new game is saved once the starter is
+  chosen, so an older save survives until then.
+- **Decided by:** AI.
+
+### D-071: Phase 2: balance as measured (no numbers changed)
+- **Date:** 2026-11-30
+- **Finding:** `tests/sim.html?n=200`, a simple bot. Alone with no items: clears 38-54%, defeated 26-30% (by starter). Alone with
+  the starting-storage items: 93-97%. **Full team with no items: 92% cleared, no defeats.** Three companions triple HP and Focus
+  while the placeholder enemies are unchanged. The themed enemies and their moves (Phases 3 and 5) will change this.
+- **Status:** Open; the user decides whether to adjust anything now.
 ## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
 
 These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.
