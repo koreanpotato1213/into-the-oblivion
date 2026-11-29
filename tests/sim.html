@@ -1,0 +1,134 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>balance simulation</title></head>
+<body><pre id="out"></pre>
+<script>
+window.addEventListener('error', (e) => { document.getElementById('out').textContent += 'ERROR ' + e.message + ' @' + e.lineno + '\n'; });
+</script>
+<script type="module">
+// Dev-only balance simulation. A simple bot plays full runs with different Toolbox kits.
+// Open http://localhost:8080/tests/sim.html?n=200   (headless: see DECISIONS D-024).
+// The bot explores like a player (it only knows what it has seen), grabs nearby items, eats,
+// heals, restores PP, fights with Strike/Wave, and uses an Escape Orb at low HP. It ignores the
+// tactical items (Blast Seed, Sleep Orb, Throw Stone), so real players can do a little better.
+import { createRun, act } from '../systems/run.js';
+import * as inv from '../systems/inventory.js';
+import { bfs, DIRS, DIR_LIST, isFloor } from '../systems/grid.js';
+import { Rng } from '../core/rng.js';
+
+const Q = new URLSearchParams(location.search);
+const N = Number(Q.get('n') || 200);
+const DAWDLE = Number(Q.get('dawdle') || 0);   // chance per turn that the bot wastes the turn (0..1)
+let rng = new Rng('bot');
+const DIRNAME = Object.fromEntries(Object.entries(DIRS).map(([k, v]) => [v.join(','), k]));
+
+function kit(ids) {
+  let s = inv.createInventory();
+  for (const id of ids) {
+    const r = inv.withdraw(s, id);
+    s = r.ok ? r.state : inv.add(s, id).state; // not in start Storage: just hand it over
+  }
+  return s;
+}
+
+const KITS = {
+  empty: [],
+  food_only: ['apple', 'apple', 'apple'],
+  storage_kit: ['apple', 'apple', 'apple', 'berry', 'berry', 'ether', 'ether', 'revive_seed', 'escape_orb'],
+  long_run: ['apple', 'apple', 'apple', 'ether', 'ether', 'elixir', 'revive_seed', 'escape_orb']
+};
+
+function step(run) {
+  const p = run.player, tb = run.inventory.toolbox, map = run.map;
+  const slot = (id) => tb.indexOf(id);
+  const use = (id, extra = {}) => act(run, { type: 'use', slot: slot(id), ...extra });
+
+  // human-like wasted turns, only while no enemy is close
+  const enemyNear = run.enemies.some((e) => Math.abs(e.x - p.x) + Math.abs(e.y - p.y) <= 6);
+  if (DAWDLE > 0 && !enemyNear && rng.chance(DAWDLE)) return act(run, { type: 'wait' });
+  // Escape only when there is no Revive Seed left to fall back on
+  if (p.hp <= 14 && slot('escape_orb') >= 0 && slot('revive_seed') < 0) return use('escape_orb');
+  if (p.hunger <= 40) { const id = slot('big_apple') >= 0 ? 'big_apple' : 'apple'; if (slot(id) >= 0) return use(id); }
+  if (p.hp <= 28 && slot('berry') >= 0) return use('berry');
+  if (p.pp.strike <= 1 && slot('elixir') >= 0) return use('elixir');
+  if (p.pp.strike <= 2 && slot('ether') >= 0) return use('ether', { move: 'strike' });
+
+  // fight whatever is adjacent
+  const adj = DIR_LIST.map(([dx, dy]) => ({ e: run.enemies.find((e) => e.x === p.x + dx && e.y === p.y + dy), d: DIRNAME[dx + ',' + dy] })).filter((a) => a.e);
+  if (adj.length) {
+    if (adj.length >= 2 && p.pp.wave > 0) return act(run, { type: 'wave' });
+    if (p.pp.strike > 0) { act(run, { type: 'face', dir: adj[0].d }); return act(run, { type: 'strike' }); }
+    if (p.pp.wave > 0) return act(run, { type: 'wave' });
+  }
+
+  // navigate
+  // Enemies do not block planning: if one is in the way it becomes adjacent and the fight branch handles it.
+  const blocked = () => false;
+  const seenAt = (x, y) => run.seen[y * map.w + x] === 1;
+  const fromMe = bfs(map, p, blocked);
+  let goal = null;
+  const consider = (x, y, maxD = Infinity) => {
+    const d = fromMe[y * map.w + x];
+    if (d >= 0 && d <= maxD && (!goal || d < goal.d)) goal = { x, y, d };
+  };
+  if (inv.freeSlots(run.inventory) > 0) run.items.forEach((i) => { if (seenAt(i.x, i.y)) consider(i.x, i.y, 10); });
+  if (!goal) {
+    const needTarget = run.floor === run.cfg.targetFloor && !run.targetTaken;
+    if (needTarget && run.target && seenAt(run.target.x, run.target.y)) consider(run.target.x, run.target.y);
+    else if (!needTarget && seenAt(map.stairs.x, map.stairs.y)) consider(map.stairs.x, map.stairs.y);
+  }
+  if (!goal) { // explore: nearest seen floor tile with an unseen neighbour
+    for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+      if (!isFloor(map, x, y) || !seenAt(x, y)) continue;
+      if (DIR_LIST.some(([dx, dy]) => { const nx = x + dx, ny = y + dy; return nx >= 0 && ny >= 0 && nx < map.w && ny < map.h && !seenAt(nx, ny); })) consider(x, y);
+    }
+  }
+  if (!goal || goal.d === 0) return act(run, { type: 'wait' });
+  const fromGoal = bfs(map, goal, blocked);
+  const my = fromGoal[p.y * map.w + p.x];
+  for (const [dx, dy] of DIR_LIST) {
+    const nx = p.x + dx, ny = p.y + dy;
+    if (isFloor(map, nx, ny) && fromGoal[ny * map.w + nx] === my - 1) {
+      const r = act(run, { type: 'move', dir: DIRNAME[dx + ',' + dy] });
+      return r.turn ? r : act(run, { type: 'wait' }); // an enemy is in the way and we cannot fight: wait
+    }
+  }
+  return act(run, { type: 'wait' });
+}
+
+function play(seed, ids) {
+  const run = createRun({ rng: new Rng('sim-' + seed).fork('dungeon'), inventory: kit(ids), job: null });
+  rng = new Rng('bot-' + seed);
+  let noPPFloor = 0, ate = 0;
+  let guard = 0;
+  while (!run.outcome && run.turn < 3000 && guard++ < 20000) {
+    const before = run.player.hunger;
+    step(run);
+    if (run.player.hunger > before) ate++;
+    if (!noPPFloor && run.player.pp.strike === 0 && run.player.pp.wave === 0) noPPFloor = run.floor;
+  }
+  return { run, noPPFloor, ate };
+}
+
+const out = {};
+for (const [name, ids] of Object.entries(KITS)) {
+  const agg = { runs: N, cleared: 0, defeat: 0, escaped: 0, stuck: 0, defeatFloor: { 1: 0, 2: 0, 3: 0 }, starved: 0, byEnemy: 0, noPPby: { 1: 0, 2: 0, 3: 0 }, turns: 0, kills: 0, ate: 0 };
+  for (let i = 1; i <= N; i++) {
+    const { run, noPPFloor, ate } = play(i, ids);
+    agg.turns += run.turn; agg.kills += run.kills; agg.ate += ate;
+    if (noPPFloor) agg.noPPby[noPPFloor]++;
+    if (!run.outcome) agg.stuck++;
+    else if (run.outcome === 'cleared') agg.cleared++;
+    else if (run.outcome === 'escaped') agg.escaped++;
+    else {
+      agg.defeat++; agg.defeatFloor[run.floor]++;
+      if (run.cause && run.cause.src === 'starved') agg.starved++; else agg.byEnemy++;
+    }
+  }
+  out[name] = {
+    clear: Math.round(100 * agg.cleared / N) + '%', defeat: Math.round(100 * agg.defeat / N) + '%', escaped: Math.round(100 * agg.escaped / N) + '%', stuck: agg.stuck,
+    defeatFloor: agg.defeatFloor, starved: agg.starved, byEnemy: agg.byEnemy, outOfPPonFloor: agg.noPPby,
+    avgTurns: Math.round(agg.turns / N), avgKills: (agg.kills / N).toFixed(1), ate: (agg.ate / N).toFixed(2)
+  };
+}
+document.getElementById('out').textContent = 'RESULT ' + JSON.stringify(out, null, 1);
+</script></body></html>

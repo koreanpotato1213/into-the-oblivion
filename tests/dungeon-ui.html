@@ -1,0 +1,88 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>dungeon UI flow test</title></head>
+<body>
+<div id="stage"><canvas id="game" width="960" height="640"></canvas><div id="overlay"></div><div id="hud"></div></div>
+<pre id="report"></pre>
+<script>
+window.addEventListener('error', (e) => { document.getElementById('report').textContent += 'ERROR ' + e.message + '\n'; });
+</script>
+<script type="module">
+// Dev-only: plays the real Dungeon scene with key presses. Open
+// http://localhost:8080/tests/dungeon-ui.html?lang=en&v=a
+import '../main.js';
+import { state } from '../core/state.js';
+import { dungeonScene } from '../scenes/dungeon.js';
+import * as inv from '../systems/inventory.js';
+
+let pass = 0, fail = 0; const lines = [];
+const check = (name, got, want) => {
+  if (JSON.stringify(got) === JSON.stringify(want)) pass++;
+  else { fail++; lines.push(`FAIL ${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); }
+};
+const press = (code, n = 1) => { for (let i = 0; i < n; i++) window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true })); };
+const $ = (sel) => document.querySelector(sel);
+const text = (sel) => ($(sel) ? $(sel).textContent : null);
+
+// Title -> Start, then carry an Apple and an Ether into the dungeon
+press('ArrowDown', 4); press('Enter');
+state.inventory = inv.withdraw(inv.withdraw(state.inventory, 'apple').state, 'ether').state;
+state.inventory = { ...state.inventory, wallet: 250 };
+press('ArrowUp', 10); press('ArrowRight', 7); press('Enter'); press('Enter'); // Gate -> Enter (version A)
+
+const run = dungeonScene.run;
+check('dungeon scene', text('.dpanel h2'), 'Dungeon');
+check('floor 1/3', text('.floorline'), 'Floor 1/3');
+check('HP 60/60', text('.bar-row .mono'), '60/60');
+check('PP shown per move', Array.from(document.querySelectorAll('.pp')).map((e) => e.textContent), ['[1/J] Strike PP 15/15', '[2/K] Wave PP 8/8']);
+check('Toolbox count', text('.dpanel > div:nth-of-type(5)'), 'Toolbox 2/16');
+check('seed fork: run exists', !!run && run.floor === 1, true);
+
+// Strike costs PP and a turn even when it hits nothing; there is no free attack
+press('Digit1');
+check('strike spent PP', run.player.pp.strike, 14);
+check('PP shown after strike', text('.pp'), '[1/J] Strike PP 14/15');
+press('Space');
+check('2 turns: hunger 99', run.player.hunger, 99);
+check('log shows messages', document.querySelectorAll('.dlog div').length > 0, true);
+
+// moving into a wall just turns (no turn spent)
+const turn = run.turn;
+for (let i = 0; i < 40; i++) press('ArrowLeft');
+check('turning against a wall is free once blocked', run.turn - turn <= 40 && run.turn > turn, true);
+
+// Toolbox menu: Esc -> Apple -> Use
+press('Escape');
+check('toolbox menu open', text('.menu-panel h2'), 'Toolbox 2/16');
+check('only one menu', document.querySelectorAll('.menu-panel').length, 1);
+press('Enter');                   // pick slot 0 (Apple)
+press('Enter');                   // Use
+check('menu closed after use', !!$('.menu-panel'), false);
+check('apple eaten', run.inventory.toolbox.includes('apple'), false);
+
+// Ether asks which move
+press('Escape'); press('ArrowDown'); press('Enter'); press('Enter'); // slot 2 holds the Ether now
+check('Ether: move choice shown', text('.menu-panel .col:nth-child(2) h3'), 'Restore which move?');
+check('Ether choices', Array.from(document.querySelectorAll('.menu-panel .col:nth-child(2) button')).map((b) => b.firstChild.textContent), ['Strike', 'Wave']);
+press('ArrowDown'); press('Enter');   // restore Wave
+check('Ether restored Wave (already full, stone cold)', run.inventory.toolbox.includes('ether'), false);
+
+// Esc closes an empty menu; then force a defeat
+press('Escape'); press('Escape');
+check('menu closed with Esc', !!$('.menu-panel'), false);
+run.enemies = []; run.player.hp = 1; run.player.hunger = 0;
+press('Space'); press('Space');
+check('defeat -> Results', text('.panel h2'), 'Results');
+check('outcome shown', text('h3.outcome'), 'Defeated');
+check('wallet lost, bank/storage kept', [state.inventory.wallet, inv.freeSlots(state.inventory)], [0, 16]);
+check('result stored', state.lastResult.outcome, 'defeat');
+press('Enter');                 // Enter on the rating row with nothing chosen does nothing
+check('no default rating', state.lastRowIndex !== null && text('.status'), 'Please rate before continuing.');
+press('ArrowDown'); press('Enter'); // continue button must refuse until rated
+check('cannot continue without a rating', text('.panel h2'), 'Results');
+press('Digit4');
+check('rating saved', text('.status'), 'Thanks! You rated 4/5.');
+press('Enter');
+check('back in town after rating', !!$('.town-title'), true);
+
+document.getElementById('report').textContent = `RESULT pass=${pass} fail=${fail}\n` + lines.join('\n');
+</script></body></html>

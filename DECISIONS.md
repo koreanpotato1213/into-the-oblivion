@@ -1,0 +1,465 @@
+# DECISIONS
+
+Format per entry: date, decision, alternatives, who decided (User or AI), why.
+Status values: **Decided**, **Proposed** (AI suggestion awaiting user approval), **Open** (question for the user).
+
+## Decided
+
+### D-001: Project location
+- **Date:** 2026-11-23
+- **Decision:** Project lives in `Desktop\Games Made\RTDX_AI_Portfolio` (the localised path is `C:\Users\kille\OneDrive\바탕 화면\Games Made\RTDX_AI_Portfolio`). All files stay inside it.
+- **Alternatives:** A different folder, or the non-OneDrive `C:\Users\kille\Desktop` (it has no `Games Made`).
+- **Decided by:** User (the brief named the folder, and the user confirmed creating it when it was missing).
+- **Why:** This is the user's existing games folder.
+
+### D-002: Hypothesis under test
+- **Date:** 2026-11-23
+- **Decision:** Test whether saved loadout presets plus a one-press Apply on a single prep screen cut prep time and encourage per-dungeon kits, without making the game easier.
+- **Alternatives:** None considered. This is the premise of the portfolio piece.
+- **Decided by:** User
+- **Why:** It comes from the user's reverse design of the DX inventory system.
+
+### D-003: A/B structure in one build
+- **Date:** 2026-11-23
+- **Decision:** Version A is the baseline (separate Storage, Shop and Job Board menus, no presets). Version B adds a Prep screen at the dungeon gate with up to 3 presets and a one-press Apply. Game rules are identical in both.
+- **Alternatives:** Two separate builds.
+- **Decided by:** User
+- **Why:** Identical rules keep difficulty the same, so differences in prep time and behaviour can be attributed to the prep UI.
+
+### D-004: Tech stack and constraints
+- **Date:** 2026-11-23
+- **Decision:** Vanilla JS ES modules, Canvas for the dungeon, HTML/CSS overlays for menus. No frameworks, build step or CDN. Relative paths, `index.html` at root. Data in JS modules under `/data`. Seeded RNG shown on screen and logged. Folders: `/core`, `/systems`, `/scenes`, `/data`, `/ui`.
+- **Alternatives:** A framework or bundler, or JSON data files.
+- **Decided by:** User
+- **Why:** The game ships as a zipped HTML5 game on itch.io inside an iframe and must work offline. The folder split leaves room to grow into a full roguelike.
+
+### D-005: Original IP-free content and bilingual UI
+- **Date:** 2026-11-23
+- **Decision:** Reference game for mechanics only. Original names and geometric shape art drawn in code. UI in Korean and English, with every string in `/data/strings.js`.
+- **Alternatives:** None considered.
+- **Decided by:** User
+- **Why:** The piece is for a portfolio and must not use the original IP.
+
+## Proposed (need user approval)
+
+### D-006: Local dev server for ES modules (approved: user asked for a local static server)
+- **Date:** 2026-11-23
+- **Update:** No real Python or Node is installed (the `python` on PATH is the Microsoft Store stub). Added `serve.ps1`, a dev-only PowerShell static server. See D-010.
+- **Decision:** Suggest running a local static server during development (for example `python -m http.server`). Opening `index.html` by double-click (`file://`) blocks ES module imports in Chrome and some other browsers. The shipped zip is unaffected.
+- **Alternatives:** (a) Bundle everything into one classic script, which breaks the ES-module rule. (b) Use only `<script type="module">` and accept `file://` failures. (c) Tell testers to use a browser flag, which is fragile.
+- **Decided by:** AI (proposal, pending user)
+- **Why:** The brief requires ES modules and offline use. A local server is a dev tool, not a build step. On itch.io the iframe serves files over HTTP, so modules work there.
+
+### D-007: Telemetry scope
+- **Date:** 2026-11-23
+- **Decision:** The brief lists a `telemetry` system but not what it records. Proposal: log in memory and show or export locally only. Record seed, version (A or B), time from entering town to entering the dungeon (prep time), actions per prep, preset use, and dungeon outcome. No network calls.
+- **Alternatives:** (a) Log to the console only. (b) Send to an external service (breaks offline use and privacy). (c) Persist to localStorage.
+- **Decided by:** AI (proposal, pending user)
+- **Why:** The hypothesis is about prep time and kit tailoring, so these need measuring. Adding telemetry fields or an export is beyond the brief, so it needs approval first.
+
+### D-008: Planned build order
+- **Date:** 2026-11-23
+- **Decision:** Build in these small steps, each with a files-changed list, run instructions and a 3-item test checklist:
+  1. Skeleton: `index.html`, module loader, scene manager, input, seeded RNG with on-screen seed, i18n with KO/EN switch and `strings.js`.
+  2. Data modules (items, moves, monsters, dungeons) and inventory system (Toolbox slots, storage), with no UI yet.
+  3. Town scene and Version A menus (Storage, Shop, Job Board).
+  4. Dungeon generation and grid movement on Canvas.
+  5. Turn-based combat with PP moves, enemy AI, hunger, and defeat (lose carried items and money).
+  6. Dungeon gate and the A/B switch, then the Version B Prep screen with 3 presets and Apply.
+  7. Telemetry (prep time and related metrics), then balance and polish.
+- **Alternatives:** Build Version B first, or build all scenes before any system.
+- **Decided by:** AI (proposal, pending user)
+- **Why:** This order gets a playable loop early and keeps the A/B difference in one late, isolated step. That makes the "rules are identical" guarantee easier to check.
+
+## Step 1 (scaffold) decisions
+
+### D-009: Version select, URL params and persistence
+- **Date:** 2026-11-23
+- **Decision:** Version A or B is chosen on the Title screen. `?v=a|b`, `?lang=ko|en` and `?seed=` set the initial values. Only language and tester ID are saved to localStorage. Language precedence: URL, then saved, then browser language. A `?lang=` value is not saved until the user toggles. Version defaults to A and is never persisted. Seed defaults to a random value from `crypto.getRandomValues`, shown on Title and in a HUD on other screens, and logged to the console at boot and at Start. Start rebuilds the RNG from the seed, so each run replays identically. Seeds longer than 32 characters are truncated. Tester ID is limited to 24 characters.
+- **Alternatives:** Random A/B assignment (answers Q-8 differently). Persisting the version. A re-roll seed button (not in brief).
+- **Decided by:** User (params and screen contents in the step-1 brief). AI (precedence, limits, no persistence of version).
+- **Why:** Not persisting the version keeps testers from silently staying in one arm. Truncation and limits are safety defaults.
+
+### D-010: Dev server
+- **Date:** 2026-11-23
+- **Decision:** `serve.ps1` is a dev-only static server on `http://localhost:8080/`. It serves `no-store` so edits show on reload.
+- **Alternatives:** Install Python or Node. Open via `file://` (module loading fails).
+- **Decided by:** AI
+- **Why:** No usable Python or Node here. The script is outside the game and is not needed for itch.io.
+
+### D-011: Working title and placeholders
+- **Date:** 2026-11-23
+- **Decision:** Working title "Pack & Delve" / "채비와 탐험". Placeholder scenes use circle, diamond and square shapes drawn in code. The Dungeon placeholder lets you move a square with arrows or WASD to prove input and seeded RNG. Scene flow: Title, Town, then Prep (B only) or Dungeon, Results, Town. Version A never reaches Prep (the scene redirects to Dungeon).
+- **Alternatives:** Other names. Static placeholder text only.
+- **Decided by:** AI (change freely).
+- **Why:** Original name with no IP overlap. Movement is only a throwaway input test, with no game rules.
+
+### D-012: Input and scaling details
+- **Date:** 2026-11-23
+- **Decision:** Keys are read by physical key code, so WASD works under a Korean IME layout. While a text field is focused, only Up/Down/Enter/Esc act. The stage is a fixed 960x640 scaled with a CSS transform to fit the window. The canvas backing store is not resized, so it may look soft at large scales.
+- **Alternatives:** Resize the canvas for devicePixelRatio. Use `e.key`.
+- **Decided by:** AI
+- **Why:** Simplest approach that satisfies the brief. Sharpness can be revisited.
+
+## Step 2 (inventory) decisions
+
+### D-013: Inventory rules, data and placeholders
+- **Date:** 2026-11-23
+- **Decision (user):** Toolbox has 16 slots, one item per slot, no stacking. Storage is unlimited and town-only. Wallet is carried into the dungeon and the bank is safe. A full Toolbox blocks pick-up and buying. Defeat loses ALL Toolbox items and ALL wallet money. Start: 300 wallet, empty Toolbox, Storage of 3 Apple, 2 Berry, 2 Ether, 1 Revive Seed, 1 Escape Orb, 1 Gold Nugget. 12 items in 6 categories with the effect numbers given. Every number is in `data/balance.js`.
+- **Decided by AI (placeholders for you to tune):**
+  - All buy and sell prices (the brief gave none). Apple 30/15, Big Apple 70/35, Berry 40/20, Ether 150/75, Elixir 400/200, Revive Seed 300/150, Escape Orb 250/125, Blast Seed 100/50, Sleep Orb 150/75, Throw Stone 20/10. Gold Nugget sells for 300 and Shiny Gem for 800, and neither can be bought (`buy: null`).
+  - Bank starts at 0.
+  - Selling pays into the wallet, and buying pays from the wallet.
+  - Selling is allowed from the Toolbox and from Storage (the caller picks).
+  - Storage is a count map, not slots.
+  - Added `depositMoney` and `withdrawMoney`, since a bank with no way to fill it is useless. These are beyond your function list, so say if you want them removed.
+  - Functions return `{ok, state, ...}` or `{ok:false, reason}` and never mutate their input.
+- **Alternatives:** Mutating state. A sell ratio instead of per-item sell prices. Bank transfers left out.
+- **Why:** Pure, immutable functions are easy to unit test and fit the A/B telemetry later.
+
+### D-014: Item names location
+- **Date:** 2026-11-23
+- **Decision:** ko/en names are authored in `data/items.js` as you asked. `data/strings.js` generates `item.<id>` keys from them, so UI text still goes through i18n.
+- **Alternatives:** Names only in strings.js, or duplicated in both.
+- **Decided by:** AI
+- **Why:** Satisfies both "names in items.js" and "every on-screen string from strings.js" without duplication.
+
+### D-015: Item names and the no-IP rule
+- **Date:** 2026-11-23
+- **Decision:** Used your item names as given. Flag for you: Apple, Big Apple, Escape Orb and Blast Seed closely match item names in the reference series, and "Revive Seed" is one letter away. They are generic words, but a portfolio reviewer might notice. Renaming is a one-line change per item in `items.js`.
+- **Alternatives:** Rename now to fully original names.
+- **Decided by:** User (names), AI (flagging). Open: do you want them renamed?
+- **Why:** CLAUDE.md says original names only.
+
+### D-016: Dev smoke tests
+- **Date:** 2026-11-23
+- **Decision:** `tests/inventory.html` is a dev-only page of 38 checks, run in the browser (no Node here). Open `http://localhost:8080/tests/inventory.html`. It is not shipped. Delete the folder if you do not want it.
+- **Decided by:** AI
+- **Why:** Verifies the rules without adding a test framework.
+
+## Step 3 (Town, Version A baseline) decisions
+
+### D-017: Town structure (user's spec) and placeholders
+- **Date:** 2026-11-23
+- **Decision (user):** 20x14 top-down town, arrow-key walking, four counters (Storage, Shop, Job Board, Dungeon Gate) a few tiles apart, start at Home, Enter opens that counter's own menu, one menu at a time. Storage: two lists, one item per Enter, plus money in and out. Shop: buy one item at a time, sell from the Toolbox. Job Board: pick 1 of 3 jobs, reward money plus 1 valuable. Gate: confirm and enter, nothing else. No shared view of the whole kit in A.
+- **Decided by AI (placeholders, tune freely):**
+  - Layout in `data/town.js`. The Gate is about 11 tiles from Home, so every trip is a real walk.
+  - Jobs: Compass floor 3 (200 + Gold Nugget), Lantern floor 5 (300 + Gold Nugget), Moon Charm floor 7 (450 + Shiny Gem). Numbers in `balance.js`.
+  - Shop stock: every item with a buy price, unlimited, fixed (not seeded).
+  - Money moves in steps of 100 (`money.transferStep`), or whatever is left if less. The Storage menu has no amount entry.
+  - Accepting another job replaces the current one. The reward is not paid yet (it needs the dungeon step).
+  - A job is NOT required to enter the dungeon. This answers Q-4 provisionally; please confirm.
+  - Counters are used from any of the 4 adjacent tiles. Esc does nothing in Town, so there is no accidental exit; reload the page to return to the Title.
+  - Version B reuses the same Gate and goes to the placeholder Prep scene after Enter.
+- **Alternatives:** Seeded shop stock. Digit entry for money (closer to the reference but slower to build). Requiring a job. Esc returns to the Title.
+- **Why:** Keeps A faithful to the brief and leaves every tunable in data files.
+
+### D-018: Menu architecture
+- **Date:** 2026-11-23
+- **Decision:** One reusable `ui/zonemenu.js` (side-by-side lists, one cursor; Left/Right switches list, Up/Down moves, Enter confirms, Esc closes; mouse hover and click). Each counter has its own file under `ui/`. Menus call `systems/inventory.js` and show errors as `err.<reason>` strings.
+- **Alternatives:** One big town-menu module.
+- **Decided by:** AI
+- **Why:** Version B's Prep screen can reuse the same list component and the same inventory functions, so the rules stay identical.
+
+### D-019: Test coverage
+- **Date:** 2026-11-23
+- **Decision:** `tests/town.html` drives the real game with synthetic key presses (27 checks: walking, all four counters, buying, selling, banking, job accept, entering the dungeon). It is English-only: open it with `?lang=en`.
+- **Alternatives:** Manual testing only.
+- **Decided by:** AI
+- **Why:** There is no Node here, and the flow has many steps.
+
+## Step 4 (Version B Prep screen) decisions
+
+### D-020: Prep screen and presets (user's spec)
+- **Date:** 2026-11-23
+- **Decision (user):** In Version B, Enter at the Dungeon Gate opens the Prep screen, and the town menus still exist. One screen shows Toolbox (16 slots), Storage, Shop prices, wallet and bank side by side. Up to 3 named presets (item ids with quantities) plus an automatic "Last run". Actions: save the current Toolbox as a preset, edit a preset with +/-, apply a preset. Apply runs: (1) deposit valuables and Toolbox items not in the preset, (2) withdraw preset items from Storage, (3) buy what is still missing if the wallet allows, (4) show a summary. A warning lists anything still missing, before the Enter Dungeon button. Manual tweaks stay possible. Apply uses the same inventory functions as Version A.
+- **Decided by:** User
+- **Why:** This is the variant under test.
+
+### D-021: How Apply interprets the spec (AI decisions, please confirm)
+- **Date:** 2026-11-23
+- **Decisions:**
+  - **Quantities:** step 1 keeps only as many copies of an item as the preset asks for and deposits any surplus, so the Toolbox matches the preset exactly. With a literal reading ("deposit items not in the preset"), a Toolbox holding 3 Apples plus a preset of 3 Apples would withdraw 3 more.
+  - **Valuables:** presets never contain valuables, not even when saved from the Toolbox or recorded as Last run. Apply deposits them anyway.
+  - **Buying order:** when money is short, items are bought in preset order (catalogue order) one at a time until the wallet runs out. The rest is listed as missing.
+  - **"Out of stock":** the Shop has unlimited stock (D-017), so the only reason an item is missing is not enough money. The code also reports `not_for_sale` as a reason.
+  - **Warning:** it recomputes live (preset versus current Toolbox), so it disappears if you fix the shortage by hand. It lists each item with a reason. It sits in the left column directly above Enter Dungeon.
+- **Alternatives:** Literal item-type matching. Stop buying on the first unaffordable item. Allow valuables in presets.
+- **Decided by:** AI
+- **Why:** Gives a predictable end state ("Toolbox equals the preset") without changing any rule.
+
+### D-022: Preset UI details (AI decisions)
+- **Date:** 2026-11-23
+- **Decisions:**
+  - **Last run:** recorded automatically when you press Enter Dungeon on the Prep screen, from the Toolbox contents at that moment. It starts empty (so "always available" is true from the first visit). It is not recorded when entering from Version A. It cannot be edited, renamed or overwritten.
+  - **Presets:** lasts only for the session. Presets, Last run and the rest of the game state reset on Start and are not saved to localStorage (only language and tester ID are, D-009).
+  - **Save:** goes to the selected slot (overwriting, keeping its name). If Last run is selected it goes to the first free slot. If all 3 are used you must select one to overwrite. There is no Delete (clear a slot by overwriting or editing it down to nothing).
+  - **Names:** default "Preset N"; rename via a text field (16 characters, `balance.prep`).
+  - **Editor:** lists the 10 non-valuable items. Left/Right (or the mouse buttons) change the count, Enter adds 1, and a preset holds at most 16 items (the Toolbox size).
+  - **Shop column:** buying only. Selling stays in the town Shop. Toolbox and Storage rows move one item on Enter, as in Version A.
+  - **Money:** shown as its own column (wallet and bank) next to the lists. Moving money between wallet and bank stays at the town Storage.
+- **Alternatives:** Persist presets in localStorage (survives reloads, but would leak progress between A/B sessions). Allow selling from Prep.
+- **Decided by:** AI
+- **Why:** Smallest set of rules that satisfies the spec. Persistence is a feature not in the brief.
+
+### D-023: Tests for this step
+- **Date:** 2026-11-23
+- **Decision:** `tests/prep.html` (25 unit checks of `systems/prep.js`, including "same result as doing it by hand with the Version A functions") and `tests/prep-ui.html` (26 checks driving the real Version B screen with key presses; open with `?lang=en&v=b`). All 4 suites pass.
+- **Decided by:** AI
+
+## Step 5 (Dungeon) decisions
+
+### D-024: Dungeon (user's spec)
+- **Date:** 2026-11-23
+- **Decision (user):** 3 floors from the seed, each with 4-6 rooms joined by corridors on a 40x28 grid and one staircase; the job target is on floor 3. Turn-based: every player action (move, attack, use item, wait) is one turn, then every enemy acts. Player 60 HP, hunger 100 dropping 1 every 2 turns (0 hunger = lose 1 HP per turn). Strike (15 damage, front tile, 15 PP) and Wave (10 damage to all adjacent, 8 PP); no free attack, with 0 PP you can only use items or walk. 3 enemy types with simple chase AI, 4-8 per floor. Walking over an item picks it up unless the Toolbox is full ("Toolbox full"). Esc opens the Toolbox menu (use, drop, throw). Defeat loses the Toolbox and wallet. Clearing = take the target, then the floor-3 stairs, then the job reward, then Results. HUD: HP, hunger, PP per move, floor, Toolbox count, message log. Shapes only.
+- **Decided by:** User
+- **Why:** The core game loop that the A/B prep test feeds into.
+
+### D-025: How I read the spec (AI decisions, please confirm)
+- **Date:** 2026-11-23
+- **Decisions:**
+  - **PP:** each move has its own PP pool (Strike 15, Wave 8) and every use costs 1 PP. This matches "Ether restores 10 PP to one move" and "PP per move" in the HUD. Even a miss costs 1 PP and the turn.
+  - **Adjacent:** the 4 orthogonal tiles, for Wave, enemy attacks and chasing. Movement is also 4-directional.
+  - **Controls:** arrows/WASD move; moving into a wall or an enemy only turns you (free, and it never attacks). **1 or J** = Strike, **2 or K** = Wave, **Space or X** = wait, **Esc** = Toolbox. Stairs trigger when you step on them.
+  - **Enemies:** Crawler (square, 20 HP, 3 damage), Stalker (triangle, 30 HP, 5), Brute (large square, 45 HP, 8). They chase when the walking distance to you is at most 8, otherwise stand still. They attack when next to you. No randomness in combat (fixed damage).
+  - **Spawns:** 4-8 enemies (never in the start room) and 3-6 items per floor. Floor 1 is mostly Crawlers, floor 3 mostly Stalkers and Brutes.
+  - **Target:** a ring on the floor-3 floor. Walking over it takes it (it does not use a Toolbox slot). Without the target, the floor-3 stairs say "Find the target". The target exists on floor 3 whether or not a job is accepted; without a job, clearing gives no reward.
+  - **Items:** Apple/Big Apple/Berry/Ether/Elixir as in the item list. Revive Seed works automatically on death (it does nothing if used by hand). Escape Orb ends the run and keeps your items. Blast Seed hits the front tile. Sleep Orb puts every enemy in your room to sleep for 5 turns (nothing if you stand in a corridor). Throw Stone does 10 damage up to 5 tiles and breaks on a hit. Anything else thrown lands on the floor where it stops (range 5). Valuables cannot be used. Using, dropping and throwing each cost a turn. A tile holds one item.
+  - **Rewards:** on a cleared job, the money goes to the wallet and the valuable to Storage (so a full Toolbox cannot block it). The Toolbox is kept. An accepted job is then cleared. After defeat or Escape Orb the job stays accepted.
+  - **Escape:** counts as survival but not success (no reward).
+- **Alternatives:** PP as a per-turn cost; 8-directional adjacency; reward into the Toolbox; the target occupying a slot.
+- **Decided by:** AI
+- **Why:** Smallest readings that satisfy the spec and keep the rules identical in A and B.
+
+### D-026: Features not in the brief (flagged, easy to remove)
+- **Date:** 2026-11-23
+- **Decisions:**
+  - **Fog of war:** unexplored tiles are hidden. You see the whole room you stand in plus a radius of 2, and remember what you have seen. Enemies show only where you can currently see. This makes exploring cost turns (hunger) as in the reference game. If you do not want it, set `run.seen`/`visible` to all-ones in `systems/run.js` `reveal()`.
+  - **Job floors:** the dungeon has 3 floors and the target is on floor 3, so all three jobs are now on floor 3 (titles and `balance.jobs` changed from 3/5/7). The three jobs differ only in reward, so the Job Board choice is currently trivial (the richest job always wins). Say if you want the jobs to differ in difficulty.
+  - **Enemy HP bars** on damaged enemies, and sleeping enemies drawn faded.
+- **Decided by:** AI
+- **Why:** Fog is needed for hunger to matter; the others are small UI aids.
+
+### D-027: Balance tuning (all numbers in `data/balance.js` under `dungeon`)
+- **Date:** 2026-11-23
+- **Decision:** Tuned with `tests/sim.html`, a bot that plays full runs with different starting kits. The bot only knows what it has seen, grabs nearby items, eats at hunger 40 or less, heals at HP 28 or less, restores PP when low, fights with Strike/Wave, and escapes at HP 14 or less only if it has no Revive Seed. It ignores Blast Seed, Sleep Orb and Throw Stone, so real players can do somewhat better. "Dawdle 0.3" means it wastes 30% of its turns while no enemy is near, a rough stand-in for a human exploring less efficiently.
+- **Result (150 runs per kit, dawdle 0.3, final numbers):**
+
+| Kit | Clear | Escaped | Defeated | Notes |
+|---|---|---|---|---|
+| Starting Storage kit (3 Apple, 2 Berry, 2 Ether, Revive Seed, Escape Orb) | 91% | 9% | 0% | |
+| User's "Long run" example (no Berry, with Elixir) | 69% | 31% | 0% | HP runs short without healing |
+| 3 Apples only | 32% | 29% | 39% | defeats on floors 2-3; PP out in about 28% of runs |
+| Empty Toolbox | 19% | 35% | 46% | 25 starvations; defeats only on floors 2-3; PP out on floor 2-3 in about 25% of runs |
+
+- **Meaning:** a well-prepared player clears most runs; an unprepared one rarely clears and fails on floors 2-3 from food or PP. Nobody dies on floor 1. Changes made while tuning: enemy HP 20/30/45 and damage 3/5/8, and floor food made rarer (Apple weight 9, Big Apple 2).
+- **Caveats:** a bot is not a human. Treat the figures as a first calibration, and re-run `tests/sim.html?n=150&dawdle=0.3` after any number change. The "Long run" example from your brief is weaker than the full starting kit because it has no healing, which suits the "tailor kits" hypothesis.
+- **Decided by:** AI (targets from the user)
+
+### D-028: Tests for this step
+- **Date:** 2026-11-23
+- **Decision:** `tests/dungeon.html` (54 unit checks: 600 generated floors, turn rules, combat, hunger, items, stairs, outcomes, determinism), `tests/dungeon-ui.html` (24 checks driving the real scene with key presses; open with `?lang=en&v=a`) and `tests/sim.html` (balance simulation, no pass/fail). All earlier suites still pass (194 checks in total).
+- **Decided by:** AI
+
+## Step 6 (Telemetry and playtest mode) decisions
+
+### D-029: Telemetry spec (user)
+- **Date:** 2026-11-23
+- **Decision (user):** `systems/telemetry.js` logs one row per run in localStorage (try/catch) with 18 columns: tester_id, version, lang, seed, run_index, prep_seconds, prep_inputs, menus_opened, preset_applies, preset_edits, toolbox_at_entry, missing_food_or_pp_at_entry, outcome, floor_reached, turns, ran_out_of, items_lost, rating. After each run the Results screen asks "Preparing felt like a choice, not a chore" (1-5) before continuing. Playtest mode: a Title checkbox that plays 3 runs in one version, then 3 in the other, with the order set by tester ID (odd = A first, even = B first). A hidden Data screen (Shift+D on the Title) shows all rows, exports CSV as UTF-8 with BOM, and clears data after a confirmation.
+- **Decided by:** User
+
+### D-030: How each column is measured (AI decisions, please confirm)
+- **Date:** 2026-11-23
+- **Decisions:**
+  - **prep_seconds:** the clock starts the first time the player steps off the Home rug (run 1) or when the previous Results screen is dismissed (later runs), and stops when the dungeon is entered. Time on the Title or on Results is not included. Rounded to 0.1 s.
+  - **prep_inputs:** every key press (auto-repeat ignored) and every click while the clock runs, including walking keys, since walking is part of the Version A friction. The press that starts the clock is not counted, and neither is the press that dismisses Results (the clock starts after it).
+  - **menus_opened:** each town counter menu (Storage, Shop, Job Board, Gate) plus one for the Prep screen. The preset editor panel is not counted here (its changes count as preset_edits).
+  - **preset_applies:** successful "Apply selected preset" presses. **preset_edits:** each Save-as-preset, each Rename, and each +/- that actually changed a quantity.
+  - **toolbox_at_entry:** item ids in slot order separated by `|` (for example `apple|apple|ether`), empty when the Toolbox is empty.
+  - **missing_food_or_pp_at_entry:** true if the Toolbox has no food item (Apple, Big Apple) OR no PP-restoring item (Ether, Elixir).
+  - **outcome:** `cleared`, `defeated` or `escaped`. **floor_reached:** the floor you were on when the run ended. **items_lost:** Toolbox items lost on defeat, 0 otherwise.
+  - **ran_out_of:** `food` if hunger reached 0 at any time, `pp` if BOTH moves were at 0 PP at the same time (you could no longer attack), `both` or `none`.
+  - **run_index:** counts runs since Start (1-based). It restarts when Start is pressed again.
+  - **Row timing:** the row is written when the run ends (so nothing is lost if the tab closes), and `rating` is filled in when answered (empty if never answered). No timestamp column, as it was not in your list.
+- **Alternatives:** Count only game keys; start the clock at the Title or at town entry; count "missing" as food AND PP.
+- **Decided by:** AI
+
+### D-031: Rating prompt
+- **Date:** 2026-11-23
+- **Decision:** The 1-5 question is required: "Back to town" and "Back to title" refuse (with a message) until a score is chosen. Keys **1-5** answer directly, ←/→ move a highlight and Enter confirms it, or click a number. There is no default score (Enter does nothing until a number is highlighted), so a tester cannot answer by mashing Enter. The answer can be changed until you continue.
+- **Decided by:** AI (the user asked for the question; defaults are mine)
+- **Why:** Avoids a built-in bias toward a neutral 3.
+
+### D-032: Playtest mode
+- **Date:** 2026-11-23
+- **Decisions:**
+  - **Tester number:** the LAST run of digits in the tester ID ("T01" is 1, "P12" is 12, "A1B2" is 2). Odd = A first, even = B first. A tester ID with no digits cannot start a playtest (a warning is shown); normal play does not need a number.
+  - **Version:** locked to the first version while the checkbox is on, then switched automatically after run 3. The Title shows which order this tester gets.
+  - **Reset at the switch:** when moving from the first block to the second, the inventory, job and presets reset to the starting state, so both versions start from the same place. Run numbering continues (runs 4-6).
+  - **End:** after run 6 and its rating, Results says "Playtest complete" and only offers "Back to title".
+  - **Not persisted:** the checkbox is off on every page load. No URL parameter for it.
+- **Decided by:** AI (the user asked for the feature and the odd/even rule)
+
+### D-033: Each run now has its own dungeon (behaviour change)
+- **Date:** 2026-11-23
+- **Decision:** The dungeon for a run is generated from `seed + run number`. Before this step every run in a session replayed the identical dungeon, which would have taught testers the layout. The same seed still gives every tester the same 6 dungeons, but the two blocks of a playtest see different dungeons. The odd/even order alternation balances this across testers, so you need testers in both orders to compare A and B fairly.
+- **Alternatives:** Reuse dungeons 1-3 in both blocks (a tester would recognise them in the second block).
+- **Decided by:** AI
+
+### D-034: Data screen and where the data lives
+- **Date:** 2026-11-23
+- **Decisions:** Shift+D on the Title opens it (ignored while typing in the tester ID field). It shows a scrollable table with the exact column names, Export CSV (UTF-8 BOM, CRLF line endings, file name `rtdx-playtest-YYYY-MM-DD.csv`) and Clear data (an in-page confirmation, since `confirm()` is unreliable in iframes). A download blocked by an iframe fails silently, so Export also shows the CSV text in a box for copying (the BOM is not part of the copied text). If browser storage is unavailable, rows stay in memory and the screen warns that they vanish when the page closes.
+- **Important limit:** the data lives in each tester's own browser (itch.io gives each player their own localStorage). You will only see the rows from the browser you open this screen in. To collect results from several testers, each one has to export and send you the CSV.
+- **Decided by:** AI
+
+### D-035: Tests for this step
+- **Date:** 2026-11-23
+- **Decision:** `tests/telemetry.html` (40 unit checks: order rules, helpers, counters, row shape, CSV with Korean/commas/quotes and BOM bytes, storage failure) and `tests/telemetry-ui.html` (65 checks: a complete 6-run playtest for tester T01, ratings, the version switch with reset, then the Data screen with export and confirmed clear). The earlier UI tests were updated for the new Playtest row on the Title (one more Down press) and for the required rating. All 8 suites pass (302 checks).
+- **Decided by:** AI
+
+## Step 7 (First-minute clarity, feedback and content audit) decisions
+
+### D-036: Pass bar (user) and what I did
+- **Date:** 2026-11-23
+- **Decision (user):** A first-time player understands the controls within 1 minute without explanation. Short contextual tips (Korean and English) the first time each counter, the Prep screen and the dungeon appear, without explaining the hypothesis. Controls always visible in a small corner hint. Clear feedback: WebAudio beeps (no audio files), screen shake on damage, flashing "Toolbox full". Consistent category colours in every menu. A check that every string exists in both languages. A check for Pokémon names, terms or assets.
+- **Decided by:** User
+- **Note:** a human 1-minute test cannot be automated. The automated checks below only prove the aids exist and work. Please watch 2-3 new testers with the checklist in my message.
+
+### D-037: First-time tips (AI decisions)
+- **Date:** 2026-11-23
+- **Decisions:** A non-blocking card (it never steals keys) the first time each area appears: town, Storage, Shop, Job Board, Dungeon Gate, Prep and the dungeon. It fades after 12 s, on the next key press after 3 s, or on a click. Each is shown once per browser (remembered in localStorage, try/catch). Menu tips sit at the top, the Prep tip at the bottom. Tips explain controls and rules only (for example "you lose your Toolbox items and wallet money if you are defeated"). A test checks that no tip mentions A/B, baseline, playtest, version or hypothesis.
+- **Beyond your list:** I also added a tip for the town itself, since the first thing a new player sees is the map.
+- **Decided by:** AI
+
+### D-038: Corner hint (AI decisions)
+- **Date:** 2026-11-23
+- **Decision:** One small hint box in the bottom-right corner (`#controls`) that always shows the keys for the current screen or menu, and follows the language switch. In the dungeon it moves into the status panel as stacked lines. It replaces the separate hint lines that each screen used to draw. The PP rows in the dungeon now show their keys: `[1/J] Strike PP 15/15`, `[2/K] Wave PP 8/8`.
+- **Decided by:** AI
+
+### D-039: Sound, shake and flashes (AI decisions)
+- **Date:** 2026-11-23
+- **Decision:** `core/audio.js` makes 26 short beeps with WebAudio oscillators (no files), created lazily on the first key press or click. Menu ticks, confirm, cancel and an error buzz for refused actions (for example a full Toolbox or too little money); dungeon sounds for moves, hits, damage, pickups, items, stairs, revive, defeat and clear. The engine emits feedback events (no text, no effect on rules) and the scene turns them into sound, a screen shake on damage (a sine wave, so no randomness), a flashing HP bar, and a blinking "Toolbox full" label over the player plus a flashing Toolbox counter. Refused actions flash their message line. The shake is skipped when the system asks for reduced motion. Volume, shake size and durations are in `balance.js` (`feedback`).
+- **Not added:** a mute key. Say if you want one, since beeps can annoy testers.
+- **Decided by:** AI
+
+### D-040: Category colours (AI decisions)
+- **Date:** 2026-11-23
+- **Decision:** `data/categories.js` is the single source: Food green circle, Healing pink plus, PP-restoring blue diamond, Revive yellow square, Tactical orange triangle, Valuables gold hexagon. Every item row in Storage, Shop, Prep, the Prep preset editor and the dungeon Toolbox menu shows the coloured shape, and the dungeon floor icons use the same ones. Each category has a different shape, so colour is never the only cue.
+- **Decided by:** AI
+
+### D-041: String audit result
+- **Date:** 2026-11-23
+- **Result:** 223 keys exist in both Korean and English, with identical {placeholders}. The audit found and I fixed: two strings missing in both languages (`prep.err.unknown_item`, `prep.err.not_allowed`, unreachable from the current UI but now defined), and two unused strings (`dungeon.pp` removed; `tbmenu.pickMove` is now used as the column title when an Ether asks which move to restore). No hard-coded UI text was found in the code. The two Korean values that equal the English one are intended: the "English" language label and `Enter: {name}`.
+- **Automated:** `tests/strings.html` re-checks this (both languages, placeholders, every key used in the code, every dynamic key family such as items, enemies, moves, jobs, errors and tips, and a scan for hard-coded text).
+- **Decided by:** AI
+
+### D-042: Original-IP audit result (needs your decision)
+- **Date:** 2026-11-23
+- **Clean:** no Pokémon name, character, art, sound or text anywhere in the shipped files. There are no image, audio or font files and no external URLs. Everything is drawn in code.
+- **Fixed:** the code-name `RTDX` (from the reference game's title) was in the storage key, console tags and the CSV file name. It is now `packdelve`. Saved language and tester ID from earlier sessions are not carried over (the key changed).
+- **Docs:** `CLAUDE.md` and `DECISIONS.md` name the reference game, as you wrote them. They are not shipped: the itch.io zip should contain only `index.html`, `main.js`, `style.css` and the folders `core`, `data`, `systems`, `scenes`, `ui`. Leave out `tests`, `serve.ps1`, `CLAUDE.md` and `DECISIONS.md`.
+- **Still open (your call):** these gameplay names and terms are exactly or very close to ones used by the reference series. I used them because the brief did, and I have not renamed them without your approval:
+  - **Item names:** Ether, Elixir (also standard Pokémon item names), Escape Orb, Blast Seed, Big Apple, Apple (the reference series' items), Revive Seed (one letter from its Reviver Seed; Pokémon also has "Revive"), Sleep Orb (close to its sleep items).
+  - **Terms:** "PP" (Pokémon's move-point term), "Toolbox" (a reference-game menu term).
+  - **Suggested originals:** Ether to Focus Tonic, Elixir to Grand Tonic, Escape Orb to Return Charm, Blast Seed to Burst Pod, Big Apple to Feast Apple, Revive Seed to Phoenix Seed, Sleep Orb to Drowse Bell, PP to "Focus" (FP), Toolbox to Satchel.
+  - **Cost:** renaming is only a change to `items.js` and `strings.js` (ids stay the same). The tests that check English names would need updating.
+- **Automated:** `tests/strings.html` fails if a banned name or term appears in a shipped file, and prints the list above as a WARN.
+- **Decided by:** AI (audit); the rename decision is yours.
+
+### D-043: Tests for this step
+- **Date:** 2026-11-23
+- **Decision:** `tests/feedback.html` (32 checks: category colours and shapes, every engine event has a sound, the events fire, tips show once and in both languages, the corner hint follows the language) and `tests/strings.html` (11 checks plus info/warn lines, using the dev-only `/__files.json` endpoint that `serve.ps1` now offers). Two older UI tests were updated for the new PP row text and the Ether column title. All 10 suites pass (345 checks).
+- **Decided by:** AI
+## Step 8 (Node test file) decisions
+
+### D-044: `tests/run.mjs` (user asked for it)
+- **Date:** 2026-11-23
+- **Decision (user):** Tests runnable with Node and no test framework, covering inventory rules, preset Apply, A/B fairness and a telemetry CSV row.
+- **What it covers (29 tests):**
+  - **Inventory (10):** a full Toolbox blocks pickup (including the in-dungeon "Toolbox full" path), buying and withdrawing; defeat loses all Toolbox items and wallet money (checked through the real run engine as well); Storage and bank survive; a 3000-step random test of deposit/withdraw/money transfers/buy/sell/add/sell checks that item totals and money are conserved, nothing is ever mutated, and no state is invalid; exact buy and sell prices for every item.
+  - **Preset Apply (10):** deposits valuables, non-preset items and surplus; withdraws before buying; buys at shop prices; warns (missing item and reason) when money is short; buys in preset order; a 400-case random test that the Toolbox never exceeds 16 slots (including presets bigger than 16), money is accounted for, and items are only created by buying; an oversize preset is capped and reported as `toolbox_full`; idempotent; equals the manual Version A steps; presets never hold valuables or exceed 16.
+  - **Fairness (7):** for 6 seeds x 6 runs, versions A and B give identical maps, rooms, stairs, enemies (type, position, HP), item drops and target on all 3 floors; different seeds and run numbers do differ (so the check is not vacuous); shop prices and stock are identical in A and B and equal the item list; the Prep screen buys at the shop prices; both versions start from the same state; the same inputs play out identically; a source check that nothing in `systems/` or `data/` (apart from telemetry, playtest and the strings) mentions the game version, and that the Dungeon scene seeds a run only from the seed and run number.
+  - **Telemetry (2):** a fake run (prep counters, a kit, starvation on floor 1) becomes a CSV with a BOM, the exact 18 columns in order, a non-empty value in every column except the unanswered rating, quotes and commas escaped, the rating filled in afterwards, and a correct row for the missing food/PP flag.
+- **Run it:** `node tests/run.mjs` (Node 18 or newer; exit code 1 on failure). `package.json` marks the project as ES modules so Node accepts the `.js` files. Neither `package.json` nor `tests/` belong in the itch.io zip.
+- **Small code change:** the per-run dungeon seed is now `runRng(baseRng, runIndex)` in `systems/run.js` and the Dungeon scene calls it, so the fairness test exercises the real seeding path.
+- **How I verified it:** Node is not installed on this PC, and running a downloaded portable Node was refused by the permission system, so I could not run it under Node myself. The file is written to run unchanged in a browser too (`tests/run-browser.html`), and all 29 tests pass there in headless Edge. Parts that only matter under Node (the stand-ins for `window` and `navigator`, reading files with `node:fs`) are therefore untested. Please run `node tests/run.mjs` once and tell me if anything differs.
+- **One test fix:** my first run found a failure that was a too-strict assertion in the test (an oversize preset with too little money is correctly reported as `not_enough_money`, not `toolbox_full`). I corrected the assertion and added a separate deterministic test for the `toolbox_full` case. No game code needed fixing.
+- **Decided by:** AI (implementation); User (scope)
+## Step 9 (itch.io build) decisions
+
+### D-045: Build and upload preparation (user asked for it)
+- **Date:** 2026-11-23
+- **Decision (user):** `build/RTDX_AI_Portfolio.zip` with only the game files, plus `UPLOAD.md` with the itch.io settings (Kind = HTML, "played in the browser", viewport 960x640, fullscreen button, Restricted with a password).
+- **What I did / found:**
+  - Confirmed `index.html` is at the root and every path is relative (checked by script across the 46 shipped files: no absolute paths, no URLs, every import resolves).
+  - Found and fixed a leftover: `index.html`'s `<title>` still said `RTDX_AI_Portfolio` (my earlier scan only matched `rtdx` as a whole word). It is now "Pack & Delve", and the banned-term scan in `tests/strings.html` now catches `rtdx` anywhere.
+  - `build/make-zip.ps1` builds the zip with forward-slash entry names (Windows PowerShell's `Compress-Archive` writes backslashes) and refuses to include anything that is not .js/.css/.html. The zip holds 46 files (about 65 KB): no tests, no .md, no node_modules, no server script.
+  - Tested again through the local server (all 11 suites, 374 checks), then extracted the zip into a clean folder, confirmed every file is byte-identical to the source, served it on a second port and ran the town, dungeon, Prep (B) and playtest tests against it (143 checks, 0 console errors).
+  - Added `build/make-zip.ps1` (not requested, but needed to rebuild the zip after changes).
+- **Caveats:** I cannot log in to itch.io, so the upload steps in `UPLOAD.md` are written from knowledge of the dashboard and may differ slightly; verify on the live page (section 6 of UPLOAD.md). The zip's file name contains `RTDX` (your chosen name); it is only visible in your dashboard. Rename it if you prefer.
+- **Decided by:** User (scope); AI (script, fixes)
+### D-046: GitHub Pages option (user asked for a one-click web link)
+- **Date:** 2026-11-23
+- **Decision:** Prepared `build/github-pages/` (the same 46 game files as the itch.io zip, plus an empty `.nojekyll`), built by `build/make-pages.ps1`, and wrote `GITHUB_PAGES.md` with web-only drag-and-drop steps. I did NOT create a repository or publish anything: that needs your GitHub account and is your call. The link will be `https://YOUR-USERNAME.github.io/REPO-NAME/`.
+- **Tested:** the folder is identical in content to the zip, loads under a repo-style subfolder (`/pack-and-delve/`) with no console errors, and the 27-check town play-through passes there.
+- **Trade-offs:** GitHub Pages is public (no password, public source repo); itch.io Restricted gives a password for playtesters. Both keep playtest data in each tester's own browser.
+- **Decided by:** AI (preparation); User (whether and where to publish)
+# PIVOT: "Into The Oblivion" (from 2026-11-30)
+
+Entries above belong to the "Pack & Delve" A/B prototype and are kept as history. Where they conflict with the new `CLAUDE.md`, the new brief wins.
+
+## Phase 0 (brief and design, no code)
+
+### D-047: The project becomes a real game
+- **Date:** 2026-11-30
+- **Decision:** The A/B test becomes "Into The Oblivion": a turn-based roguelite dungeon crawler and monster-collecting RPG with a team of 3, Sanity instead of hunger, 3 themed dungeons with fear events, rescue and recruitment, plaza growth, and a 2.5D pixel-art plaza. Presets are always on. The A/B switch, telemetry and playtest features are removed. The current build is overwritten in place, with no copy. Work is in phases 0-7, each waiting for "go".
+- **Supersedes:** D-002, D-003 (hypothesis and A/B), D-029 to D-035 (telemetry and playtest, from Phase 1) and the A/B parts of other entries. D-042 (names matching the reference series) is addressed by the proposals in D-049.
+- **Alternatives:** A new project folder, or keeping the A/B build beside the new game.
+- **Decided by:** User
+- **Why:** The user is changing the project's goal.
+
+### D-048: CLAUDE.md rewritten
+- **Date:** 2026-11-30
+- **Decision:** Rewrote `CLAUDE.md` with the game summary, the phase table and gates, the scope of phases 1-7 as the user wrote it, and the carried-over tech, IP and process rules. Changed rules: the seed is internal only from Phase 1; geometric shapes give way to pixel art in Phase 7; the A/B "identical rules" requirement is gone. The IP rule now says explicitly that it covers item names and game terms. The environment notes were corrected (they still suggested a Python or Node server and still said not to write code).
+- **Alternatives:** Append the new brief to the old one (conflicting rules would remain).
+- **Decided by:** User (content); AI (wording; extending the IP rule to names and terms, please confirm)
+
+### D-049: DESIGN.md proposal (NOT approved yet)
+- **Date:** 2026-11-30
+- **Decision (proposal):** The Lantern Keeper; starters Cairnling, Foldwing and Quiltback; natives Gloamnewt and Dripmoth (Sunken Cistern, 3 floors, darkness), Pagewyrm and Blotkin (Murmuring Stacks, 4 floors, whispers), Tinmarch and Ribbonjaw (Hollow Fairground, 5 floors, horrors); four data-driven fear events; one counter item per main fear so each dungeon needs a different preset; an original item list; 3x3 skill trees; six team passives. Items marked [PROPOSAL] and questions D1-D12 in section 12 of `DESIGN.md` go beyond or fill gaps in the brief.
+- **Alternatives:** Listed per question in `DESIGN.md` section 12.
+- **Decided by:** AI (proposal). **Waiting for the user's approval.**
+- **Why:** Phase 0 asks for a design to approve. Name originality has not been checked against trademarks or other games.
+### D-050: New repository for Into The Oblivion
+- **Date:** 2026-11-30
+- **Decision:** The new game gets its own repository. Nothing has been created or published yet. Name, visibility, who creates it and which local code is the base are open (DESIGN.md Q2, Q5, Q6).
+- **Observed (read-only check of the old public repository, 2026-11-30):** `koreanpotato1213/RTDX_AI_Portfolio` is public and its GitHub Pages address responded. Compared with `build/github-pages`, 41 files were identical, 6 differed and it had an extra `ui/art.js`; its item names included Oran Berry, Reviver Seed, Slumber Orb and Gravelerock. Those changes are not in the local folder and this session has no record of making them. Nothing on GitHub was changed. Whether to unpublish it is the user's call.
+- **Alternatives:** Reuse the old repository (its history keeps the old names and the code name).
+- **Decided by:** User
+
+### D-051: All new names
+- **Date:** 2026-11-30
+- **Decision (user):** No names from the reference series' lore. New names for items, dungeons, places and monsters. "PP" and "Toolbox" are replaced too.
+- **Names (AI proposal, awaiting approval):** monsters Dolmoss, Origale, Patchmere, Murkglim, Sobwing, Folioworm, Smearling, Clatterkey, Fraycoil; extra enemies the Forgotten (the Smiling Steward, the Unstrung); dungeons Blackwater Undercroft, the Mutterstacks, Gloaming Carnival; places Waylight Square, the Lantern House, the Keeping House, Wick and Twine, the Plea Post, the Kindling Yard, the Threshold; all items in DESIGN.md section 7; move resource "Focus"; bag "Satchel". Two move names were also replaced (Tail Slap, which is a move name in the Pokémon games, and Rockfall Stomp).
+- **Not verified:** none of the new names has been searched against Pokémon's full name lists, trademarks or other games. Basic words ("Healing", "Revive", "HP", "Sanity") stay as ordinary genre words.
+- **Decided by:** User (the rule); AI (the names)
+
+### D-052: Player name, starter choice and renaming
+- **Date:** 2026-11-30
+- **Decision (user):** The player names themselves and chooses their starter monster. Party members can be renamed at base. No rename prompt when a monster joins.
+- **AI proposals (DESIGN.md 1a):** 1-10 characters; default Keeper / 지기; clearing a monster's name restores the species name; renaming on a roster screen in the Lantern House; the player's own name is chosen once; Korean particles chosen from the name's last letter.
+- **Open:** how one chosen starter becomes a team of 3 (Q1), and which phase each feature belongs to (Q7).
+- **Decided by:** User (features); AI (details, awaiting approval)
+## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
+
+These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.
+
+- **Q-1 Toolbox size:** ANSWERED in step 2 (16 slots, no stacking, unlimited Storage). See D-013.
+- **Q-2 Presets:** does a preset store item types only, or exact counts or stacks? What happens on Apply if Storage lacks an item, or if the Toolbox cannot hold the preset? Does Apply first return the current Toolbox contents to Storage?
+- **Q-3 Money and Shop:** is there a currency, buy and sell prices, and a fixed or seeded stock? The brief mentions losing money, so I assume yes, but need your rules.
+- **Q-4 Job Board:** PARTLY ANSWERED (pick 1 of 3, reward money + 1 valuable). Still open: is a job required to enter a dungeon, and what completes it? See D-017.
+- **Q-5 / Q-6 (answered by the Step 5 brief, provisionally):** one player character, one dungeon with 3 floors. Tell me if that is wrong.
+- **Q-5 Party (answered, see above):** one player character, or a team? DX has partners. A team adds a lot of scope.
+- **Q-6 Dungeon scope:** how many dungeons and floors, and does each have a distinct recommended kit (needed for the "tailor kits per dungeon" claim)?
+- **Q-7 (partly answered in D-013: defeat loses Toolbox and wallet, bank and Storage are safe) DX details I'm unsure of:** whether items can be carried in the Toolbox between runs once the player is defeated (the brief says all carried items are lost), and what happens to Storage on defeat (I assume unaffected). Please confirm.
+- **Q-8 Version selection:** does the player pick A or B on a start screen, or is it chosen randomly by seed or URL parameter (for example `?v=b`)?

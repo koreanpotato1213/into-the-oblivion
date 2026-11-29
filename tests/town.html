@@ -1,0 +1,75 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>town flow test</title></head>
+<body>
+<div id="stage"><canvas id="game" width="960" height="640"></canvas><div id="overlay"></div><div id="hud"></div></div>
+<pre id="report"></pre>
+<script>
+window.addEventListener('error', (e) => { document.getElementById('report').textContent += 'ERROR ' + e.message + '\n'; });
+</script>
+<script type="module">
+// Dev-only: drives the real game with synthetic key presses. Open
+// http://localhost:8080/tests/town.html?lang=en   (headless: see DECISIONS D-016)
+import '../main.js';
+import { state } from '../core/state.js';
+
+let pass = 0, fail = 0; const lines = [];
+const check = (name, got, want) => {
+  if (JSON.stringify(got) === JSON.stringify(want)) pass++;
+  else { fail++; lines.push(`FAIL ${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); }
+};
+const press = (code, n = 1) => { for (let i = 0; i < n; i++) window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true })); };
+const $ = (sel) => document.querySelector(sel);
+const text = (sel) => ($(sel) ? $(sel).textContent : null);
+const menuOpen = () => !!$('.menu-panel');
+
+// Title -> Start
+press('ArrowDown', 4); press('Enter');
+check('in town', !!$('.town-title'), true);
+check('no menu at start', menuOpen(), false);
+check('start wallet', state.inventory.wallet, 300);
+
+// Home (2,12) -> next to Storage (3..4,3): up 8 -> (2,4), right 1 -> (3,4)
+press('Enter'); check('enter at home does nothing', menuOpen(), false);
+press('ArrowUp', 8); press('ArrowRight');
+check('storage prompt', text('.town-prompt'), 'Enter: Storage');
+press('Enter');
+check('storage open', text('.menu-panel h2'), 'Storage');
+check('only one menu', document.querySelectorAll('.menu-panel').length, 1);
+check('toolbox 0/16', text('.col h3'), 'Toolbox 0/16');
+press('Enter'); check('empty slot error', text('.status'), 'That slot is empty.');
+press('ArrowRight'); press('Enter'); // withdraw first storage entry (Apple)
+check('withdrew apple', state.inventory.toolbox[0], 'apple');
+check('apple left in storage', state.inventory.storage.apple, 2);
+check('toolbox 1/16', text('.col h3'), 'Toolbox 1/16');
+press('ArrowRight'); press('Enter'); // money: deposit 100
+check('bank 100', [state.inventory.wallet, state.inventory.bank], [200, 100]);
+press('ArrowDown'); press('Enter'); // withdraw 100
+check('bank back', [state.inventory.wallet, state.inventory.bank], [300, 0]);
+press('Escape'); check('storage closed', menuOpen(), false);
+
+// Walk to Shop: (3,4) -> (15,4)
+press('ArrowRight', 12);
+check('shop prompt', text('.town-prompt'), 'Enter: Shop');
+press('Enter'); check('shop open', text('.menu-panel h2'), 'Shop');
+press('Enter'); check('bought apple', [state.inventory.wallet, state.inventory.toolbox[1]], [270, 'apple']);
+press('ArrowRight'); press('Enter'); check('sold first toolbox item', [state.inventory.wallet, state.inventory.toolbox[0]], [285, null]);
+press('Escape');
+
+// Job Board: (15,4) -> (9,4) -> (9,6)
+press('ArrowLeft', 6); press('ArrowDown', 2);
+check('jobboard prompt', text('.town-prompt'), 'Enter: Job Board');
+press('Enter'); check('jobboard open', text('.menu-panel h2'), 'Job Board');
+check('3 jobs', document.querySelectorAll('.list button').length, 3);
+press('ArrowDown'); press('Enter'); check('job accepted', state.job, 'stolen_lantern');
+press('Escape');
+
+// Gate: (9,6) -> (9,2)
+press('ArrowUp', 4);
+check('gate prompt', text('.town-prompt'), 'Enter: Dungeon Gate');
+press('Enter'); check('gate open', text('.menu-panel h2'), 'Dungeon Gate');
+press('ArrowDown'); press('Enter'); check('gate cancel closes', menuOpen(), false);
+press('Enter'); press('Enter'); // reopen, choose Enter
+check('entered dungeon (version A)', text('h2'), 'Dungeon');
+
+document.getElementById('report').textContent = `RESULT pass=${pass} fail=${fail}\n` + lines.join('\n');
+</script></body></html>

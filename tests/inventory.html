@@ -1,0 +1,87 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>inventory tests</title></head>
+<body><pre id="out"></pre>
+<script>
+window.addEventListener('error', (e) => { document.getElementById('out').textContent += 'ERROR ' + e.message + ' @' + e.lineno + '\n'; });
+window.addEventListener('unhandledrejection', (e) => { document.getElementById('out').textContent += 'ERROR ' + e.reason + '\n'; });
+</script>
+<script type="module">
+// Dev-only smoke tests for systems/inventory.js. Open http://localhost:8080/tests/inventory.html
+import * as inv from '../systems/inventory.js';
+import { BALANCE } from '../data/balance.js';
+import { ITEMS } from '../data/items.js';
+import { STRINGS } from '../data/strings.js';
+
+let pass = 0, failN = 0; const lines = [];
+function eq(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) pass++; else { failN++; lines.push(`FAIL ${name}: got ${g}, want ${w}`); }
+}
+
+const s0 = inv.createInventory();
+eq('start toolbox size', s0.toolbox.length, 16);
+eq('start toolbox empty', inv.freeSlots(s0), 16);
+eq('start wallet', s0.wallet, 300);
+eq('start storage', s0.storage, { apple: 3, berry: 2, ether: 2, revive_seed: 1, escape_orb: 1, gold_nugget: 1 });
+
+// withdraw / deposit
+let r = inv.withdraw(s0, 'apple');
+eq('withdraw ok', [r.ok, r.state.toolbox[0], r.state.storage.apple], [true, 'apple', 2]);
+eq('input not mutated', [s0.toolbox[0], s0.storage.apple], [null, 3]);
+eq('withdraw missing', inv.withdraw(s0, 'shiny_gem').reason, 'not_in_storage');
+let r2 = inv.deposit(r.state, 0);
+eq('deposit back', [r2.ok, r2.state.toolbox[0], r2.state.storage.apple], [true, null, 3]);
+eq('deposit empty slot', inv.deposit(s0, 0).reason, 'empty_slot');
+eq('deposit bad slot', inv.deposit(s0, 16).reason, 'invalid_slot');
+let last = inv.deposit(inv.withdraw(s0, 'gold_nugget').state, 0).state;
+eq('storage count returns', last.storage.gold_nugget, 1);
+
+// full toolbox
+let full = s0;
+for (let i = 0; i < 16; i++) full = inv.add(full, 'berry').state;
+eq('isFull', inv.isFull(full), true);
+eq('add when full', inv.add(full, 'berry').reason, 'toolbox_full');
+eq('buy when full', inv.buy(full, 'apple').reason, 'toolbox_full');
+eq('withdraw when full', inv.withdraw(full, 'apple').reason, 'toolbox_full');
+eq('full buy leaves wallet', inv.buy(full, 'apple').state, undefined);
+
+// buy
+let b = inv.buy(s0, 'apple');
+eq('buy apple', [b.ok, b.state.wallet, b.state.toolbox[0]], [true, 300 - BALANCE.items.apple.buy, 'apple']);
+eq('buy valuable', inv.buy(s0, 'shiny_gem').reason, 'not_for_sale');
+eq('buy unknown', inv.buy(s0, 'nope').reason, 'unknown_item');
+eq('buy too expensive', inv.buy({ ...s0, wallet: 5 }, 'apple').reason, 'not_enough_money');
+
+// sell
+let sl = inv.sell(s0, 'storage', 'gold_nugget');
+eq('sell from storage', [sl.ok, sl.state.wallet, sl.state.storage.gold_nugget], [true, 300 + BALANCE.items.gold_nugget.sell, undefined]);
+let sl2 = inv.sell(b.state, 'toolbox', 0);
+eq('sell from toolbox', [sl2.ok, sl2.state.toolbox[0], sl2.state.wallet], [true, null, 300 - BALANCE.items.apple.buy + BALANCE.items.apple.sell]);
+eq('sell bad source', inv.sell(s0, 'x', 0).reason, 'invalid_source');
+eq('sell none in storage', inv.sell(s0, 'storage', 'shiny_gem').reason, 'not_in_storage');
+
+// bank
+let d = inv.depositMoney(s0, 200);
+eq('bank deposit', [d.state.wallet, d.state.bank], [100, 200]);
+eq('bank over', inv.depositMoney(s0, 301).reason, 'not_enough_money');
+eq('bank withdraw', inv.withdrawMoney(d.state, 50).state.wallet, 150);
+eq('bank bad amount', inv.depositMoney(s0, 0).reason, 'invalid_amount');
+
+// defeat
+let carrying = inv.buy(inv.withdraw(d.state, 'berry').state, 'apple').state;
+let lost = inv.loseAllOnDefeat(carrying);
+eq('defeat toolbox empty', inv.freeSlots(lost.state), 16);
+eq('defeat wallet 0', lost.state.wallet, 0);
+eq('defeat keeps bank', lost.state.bank, 200);
+eq('defeat keeps storage', lost.state.storage, carrying.storage);
+eq('defeat reports loss', lost.lost.items.length, 2);
+
+// data integrity
+eq('12 items', ITEMS.length, 12);
+eq('every item has sell price', ITEMS.every((i) => Number.isInteger(i.sell) && i.sell >= 0), true);
+eq('en/ko names exist', ITEMS.every((i) => STRINGS.en['item.' + i.id] && STRINGS.ko['item.' + i.id]), true);
+eq('balance covers items', ITEMS.every((i) => i.id in BALANCE.items), true);
+eq('start storage ids valid', Object.keys(BALANCE.startStorage).every((id) => ITEMS.some((i) => i.id === id)), true);
+
+document.getElementById('out').textContent = `RESULT pass=${pass} fail=${failN}\n` + lines.join('\n');
+</script></body></html>

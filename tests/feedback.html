@@ -1,0 +1,113 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>feedback tests</title></head>
+<body><div id="controls" class="off"></div><pre id="out"></pre>
+<script>
+window.addEventListener('error', (e) => { document.getElementById('out').textContent += 'ERROR ' + e.message + ' @' + e.lineno + '\n'; });
+</script>
+<script type="module">
+// Dev-only: category colours, sounds, engine feedback events, first-time tips, corner hint.
+// Open http://localhost:8080/tests/feedback.html
+import { STRINGS } from '../data/strings.js';
+import { ITEMS } from '../data/items.js';
+import { CATEGORY_STYLE, styleOfItem } from '../data/categories.js';
+import { SFX, sfx } from '../core/audio.js';
+import { Rng } from '../core/rng.js';
+import * as i18n from '../core/i18n.js';
+import { createRun, act, startFloor } from '../systems/run.js';
+import * as inv from '../systems/inventory.js';
+import { showTip, resetTips, hasSeenTip } from '../ui/tips.js';
+import { setControls, getControls } from '../ui/controls.js';
+
+let pass = 0, failN = 0; const lines = [];
+const eq = (name, got, want) => {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) pass++; else { failN++; lines.push(`FAIL ${name}: got ${g}, want ${w}`); }
+};
+
+// ---- category colours ----
+const cats = [...new Set(ITEMS.map((i) => i.category))];
+eq('every category has a style', cats.filter((c) => !CATEGORY_STYLE[c]), []);
+eq('colours are all different', new Set(Object.values(CATEGORY_STYLE).map((s) => s.color)).size, Object.keys(CATEGORY_STYLE).length);
+eq('shapes are all different (not colour-only)', new Set(Object.values(CATEGORY_STYLE).map((s) => s.shape)).size, Object.keys(CATEGORY_STYLE).length);
+eq('every item resolves a style', ITEMS.filter((i) => !styleOfItem(i.id)).length, 0);
+eq('unknown item has no style', styleOfItem('nope'), undefined);
+
+// ---- sounds ----
+const sources = {};
+for (const f of ['systems/run.js', 'systems/combat.js', 'systems/itemfx.js']) sources[f] = await (await fetch('/' + f)).text();
+const emitted = new Set();
+for (const t of Object.values(sources)) for (const m of t.matchAll(/emit\(run, '([a-z]+)'\)/g)) emitted.add(m[1]);
+emitted.add('strike'); emitted.add('wave'); // emit(run, moveId)
+eq('every engine feedback event has a sound', [...emitted].filter((e) => !SFX[e]), []);
+eq('UI sounds exist', ['tick', 'confirm', 'cancel', 'error', 'rate', 'move'].filter((n) => !SFX[n]), []);
+eq('unknown sound is ignored', sfx('does-not-exist'), false);
+let threw = false;
+try { sfx('tick'); sfx('damage'); sfx('cleared'); } catch (e) { threw = true; }
+eq('playing sounds never throws', threw, false);
+eq('all sounds are short beeps (<= 1 s)', Object.values(SFX).every((tones) => tones.every((n) => n.at + n.d <= 1.0)), true);
+
+// ---- engine feedback events ----
+const fresh = (ids = []) => {
+  let s = inv.createInventory();
+  for (const id of ids) s = inv.add(s, id).state;
+  const run = createRun({ rng: new Rng('fb').fork('dungeon'), inventory: s, job: null });
+  run.enemies = []; run.items = []; run.target = null; run.events.length = 0;
+  return run;
+};
+const addEnemy = (run, type, dx, dy, hp) => { const e = { id: 99, type, x: run.player.x + dx, y: run.player.y + dy, hp: hp || 20, maxHp: 20, sleep: 0 }; run.enemies.push(e); return e; };
+const events = (run, action) => { run.events.length = 0; act(run, action); return run.events.slice(); };
+
+let run = fresh(); addEnemy(run, 'crawler', 0, 1, 100); run.player.facing = 'down';
+eq('strike: strike + hit (+ damage when it hits back)', events(run, { type: 'strike' }).slice(0, 2), ['strike', 'hit']);
+run = fresh(); const e1 = addEnemy(run, 'crawler', 0, 1, 5); run.player.facing = 'down';
+eq('kill event', events(run, { type: 'strike' }).includes('kill'), true);
+run = fresh(); addEnemy(run, 'stalker', 0, 1);
+eq('player takes damage: damage event', events(run, { type: 'wait' }), ['damage']);
+run = fresh(); run.player.pp.strike = 0;
+eq('no PP: error event, no turn', [events(run, { type: 'strike' }), run.turn], [['error'], 0]);
+run = fresh(); run.items.push({ x: run.player.x + 1, y: run.player.y, id: 'apple' });
+eq('walk onto an item: move + pickup', events(run, { type: 'move', dir: 'right' }), ['move', 'pickup']);
+run = fresh(Array(16).fill('berry')); run.items.push({ x: run.player.x + 1, y: run.player.y, id: 'apple' });
+eq('full Toolbox: move + full', events(run, { type: 'move', dir: 'right' }), ['move', 'full']);
+run = fresh(['apple']); run.player.hunger = 50;
+eq('eating: eat event', events(run, { type: 'use', slot: 0 }).includes('eat'), true);
+run = fresh(['gold_nugget']);
+eq('cannot use a valuable: error event', events(run, { type: 'use', slot: 0 }), ['error']);
+run = fresh(); run.map.stairs = { x: run.player.x + 1, y: run.player.y };
+eq('stairs event', events(run, { type: 'move', dir: 'right' }).includes('stairs'), true);
+run = fresh(); run.player.hp = 1; run.player.hunger = 0;
+eq('defeat events', events(run, { type: 'wait' }), ['damage', 'defeat']);
+run = fresh(['revive_seed']); run.player.hp = 1; run.player.hunger = 0;
+eq('revive event', events(run, { type: 'wait' }).includes('revive'), true);
+
+// ---- first-time tips ----
+const overlay = document.createElement('div'); document.body.append(overlay);
+const ctx = { overlay };
+i18n.setLang('en'); resetTips();
+const tip = showTip(ctx, 'dungeon');
+eq('tip shown the first time', [!!tip, tip && tip.textContent.startsWith('Tip: Arrows move and turn you.'), overlay.querySelectorAll('.tip').length], [true, true, 1]);
+eq('tip shown only once', [showTip(ctx, 'dungeon'), hasSeenTip('dungeon'), overlay.querySelectorAll('.tip').length], [null, true, 1]);
+eq('another area still shows', !!showTip(ctx, 'storage', { position: 'top' }), true);
+resetTips(); i18n.setLang('ko');
+const tipKo = showTip(ctx, 'prep', { position: 'bottom' });
+eq('Korean tip', [tipKo.textContent.startsWith('팁: '), /[가-힣]/.test(tipKo.textContent), tipKo.classList.contains('bottom')], [true, true, true]);
+const ids = ['town', 'storage', 'shop', 'jobboard', 'gate', 'prep', 'dungeon'];
+eq('a short tip exists in both languages for every area', ids.filter((i) => !STRINGS.en['tip.' + i] || !STRINGS.ko['tip.' + i] || STRINGS.en['tip.' + i].length > 170 || STRINGS.ko['tip.' + i].length > 120), []);
+const tipText = ids.map((i) => STRINGS.en['tip.' + i] + ' ' + STRINGS.ko['tip.' + i]).join(' ').toLowerCase();
+eq('tips do not explain the hypothesis (no A/B, baseline, test, version)', /hypothes|baseline|\ba\/b\b|playtest|version|가설|실험|버전/.test(tipText), false);
+
+// ---- corner hint ----
+i18n.setLang('en');
+setControls('town.hint');
+const el = document.getElementById('controls');
+eq('corner hint shows the keys', [el.classList.contains('off'), el.textContent], [false, STRINGS.en['town.hint']]);
+i18n.setLang('ko'); i18n.apply();
+eq('corner hint follows the language switch', el.textContent, STRINGS.ko['town.hint']);
+setControls('dungeon.controls', { panel: true });
+eq('panel mode (dungeon)', [el.classList.contains('in-panel'), getControls().panel], [true, true]);
+eq('dungeon hint lists every control', ['1/J', '2/K', 'Esc', 'Space'].every((k) => STRINGS.en['dungeon.controls'].includes(k) && STRINGS.ko['dungeon.controls'].includes(k)), true);
+setControls(null);
+eq('hint hidden when no scene sets one', el.classList.contains('off'), true);
+
+document.getElementById('out').textContent = `RESULT pass=${pass} fail=${failN}\n` + lines.join('\n');
+</script></body></html>

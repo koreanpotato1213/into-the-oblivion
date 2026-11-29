@@ -1,0 +1,79 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>prep tests</title></head>
+<body><pre id="out"></pre>
+<script>
+window.addEventListener('error', (e) => { document.getElementById('out').textContent += 'ERROR ' + e.message + ' @' + e.lineno + '\n'; });
+</script>
+<script type="module">
+// Dev-only unit tests for systems/prep.js. Open http://localhost:8080/tests/prep.html
+import * as inv from '../systems/inventory.js';
+import * as prep from '../systems/prep.js';
+import { ITEM_BY_ID } from '../data/items.js';
+
+let pass = 0, failN = 0; const lines = [];
+const eq = (name, got, want) => {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) pass++; else { failN++; lines.push(`FAIL ${name}: got ${g}, want ${w}`); }
+};
+const counts = (s) => { const c = {}; s.toolbox.forEach((id) => { if (id) c[id] = (c[id] || 0) + 1; }); return c; };
+const fill = (s, ids) => ids.reduce((st, id) => inv.add(st, id).state, s);
+
+const LONG_RUN = [
+  { id: 'apple', qty: 3 }, { id: 'ether', qty: 2 }, { id: 'elixir', qty: 1 },
+  { id: 'revive_seed', qty: 1 }, { id: 'escape_orb', qty: 1 }
+];
+
+// 1. spec example from the default start state: elixir is missing, wallet 300 < 400
+const s0 = inv.createInventory();
+let r = prep.applyPreset(s0, LONG_RUN);
+eq('long run toolbox', counts(r.state), { apple: 3, ether: 2, revive_seed: 1, escape_orb: 1 });
+eq('long run storage left', r.state.storage, { berry: 2, gold_nugget: 1 });
+eq('long run withdrawn', r.summary.withdrawn.length, 7);
+eq('long run nothing bought', [r.summary.bought.length, r.summary.spent, r.state.wallet], [0, 0, 300]);
+eq('long run missing elixir', r.summary.missing, [{ id: 'elixir', qty: 1, reason: 'not_enough_money' }]);
+eq('shortfall matches', prep.shortfall(r.state, LONG_RUN), [{ id: 'elixir', qty: 1 }]);
+eq('input not mutated', [inv.freeSlots(s0), s0.storage.apple], [16, 3]);
+
+// 2. enough money: buys elixir at the normal price
+let rich = prep.applyPreset({ ...s0, wallet: 1000 }, LONG_RUN);
+eq('buys elixir', [rich.summary.bought, rich.summary.spent, rich.state.wallet], [[{ id: 'elixir', price: ITEM_BY_ID.elixir.buy }], ITEM_BY_ID.elixir.buy, 1000 - ITEM_BY_ID.elixir.buy]);
+eq('nothing missing when rich', [rich.summary.missing.length, prep.shortfall(rich.state, LONG_RUN).length], [0, 0]);
+
+// 3. step 1: valuables, non-preset items and surplus copies go to Storage
+let messy = fill(s0, ['gold_nugget', 'berry', 'apple', 'apple', 'apple', 'apple', 'apple']);
+let m = prep.applyPreset(messy, [{ id: 'apple', qty: 3 }]);
+eq('messy toolbox', counts(m.state), { apple: 3 });
+eq('messy deposited', prep.tally(m.summary.deposited), [{ id: 'apple', n: 2 }, { id: 'berry', n: 1 }, { id: 'gold_nugget', n: 1 }]);
+eq('messy storage', m.state.storage.apple, 5);
+eq('messy withdrew nothing', m.summary.withdrawn.length, 0);
+
+// 4. applying twice moves nothing
+let again = prep.applyPreset(m.state, [{ id: 'apple', qty: 3 }]);
+eq('idempotent', [again.summary.deposited.length, again.summary.withdrawn.length, again.summary.bought.length], [0, 0, 0]);
+
+// 5. partial buys: no apples in storage, wallet 70 -> buys 2 (30 each), 1 missing
+let poor = { ...s0, storage: {}, wallet: 70 };
+let pb = prep.applyPreset(poor, [{ id: 'apple', qty: 3 }]);
+eq('partial buy', [pb.summary.bought.length, pb.state.wallet, pb.summary.missing], [2, 10, [{ id: 'apple', qty: 1, reason: 'not_enough_money' }]]);
+
+// 6. empty preset deposits everything (incl. valuables)
+let empty = prep.applyPreset(fill(s0, ['apple', 'gold_nugget']), []);
+eq('empty preset clears toolbox', inv.freeSlots(empty.state), 16);
+
+// 7. same rules as Version A: result equals doing it by hand with the inventory functions
+let hand = inv.withdraw(inv.withdraw(inv.withdraw(s0, 'apple').state, 'apple').state, 'apple').state;
+let viaPrep = prep.applyPreset(s0, [{ id: 'apple', qty: 3 }]).state;
+eq('same as manual withdraws', [viaPrep.toolbox, viaPrep.storage, viaPrep.wallet], [hand.toolbox, hand.storage, hand.wallet]);
+
+// 8. presetFromToolbox leaves valuables out; editor +/- rules
+eq('from toolbox', prep.presetFromToolbox(fill(s0, ['ether', 'gold_nugget', 'apple', 'apple'])), [{ id: 'apple', qty: 2 }, { id: 'ether', qty: 1 }]);
+eq('adjust +', prep.adjustItem([], 'apple', 1, 16).items, [{ id: 'apple', qty: 1 }]);
+eq('adjust - removes', prep.adjustItem([{ id: 'apple', qty: 1 }], 'apple', -1, 16).items, []);
+eq('adjust - at 0', prep.adjustItem([], 'apple', -1, 16).items, []);
+eq('adjust full', prep.adjustItem([{ id: 'apple', qty: 16 }], 'berry', 1, 16).reason, 'preset_full');
+eq('adjust valuable', prep.adjustItem([], 'shiny_gem', 1, 16).reason, 'not_allowed');
+eq('adjust unknown', prep.adjustItem([], 'nope', 1, 16).reason, 'unknown_item');
+eq('adjust keeps catalogue order', prep.adjustItem([{ id: 'ether', qty: 1 }], 'apple', 1, 16).items.map((e) => e.id), ['apple', 'ether']);
+
+document.getElementById('out').textContent = `RESULT pass=${pass} fail=${failN}\n` + lines.join('\n');
+</script></body></html>
