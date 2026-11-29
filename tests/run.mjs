@@ -36,7 +36,12 @@ import { defaultSettings, sanitizeSettings } from '../systems/settings.js';
 import { createRoster, addToTeam, removeFromTeam, makeLead, rename, recordJobSuccess, clearPendingJoin, copyNumber, labelFor, isValidRoster } from '../systems/roster.js';
 import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
 import { SPECIES, SPECIES_BY_ID, STARTER_IDS } from '../data/species.js';
-import { SPRITES } from '../data/sprites.js';
+import { SPRITES, KEEPER } from '../data/sprites.js';
+import { TOWN } from '../data/town.js';
+import { TALK } from '../data/story.js';
+import { plazaCamera } from '../ui/plaza-view.js';
+import { createMotion } from '../ui/motion.js';
+import { ACTS } from '../systems/story.js';
 import { MOVES, MOVE_LIST, CATEGORIES, knownMoves, attackMoves } from '../data/moves.js';
 import { NATIVE_IDS } from '../data/species.js';
 import { moveTiles, reaches } from '../systems/targeting.js';
@@ -611,16 +616,61 @@ test('species: three starters and six natives, numbers from balance.js, no types
   eq(STARTER_IDS, ['dolmoss', 'origale', 'patchmere']);
   eq(SPECIES.map((s) => s.hp), [70, 52, 62, 50, 42, 60, 48, 66, 54]);
   ok(SPECIES.every((s) => s.types.length === 0), 'types');
-  ok(NATIVE_IDS.length === 6 && NATIVE_IDS.every((id) => SPECIES_BY_ID[id].mark), 'natives have a map shape');
-  eq(new Set(NATIVE_IDS.map((id) => SPECIES_BY_ID[id].mark.shape)).size, 6, 'shapes differ (not colour only)');
+  eq(NATIVE_IDS.length, 6);
 });
 
-test('sprites: every starter has a 24x24 picture using only its palette', () => {
-  for (const id of STARTER_IDS) {
-    const sp = SPRITES[id];
-    ok(sp.rows.length === 24, `${id}: ${sp.rows.length} rows`);
-    sp.rows.forEach((row, y) => ok(row.length === 24 && [...row].every((ch) => ch === '.' || sp.palette[ch]), `${id} row ${y}: "${row}"`));
+const ALL_SPRITES = () => ({ ...SPRITES, 'keeper:down': KEEPER.down, 'keeper:up': KEEPER.up, 'keeper:right': KEEPER.right });
+
+test('sprites: everyone has pixel art at the size DESIGN.md gives', () => {
+  const small = ['murkglim', 'sobwing', 'smearling', 'fraycoil', 'unstrung'];
+  const needed = [...SPECIES.map((s) => s.id), ...FORGOTTEN.map((x) => x.id), ...Object.keys(CAST)];
+  eq(needed.filter((id) => !SPRITES[id]), [], 'missing');
+  for (const [id, sp] of Object.entries(ALL_SPRITES())) eq(sp.rows.length, small.includes(id) ? 16 : 24, id);
+});
+
+test('sprites: every frame is square, uses only its palette, and the animations really move', () => {
+  for (const [id, sp] of Object.entries(ALL_SPRITES())) {
+    const size = sp.rows.length;
+    const frames = [sp.rows, ...sp.frames.idle, ...sp.frames.walk];
+    for (const rows of frames) {
+      ok(rows.length === size, `${id}: ${rows.length} rows`);
+      rows.forEach((row, y) => ok(row.length === size && [...row].every((ch) => ch === '.' || sp.palette[ch]), `${id} row ${y}: "${row}"`));
+    }
+    eq([sp.frames.idle.length, sp.frames.walk.length], [2, 4], id);
+    ok(sp.frames.idle[0].join() !== sp.frames.idle[1].join(), id + ': idle moves');
+    ok(new Set(sp.frames.walk.map((r) => r.join())).size >= 3, id + ': walk has two different steps');
   }
+});
+
+test('sprites: no two characters share a picture, and the approved colours are used', () => {
+  eq(new Set(Object.values(ALL_SPRITES()).map((s) => s.rows.join())).size, Object.keys(ALL_SPRITES()).length);
+  const has = (id, ...colours) => colours.every((c) => Object.values(ALL_SPRITES()[id].palette).includes(c));
+  ok(has('dolmoss', '#8d8a94', '#6f9a4a', '#ffb347') && has('murkglim', '#b9c9c4', '#c97f8e', '#7df2d0') && has('sobwing', '#6d7f99', '#8fd3ff') && has('folioworm', '#e5cf9a', '#a4432f') && has('smearling', '#2e2750', '#f2ead8') && has('clatterkey', '#a8b0b8', '#c7463c', '#e6b84f') && has('fraycoil', '#8e4a7e', '#f0d9b5', '#d4a24c') && has('smiling_steward', '#3a3346', '#e9e2d0', '#b3374a') && has('unstrung', '#c9b59a', '#6b4a56') && has('keeper:down', '#3b4a6b', '#ffc65c', '#8a5a3c'), 'DESIGN palettes');
+});
+
+test('square: with the townsfolk standing there, every place can still be reached', () => {
+  const solid = (x, y) => x < 0 || y < 0 || x >= TOWN.cols || y >= TOWN.rows || TOWN.counters.some((c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h) || TOWN.npcs.some((n) => n.x === x && n.y === y);
+  const seen = new Set([`${TOWN.start.x},${TOWN.start.y}`]);
+  const queue = [TOWN.start];
+  while (queue.length) {
+    const p = queue.shift();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = p.x + dx, y = p.y + dy;
+      if (!solid(x, y) && !seen.has(`${x},${y}`)) { seen.add(`${x},${y}`); queue.push({ x, y }); }
+    }
+  }
+  const beside = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(`${x + dx},${y + dy}`));
+  for (const c of TOWN.counters) ok(beside(c.x, c.y) || beside(c.x + 1, c.y), c.id);
+  for (const n of TOWN.npcs) ok(!solid(n.x + 0, n.y + 1) && beside(n.x, n.y), n.id + ' can be talked to');
+  eq(TOWN.npcs.map((n) => n.id), ['maud', 'odile', 'bram', 'isolde', 'corwen']);
+  ok(TOWN.npcs.every((n) => TALK[n.id].length === ACTS + 1 && TALK[n.id].every((l) => l.en && /[가-힣]/.test(l.ko) && l.speaker === n.id)), 'a line for each act and after');
+});
+
+test('square camera: follows the Keeper and stops at the edges of the scenery', () => {
+  const left = plazaCamera({ x: 0, y: 0 }), right = plazaCamera({ x: TOWN.cols - 1, y: TOWN.rows - 1 }), mid = plazaCamera({ x: 10, y: 7 });
+  ok(left.x < mid.x && mid.x < right.x && left.y <= mid.y && mid.y <= right.y, JSON.stringify([left, mid, right]));
+  eq(plazaCamera({ x: -50, y: -50 }), plazaCamera({ x: -90, y: -90 }), 'clamped');
+  ok(plazaCamera({ x: 10.5, y: 7 }).x > mid.x, 'glides between tiles');
 });
 test('roster: the other two join after the 1st and 2nd successful jobs, in order, without a name', () => {
   for (const [first, others] of [['dolmoss', ['origale', 'patchmere']], ['origale', ['dolmoss', 'patchmere']], ['patchmere', ['dolmoss', 'origale']]]) {
@@ -1394,6 +1444,11 @@ test('save: companions from before growth start at level 1; your rank counts for
   eq([back.passives, back.board.bestRank, back.roster.members.every((m) => m.xp === 0 && m.sp === 0 && m.tree.moves === 0)], [[], 45, true]);
   eq(parseSave(JSON.stringify(snapshot({ ...game(), passives: ['cartographer', 'nope'] }))).passives, ['cartographer']);
   eq(parseSave(JSON.stringify(snapshot({ ...game(), board: { ...createBoard('abc', 0), rank: 30 } }))).board.bestRank, 30, 'repaired, not refused');
+});
+
+test('walk frames: shown for a moment after someone moves, not before', () => {
+  const walking = createMotion(), shown = BALANCE.pixelArt.stepShownMs;
+  eq([walking('a', 1, 1, 0), walking('a', 1, 1, 100), walking('a', 2, 1, 200), walking('a', 2, 1, 200 + shown - 1), walking('a', 2, 1, 200 + shown), walking('b', 5, 5, 200)], [false, false, true, true, false, false]);
 });
 
 // ---------------------------------------------------------------- run everything

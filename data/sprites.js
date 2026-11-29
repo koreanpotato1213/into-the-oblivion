@@ -1,10 +1,57 @@
-// Pixel art written as rows of characters ('.' = see-through) with a small palette each.
-// Drawn without smoothing by ui/sprite.js. First versions; the art pass comes later.
+// All pixel art, written as rows of characters ('.' = see-through) with a small palette each, and
+// drawn without smoothing (ui/sprite.js). Designs and colours follow DESIGN.md.
+//
+// Each sprite has one hand-drawn base picture. Its animation frames are built from that picture by
+// moving parts of it:  idle: [base, breathing]   walk: [one foot up, base, other foot up, base]
+// Symmetric figures are written as their left half and mirrored.
+
+const mirror = (half) => half.map((row) => row + [...row].reverse().join(''));
+const blank = (width) => '.'.repeat(width);
+
+// Replaces some rows of a picture (for variations on a shared body).
+const edit = (rows, changes) => rows.map((row, y) => (changes[y] !== undefined ? changes[y] : row));
+
+// Breathing: everything above `split` settles down by one pixel.
+function breathe(rows, split) {
+  const w = rows[0].length;
+  return [blank(w), ...rows.slice(0, split - 1), ...rows.slice(split)];
+}
+
+// A step: the lower part of one side (from row `legs` down) lifts by one pixel.
+function step(rows, legs, left) {
+  const w = rows[0].length, half = w >> 1;
+  return rows.map((row, y) => {
+    if (y < legs) return row;
+    const below = y + 1 < rows.length ? rows[y + 1] : blank(w);
+    return left ? below.slice(0, half) + row.slice(half) : row.slice(0, half) + below.slice(half);
+  });
+}
+
+function animate(base, { split, legs }) {
+  return Object.freeze({
+    idle: Object.freeze([base, breathe(base, split)]),
+    walk: Object.freeze([step(base, legs, true), base, step(base, legs, false), base])
+  });
+}
+
+function sprite(palette, base, motion) {
+  return Object.freeze({ palette: Object.freeze(palette), rows: base, frames: animate(base, motion) });
+}
+// ---------------------------------------------------------------- the townsfolk (24x24)
+// One shared body; hair or hood, face and clothes details differ.
+const PERSON = mirror([
+  '............', '............', '.......ooooo', '......ohhhhh', '.....ohhhhhh', '.....ohhssss', '.....ohsssss', '.....ohssess',
+  '.....ohsssss', '......oshsss', '.......ossss', '......oootoo', '....oocccttc', '...occcccctc', '..occocccctc', '..occocccctc',
+  '..osooccccct', '...o.occcccc', '.....occcccc', '.....occcccc', '.....oddddoo', '.....oddo...', '.....obbo...', '....oooo....'
+].map((row) => row.slice(0, 12)));
+
+function person(palette, changes = {}) {
+  return sprite({ o: '#14111f', s: '#e8c9a8', e: '#2a1c28', b: '#241a22', ...palette }, edit(PERSON, changes), { split: 12, legs: 20 });
+}
 
 export const SPRITES = Object.freeze({
-  dolmoss: {
-    palette: { o: '#1c1b22', s: '#8d8a94', m: '#6f9a4a', g: '#ffb347' },
-    rows: [
+  // ---------------------------------------------------------------- starters (24x24)
+  dolmoss: sprite({ o: '#1c1b22', s: '#8d8a94', m: '#6f9a4a', g: '#ffb347' }, [
       '........................',
       '.........oooooo.........',
       '.......oossssssoo.......',
@@ -29,11 +76,8 @@ export const SPRITES = Object.freeze({
       '.....osso......osso.....',
       '.....oooo......oooo.....',
       '........................'
-    ]
-  },
-  origale: {
-    palette: { o: '#24202e', p: '#efe6d0', c: '#c4b697', i: '#3d6fb6' },
-    rows: [
+    ], { split: 8, legs: 21 }),
+  origale: sprite({ o: '#24202e', p: '#efe6d0', c: '#c4b697', i: '#3d6fb6' }, [
       '........................',
       '..........oooo..........',
       '.........oppppo.........',
@@ -58,11 +102,8 @@ export const SPRITES = Object.freeze({
       '........iii.iii.........',
       '........................',
       '........................'
-    ]
-  },
-  patchmere: {
-    palette: { o: '#2a1f2d', r: '#d97b8f', t: '#5fa8a0', c: '#f3dcc0' },
-    rows: [
+    ], { split: 9, legs: 17 }),
+  patchmere: sprite({ o: '#2a1f2d', r: '#d97b8f', t: '#5fa8a0', c: '#f3dcc0' }, [
       '........................',
       '........................',
       '........................',
@@ -87,6 +128,116 @@ export const SPRITES = Object.freeze({
       '....occo.oooooo.occo....',
       '....oooo........oooo....',
       '........................'
-    ]
-  }
+    ], { split: 16, legs: 20 }),
+  // ---------------------------------------------------------------- Blackwater Undercroft (16x16)
+  // an eyeless cave newt: broad flat head, frilled gills, glowing spots
+  murkglim: sprite({ o: '#101a24', s: '#b9c9c4', g: '#c97f8e', p: '#7df2d0' }, mirror([
+    '........', '........', '....oooo', '..oossss', '.gosssss', 'ggosssss', '.gosspss', 'ggoooooo',
+    '..osssss', '..osssps', '...ossss', '...osssp', '..oossss', '.osoosss', '.oo..ooo', '........'
+  ]), { split: 8, legs: 13 }),
+  // a moth with two heavy water-drop wings
+  sobwing: sprite({ o: '#12202e', b: '#6d7f99', w: '#8fd3ff', h: '#e8fbff' }, mirror([
+    '..o.....', '...o....', '....o.oo', '..oo.obb', '.owwoobb', '.owhwobo', 'owwhwobo', 'owwwwobb',
+    'owwwwwob', '.owwwwob', '.owwwobb', '..owwobb', '...oo.ob', '.......o', '........', '........'
+  ]), { split: 10, legs: 11 }),
+
+  // ---------------------------------------------------------------- The Mutterstacks
+  // a bookworm of curled pages bound with red thread, spectacle rings, a ribbon bookmark (24x24)
+  folioworm: sprite({ o: '#2b1d14', p: '#e5cf9a', b: '#a4432f', r: '#4a3b2a' }, [
+    '........................', '........................', '........................', '........................',
+    '........................', '........................', '..............oooooo....', '.............oppppppo...',
+    '......oooo..oprrpprrpo..', '.....oppppooprpprrpprpo.', '..oooobbbbpoprpprrpprpo.', '.opppoppppbopprrpprrppo.',
+    '.obbbobbbbpopppppppppo..', '.opppoppppbopppooopppo..', '.obbbobbbbpoopppppppo...', '.opppoppppboooooooooo...',
+    'booooooooooo............', 'bb.oo..oo..oo...........', '.bb.....................', '..b.....................',
+    '........................', '........................', '........................', '........................'
+  ], { split: 11, legs: 15 }),
+  // a wobbly ink blot with drip arms, white eyes and a folded paper crown (16x16)
+  smearling: sprite({ o: '#0c0a14', i: '#2e2750', s: '#6a5acd', p: '#f2ead8' }, mirror([
+    '......o.', '......po', '.....opp', '.....opp', '....oooo', '...oiiii', '..oisiii', '..osiipp',
+    '.oiiiipp', 'ooiiiiii', 'oioiiiii', 'o.oiiiio', '...oiiii', '..oiiioi', '..ooo.oo', '........'
+  ]), { split: 9, legs: 13 }),
+
+  // ---------------------------------------------------------------- Gloaming Carnival
+  // a wind-up tin beetle: toy drum shell, key on its back, drumstick legs, painted cheeks (24x24)
+  clatterkey: sprite({ o: '#1d1418', t: '#a8b0b8', r: '#c7463c', g: '#e6b84f' }, mirror([
+    '............', '.........ooo', '........oggg', '........og..', '........oggg', '.........ooo', '..........og', '......oooooo',
+    '....oorrrrrr', '...orrgrrgrr', '...orgrggrgr', '...orrgrrgrr', '...ogggggggg', '..oooooooooo', '..ottttttttt', '..ottoottttt',
+    '..orrtttttoo', '..oottttttto', '...ooooooooo', '..gg.ot..ot.', '.gg..ot..ot.', 'gg...oo..oo.', '............', '............'
+  ]), { split: 13, legs: 19 }),
+  // a snake of faded carousel ribbon: candy stripes, button eyes, zigzag mouth, brass bead tail (16x16)
+  fraycoil: sprite({ o: '#211522', p: '#8e4a7e', c: '#f0d9b5', b: '#d4a24c' }, [
+    '.....oooooo.....', '....oppppppo....', '...ocbbccoocco..', '...ocbbccoocco..', '...opopopopopo..', '....oppppppo....',
+    '.....occcco.....', '......oppo......', '...ooooccoooo...', '..oppppppppppo..', '.occcooooooccco.', '.opppoooooopppo.',
+    '..occccccccccco.', '...oppppppppppbb', '....oooooooooobb', '................'
+  ], { split: 8, legs: 13 }),
+
+  // ---------------------------------------------------------------- the Forgotten
+  // too tall and thin, a faded uniform, a painted smile that never faces quite the right way (24x24)
+  smiling_steward: sprite({ o: '#0b0a10', u: '#3a3346', m: '#e9e2d0', r: '#b3374a' }, [
+    '.........oooooo.........', '........ommmmmmo........', '........ommommomo.......', '........ommmmmmmo.......',
+    '........ommrmmmro.......', '........ommmrrrmo.......', '.........ommmmmo........', '..........ooooo.........',
+    '........oouuruuoo.......', '.......ouuuuruuuuo......', '......ouoouuruuouo......', '......ouo.ouruo.ouo.....',
+    '......ouo.ouruo.ouo.....', '......ouo.ouuuo.ouo.....', '......omo.ouuuo.omo.....', '......oo..ouuuo..oo.....',
+    '..........ouuuo.........', '.........ouuouuo........', '.........ouo.ouo........', '.........ouo.ouo........',
+    '.........ouo.ouo........', '.........ouo.ouo........', '........oooo.oooo.......', '........................'
+  ], { split: 8, legs: 18 }),
+  // a marionette with cut strings, head tilted, a button mouth (16x16)
+  unstrung: sprite({ o: '#150f12', c: '#c9b59a', r: '#6b4a56', l: '#d8d2c4' }, [
+    '....l......l....', '.....l....l.....', '.....loooo......', '....occcccco....', '....ococccco....', '....occcocco....',
+    '.....occooco....', '......oooo......', '....oorrrroo....', '..loorrrrrrool..', '..l.orrrrrro.l..', '.occorrrrrro.co.',
+    '.oo..orrrro..oo.', '......oro.occo..', '.....occo..oo...', '.....oooo.......'
+  ], { split: 8, legs: 13 }),
+
+  // ---------------------------------------------------------------- the townsfolk
+  maud: person({ h: '#5b4a3a', c: '#6b5844', t: '#e6b84f', d: '#3d3228' }, {
+    2: '.......oooooooooo.......', 3: '......ohhhhhhhhhho......', 11: '......oootttttooo.......'.slice(0, 24)
+  }),
+  odile: person({ h: '#7a7480', c: '#4a3b2a', t: '#e5cf9a', d: '#2f251b', g: '#d4a24c' }, {
+    0: '..........oooo..........', 1: '.........ohhhho.........', 7: '.....ohsggeggeggsho.....'.slice(0, 24)
+  }),
+  bram: person({ h: '#8a5a34', c: '#2f4f6f', t: '#f2ead8', d: '#22344a' }, {
+    3: '......osssssssssso......', 4: '.....ohssssssssssho.....', 9: '......oshhhhhhhhso......', 15: '..occocttttttttcocco....'.slice(0, 24)
+  }),
+  isolde: person({ h: '#2c2a3a', c: '#3f5c46', t: '#d9e8c8', d: '#2a3d2f' }, {
+    9: '.....ohhsssssssshho.....', 10: '.....ohhossssssohho.....', 11: '.....ohhootooto ohho....'.replace(' ', 'o').slice(0, 24), 12: '....ohhcccttttccchho....'
+  }),
+  corwen: person({ h: '#7a3a22', c: '#6b3a2e', t: '#ffb454', d: '#40231c' }, {
+    8: '.....ohshhhhhhhhsho.....', 9: '......ohhhhhhhhhho......', 10: '.......ohhhhhhhho.......'
+  }),
+  vesper: person({ h: '#2a2238', c: '#352b45', t: '#8d86a8', d: '#1d1828', s: '#cbb3a6' }, {
+    5: '.....ohhhssssssshhho....'.slice(0, 24), 6: '.....ohhsssssssshho.....', 16: '..osooccccctttcccccooo..'.slice(0, 24)
+  })
+});
+
+// ---------------------------------------------------------------- you, the Lantern Keeper (24x24)
+// A small hooded figure in a long patched coat, face in shadow with two calm eyes, a brass lantern
+// in one hand and a satchel across the body. Seen from the front, the back and the side.
+const KEEPER_PALETTE = Object.freeze({ o: '#14111f', c: '#3b4a6b', d: '#27324d', l: '#ffc65c', b: '#8a5a3c', f: '#1b1830', e: '#f2ead8', s: '#c9a27a' });
+const keeper = (rows) => sprite(KEEPER_PALETTE, rows, { split: 11, legs: 20 });
+
+export const KEEPER = Object.freeze({
+  down: keeper([
+    '........................', '.........oooooo.........', '........occccccooo......', '.......occccccccco......',
+    '.......occffffffco......', '.......ocffffffffco.....', '.......ocffeffeffco.....', '.......ocffffffffco.....',
+    '.......occffffffco......', '........occccccco.......', '.......ooddddddoo.......', '......ocbbcccccccoo.....',
+    '.....occcbbccccccco.....', '.....occccbbcccccco.....', '.....ocoocccbbccoclo....', '.....osoocdccbbbolllo...',
+    '......ooccccccbbolllo...', '.......occcccdcbbolo....', '.......ocddccccccoo.....', '......occddcccccccoo....',
+    '......occccccccccco.....', '......oooddoooddooo.....', '........oddo.oddo.......', '........oooo.oooo.......'
+  ]),
+  up: keeper([
+    '........................', '.........oooooo.........', '........occccccooo......', '.......occccccccco......',
+    '.......occccccccco......', '.......occcccccccco.....', '.......occcccccccco.....', '.......occcccccccco.....',
+    '.......occddccccco......', '........occccccco.......', '.......ooddddddoo.......', '......occcccccbbcoo.....',
+    '.....occccccbbcccco.....', '.....occccbbcccccco.....', '....olocbbccccccoco.....', '...olllbbbcccdccooo.....',
+    '...olllbbccccccco.......', '....olobbcdccccco.......', '.......ccccccddco.......', '......occccccddcoo......',
+    '......occccccccccco.....', '......oooddoooddooo.....', '........oddo.oddo.......', '........oooo.oooo.......'
+  ]),
+  right: keeper([
+    '........................', '.........ooooo..........', '........occcccoo........', '.......occcccccco.......',
+    '.......occcccfffo.......', '.......occccffffo.......', '.......occccffefo.......', '.......occccffffo.......',
+    '.......occcccfffo.......', '........occcccco........', '.......oodddddo.........', '.......ocbbcccco........',
+    '......occcbbcccco.......', '......occccbbcccco......', '.....obbcccccocccoo.....', '.....obbbcccccsollloo...',
+    '.....obbbccdccoolllo....', '......obbccccccoolo.....', '.......occddcccco.......', '.......occddccccco......',
+    '......occcccccccco......', '......ooodddodddoo......', '........oddoodddo.......', '........ooo..oooo.......'
+  ])
 });

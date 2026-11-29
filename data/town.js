@@ -2,6 +2,14 @@
 // The Lantern House rug is where you start (your roster is there). Corwen waits at the Kindling Yard.
 
 export const TOWN = Object.freeze({
+  // The townsfolk stand beside their places (they are solid; stand next to one and press Enter to talk).
+  npcs: Object.freeze([
+    { id: 'maud', x: 11, y: 1 },     // the Threshold
+    { id: 'odile', x: 2, y: 3 },     // the Keeping House
+    { id: 'bram', x: 17, y: 3 },     // Wick and Twine
+    { id: 'isolde', x: 11, y: 7 },   // the Plea Post
+    { id: 'corwen', x: 17, y: 9 }    // the Kindling Yard
+  ]),
   cols: 20,
   rows: 14,
   home: { x: 1, y: 11, w: 3, h: 2 },     // walkable area; the player starts on `start`

@@ -18,10 +18,10 @@ import { serializeRun } from '../systems/suspend.js';
 import { teamPanel } from '../ui/team-panel.js';
 import { openSwapMenu } from '../ui/swap-menu.js';
 import { memberLabel } from '../ui/member-label.js';
-import { drawSprite } from '../ui/sprite.js';
+import { drawSprite, spriteSize, frameAt } from '../ui/sprite.js';
+import { createMotion } from '../ui/motion.js';
 import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
 import { recordJobSuccess } from '../systems/roster.js';
-import { drawFoeShape } from '../ui/foe-shape.js';
 import { openRecruitMenu } from '../ui/recruit-menu.js';
 import { addRecruit, openSpots, applyRunGrowth, memberById } from '../systems/roster.js';
 import { statsFor, skillPointsFor, choicesLeft } from '../systems/growth.js';
@@ -86,17 +86,17 @@ function drawItem(g, category, x, y) {
   });
 }
 
-// A wild monster (or an illusion of one: they are drawn exactly alike).
-function drawEnemy(g, e) {
-  onTile(g, e.x, e.y, () => {
-    g.globalAlpha = e.sleep > 0 ? 0.45 : 1;
-    drawFoeShape(g, e.type);
-    g.globalAlpha = 1;
-    if (e.hp < e.maxHp) {
-      g.fillStyle = '#000'; g.fillRect(-8, -10, 16, 2);
-      g.fillStyle = '#7bd88f'; g.fillRect(-8, -10, 16 * (e.hp / e.maxHp), 2);
-    }
-  });
+// A wild monster (or an illusion of one: they are drawn exactly alike). It looks toward you.
+// 16px art at x3 and 24px art at x2 both fill one 48px tile.
+function drawEnemy(g, e, player, now, walking) {
+  g.globalAlpha = e.sleep > 0 ? 0.45 : 1;
+  const frame = e.sleep > 0 ? undefined : frameAt(now, { walking, phase: Number(String(e.id).replace(/\D/g, '')) });
+  drawSprite(g, e.type, e.x * T, e.y * T - 2, T / spriteSize(e.type), player.x < e.x, frame);
+  g.globalAlpha = 1;
+  if (e.hp < e.maxHp) {
+    g.fillStyle = '#000'; g.fillRect(e.x * T + 4, e.y * T - 5, T - 8, 5);
+    g.fillStyle = '#7bd88f'; g.fillRect(e.x * T + 5, e.y * T - 4, (T - 10) * (e.hp / e.maxHp), 3);
+  }
 }
 export const dungeonScene = {
   pause() {
@@ -123,6 +123,7 @@ export const dungeonScene = {
     }
     this.run = run;
     this.finished = false;
+    this.walking = createMotion();   // who has just stepped (walk frames)
     this.selected = null;     // move slot highlighted while choosing (Q)
     this.rangeFlash = null;   // { tiles, hits, until } shown briefly after a quick use
     this.glitch = null;       // low-Sanity false reading now showing (episode number)
@@ -453,13 +454,18 @@ export const dungeonScene = {
     // items, real and imagined
     for (const it of [...run.items, ...run.phantoms.items]) if (seen[at(it.x, it.y)]) drawItem(g, ITEM_BY_ID[it.id].category, it.x, it.y);
     // monsters, real and imagined (only where you can currently see)
-    for (const e of [...run.enemies, ...run.phantoms.enemies]) if (visible[at(e.x, e.y)]) drawEnemy(g, e);
+    // (back to front, so a taller picture overlaps the one behind it)
+    const now = performance.now();
+    for (const e of [...run.enemies, ...run.phantoms.enemies].sort((a, b) => a.y - b.y)) if (visible[at(e.x, e.y)]) drawEnemy(g, e, p, now, this.walking('e' + e.id, e.x, e.y, now));
     // the companion on the field, standing in the lantern's light
     const cx = p.x * T + T / 2, cy = p.y * T + T / 2;
     g.fillStyle = COLORS.light;
     g.beginPath(); g.arc(cx, cy, T * 0.9, 0, Math.PI * 2); g.fill();
-    // 24px sprite at x2 = one tile; it looks left or right with you
-    drawSprite(g, lead(run).species, cx - 24, cy - 28, 2, p.facing === 'left');
+    // one tile wide; it looks left or right with you
+    const species = lead(run).species;
+    g.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    g.beginPath(); g.ellipse(cx, cy + 19, 16, 5, 0, 0, Math.PI * 2); g.fill();
+    drawSprite(g, species, cx - 24, cy - 28, T / spriteSize(species), p.facing === 'left', frameAt(now, { walking: this.walking('lead', p.x, p.y, now) }));
     const [fx, fy] = DIRS[p.facing];
     g.fillStyle = COLORS.facing;
     g.beginPath();

@@ -3,10 +3,7 @@
 
 import { TOWN } from '../data/town.js';
 import { Rng } from '../core/rng.js';
-import { SPRITES } from '../data/sprites.js';
-import { drawSprite } from './sprite.js';
-import { drawFoeShape } from './foe-shape.js';
-import { memberLabel } from './member-label.js';
+import { spriteSize } from './sprite.js';
 
 const inRect = (x, y, r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 const grow = (r) => ({ x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 });
@@ -15,6 +12,7 @@ const grow = (r) => ({ x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 });
 export function visitorSpot(x, y) {
   if (x < 1 || y < 1 || x >= TOWN.cols - 1 || y >= TOWN.rows - 1) return false;
   if (TOWN.counters.some((c) => inRect(x, y, grow(c)))) return false;      // never blocks a place
+  if (TOWN.npcs.some((n) => n.x === x && n.y === y)) return false;
   if (inRect(x, y, grow(TOWN.home))) return false;
   return !(x === TOWN.start.x && y === TOWN.start.y);
 }
@@ -28,7 +26,7 @@ export function createVisitors(game, player) {
     const member = game.roster.departed.find((m) => m.id === id);
     if (!member || !spots.length) continue;
     const spot = spots.splice(rng.int(0, spots.length - 1), 1)[0];
-    list.push({ ...spot, species: member.species, name: member.name, number: 1, talked: 0 });
+    list.push({ ...spot, species: member.species, size: spriteSize(member.species), name: member.name, number: 1, talked: 0 });
   }
 
   const at = (x, y) => list.find((v) => v.x === x && v.y === y) || null;
@@ -44,15 +42,5 @@ export function createVisitors(game, player) {
     }
   };
 
-  const draw = (g, ox, oy, size) => {
-    for (const v of list) {
-      const px = ox + v.x * size, py = oy + v.y * size;
-      if (SPRITES[v.species]) drawSprite(g, v.species, px + 8, py + 8, 1);
-      else { g.save(); g.translate(px + size / 2, py + size / 2); g.scale(1.5, 1.5); drawFoeShape(g, v.species); g.restore(); }
-      g.fillStyle = '#c9d6ff';
-      g.fillText(memberLabel(v), px + size / 2, py + 2);
-    }
-  };
-
-  return { list, at, wander, draw };
+  return { list, at, wander };
 }

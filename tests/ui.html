@@ -836,6 +836,63 @@ async function phaseEightSteps() {
   eq('and usable with key 4', dungeon().run.team[0].focus.topple, 5);
 }
 
+async function phaseNineSteps() {
+  localStorage.removeItem('oblivion.save');
+  await boot();
+  quickStart();
+  const settings = await win.eval("import('/core/settings.js')");
+  settings.updateSettings({ lang: 'en', textSpeed: 'fast' });
+  const frames = setInterval(() => G.main.scenes.render(), 30);
+  const town = () => G.main.scenes.scene;
+
+  G.main.scenes.go('town', { pos: { x: 2, y: 12 } });
+  await waitFor(() => town().camera, 'a drawn square');
+  const start = { ...town().camera };
+  press('ArrowRight');
+  eq('the Keeper turns, then walks (with step frames) to the next tile', [town().facing, town().keeperNow(win.performance.now()).walking, town().player.x], ['right', true, 3]);
+  await sleep(500);
+  eq('and comes to rest on the tile', [town().keeperNow(win.performance.now()).x, town().keeperNow(win.performance.now()).walking], [3, false]);
+  press('ArrowRight', 9);
+  await sleep(400); G.main.scenes.render();
+  eq('the camera follows', town().camera.x > start.x, true);
+
+  G.main.scenes.go('town', { pos: { x: 3, y: 12 } });
+  press('ArrowUp'); press('ArrowUp'); press('ArrowUp'); press('ArrowUp'); press('ArrowUp'); press('ArrowUp'); press('ArrowUp'); press('ArrowUp'); press('ArrowLeft');
+  G.main.scenes.go('town', { pos: { x: 12, y: 1 } });
+  eq('a townsperson can be talked to', text('.town-prompt'), 'Enter: talk to Maud');
+  press('ArrowLeft');
+  eq('they are solid: you turn toward them without walking in', [town().player.x, town().facing], [12, 'left']);
+  press('Enter'); press('Enter');
+  eq('with a pixel portrait and a line for act 1', [text('.dialogue-name'), text('.dialogue-text').includes('Undercroft'), !!doc.querySelector('.dialogue-face canvas')], ['Maud', true, true]);
+  press('Enter');
+  G.state.story = { act: 4, queue: [] };
+  press('Enter'); press('Enter');
+  eq('the line follows the story', text('.dialogue-text').includes('Thank you'), true);
+  press('Enter');
+  eq('back to walking', [!!doc.querySelector('.dialogue'), controls().textContent], [false, T('town.hint')]);
+  for (const [x, y, name] of [[2, 4, 'Odile'], [17, 4, 'Bram'], [12, 7, 'Isolde'], [17, 10, 'Corwen']]) {
+    G.main.scenes.go('town', { pos: { x, y } });
+    eq(name + ' stands by their place', text('.town-prompt'), 'Enter: talk to ' + name);
+  }
+  G.main.scenes.go('town', { pos: { x: 9, y: 2 } });
+  eq('a place comes before a person when both are in reach', text('.town-prompt'), 'Enter: The Threshold');
+  eq('the Keeper, the townsfolk and every monster can be drawn', await win.eval(`(async () => {
+    const { drawSprite, frameAt, spriteSize } = await import('/ui/sprite.js');
+    const { SPRITES } = await import('/data/sprites.js');
+    const g = document.createElement('canvas').getContext('2d');
+    const ids = [...Object.keys(SPRITES), 'keeper:down', 'keeper:up', 'keeper:right'];
+    for (const id of ids) for (const walking of [false, true]) for (let t = 0; t < 2000; t += 90) drawSprite(g, id, 0, 0, 2, false, frameAt(t, { walking }));
+    return ids.length;
+  })()`), 20);
+  settings.updateSettings({ reduceDistortion: true });
+  const still = await win.eval("import('/ui/sprite.js')");
+  eq('reduce distortion keeps idle figures still (steps still show)', [[0, 600, 1200].map((t) => still.frameAt(t).index), still.frameAt(95, { walking: true }).index], [[0, 0, 0], 1]);
+  settings.updateSettings({ reduceDistortion: false });
+  G.main.scenes.render();
+  eq('no raw text keys', rawKeys(), []);
+  clearInterval(frames);
+}
+
 try {
   await steps();
   await dungeonSteps();
@@ -845,6 +902,7 @@ try {
   await phaseSixSteps();
   await phaseSevenSteps();
   await phaseEightSteps();
+  await phaseNineSteps();
   eq('no script errors in the game', errors, []);
 } catch (e) {
   failN++; lines.push('ERROR ' + e.message + '\n' + (e.stack || ''));

@@ -385,3 +385,7 @@ button.item.story-job { border: 1px solid var(--accent); }
 .result-lines p { margin: 0 0 5px; font-size: 14px; break-inside: avoid; }
 .result-lines.two { columns: 2; column-gap: 28px; }
 .panel.results .menu { gap: 6px; }
+
+/* The 2.5D square fills the stage: keep the words over it readable */
+.town-title { background: rgba(12, 11, 22, 0.82); border-radius: 8px; padding: 4px 12px; }
+.town-prompt:not(:empty) { left: 50%; right: auto; top: 598px; transform: translateX(-50%); white-space: nowrap; background: rgba(12, 11, 22, 0.86); border-radius: 8px; padding: 4px 14px; }

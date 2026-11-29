@@ -1,13 +1,29 @@
-// Draws the pixel sprites of data/sprites.js, crisp (whole-number scale, no smoothing).
+// Draws the pixel art of data/sprites.js, crisp (whole-number scale, no smoothing).
+// A sprite is looked up by id ('dolmoss', 'maud'...) or 'keeper:down' / 'keeper:up' / 'keeper:right'.
 
-import { SPRITES } from '../data/sprites.js';
+import { SPRITES, KEEPER } from '../data/sprites.js';
+import { BALANCE } from '../data/balance.js';
+import { reducedMotion } from './feedback.js';
 
 const cache = new Map();
 
-function base(id) {
-  let canvas = cache.get(id);
+export const spriteDef = (id) => (id.startsWith('keeper:') ? KEEPER[id.slice(7)] : SPRITES[id]);
+export const spriteSize = (id) => spriteDef(id).rows[0].length;
+
+// Which frame to show now. `phase` keeps neighbours out of step with each other. With reduced
+// motion everything stands still (walking still shows its steps).
+export function frameAt(timeMs, { walking = false, phase = 0 } = {}) {
+  const A = BALANCE.pixelArt;
+  if (walking) return { anim: 'walk', index: Math.floor(timeMs / A.walkFrameMs) % 4 };
+  return { anim: 'idle', index: reducedMotion() ? 0 : Math.floor((timeMs + phase * 211) / A.idleFrameMs) % 2 };
+}
+
+function image(id, frame) {
+  const key = `${id}/${frame.anim}/${frame.index}`;
+  let canvas = cache.get(key);
   if (canvas) return canvas;
-  const { rows, palette } = SPRITES[id];
+  const { palette, frames } = spriteDef(id);
+  const rows = frames[frame.anim][frame.index];
   canvas = document.createElement('canvas');
   canvas.width = rows[0].length;
   canvas.height = rows.length;
@@ -19,13 +35,15 @@ function base(id) {
       g.fillRect(x, y, 1, 1);
     }
   });
-  cache.set(id, canvas);
+  cache.set(key, canvas);
   return canvas;
 }
 
+const STILL = Object.freeze({ anim: 'idle', index: 0 });
+
 // Top-left corner at (x, y). flip mirrors it (facing the other way).
-export function drawSprite(g, id, x, y, scale = 1, flip = false) {
-  const img = base(id);
+export function drawSprite(g, id, x, y, scale = 1, flip = false, frame = STILL) {
+  const img = image(id, frame);
   g.save();
   g.imageSmoothingEnabled = false;
   g.translate(Math.round(x) + (flip ? img.width * scale : 0), Math.round(y));
@@ -36,10 +54,10 @@ export function drawSprite(g, id, x, y, scale = 1, flip = false) {
 
 // A canvas element for the HTML screens.
 export function spriteElement(id, scale = 1) {
-  const img = base(id);
+  const size = spriteSize(id);
   const canvas = document.createElement('canvas');
-  canvas.width = img.width * scale;
-  canvas.height = img.height * scale;
+  canvas.width = size * scale;
+  canvas.height = size * scale;
   canvas.className = 'sprite';
   canvas.setAttribute('aria-hidden', 'true');
   drawSprite(canvas.getContext('2d'), id, 0, 0, scale);

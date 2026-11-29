@@ -24,17 +24,20 @@ import { BALANCE } from '../data/balance.js';
 import { openDialogue } from '../ui/dialogue.js';
 import { toDialogue } from '../ui/story-lines.js';
 import { createVisitors } from '../ui/visitors.js';
+import { drawPlaza } from '../ui/plaza-view.js';
+import { createMotion } from '../ui/motion.js';
+import { TALK, CAST } from '../data/story.js';
+import { pick } from '../ui/story-lines.js';
+import { ACTS } from '../systems/story.js';
 import { memberLabel } from '../ui/member-label.js';
 
-const T = 40;                 // tile size in px
-const OX = 80, OY = 40;       // map origin on the 960x640 stage (20x14 tiles = 800x560)
-const FONT = '14px "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const MENUS = { storage: openStorageMenu, shop: openShopMenu, jobboard: openJobBoardMenu, home: openRosterMenu, trainer: openTrainerMenu };
 // The Lantern House (your base) is a rug you can stand on, not a counter.
 const HOME = Object.freeze({ id: 'home', labelKey: 'town.home' });
 
 const inRect = (x, y, r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+const npcAt = (x, y) => TOWN.npcs.find((n) => n.x === x && n.y === y) || null;
 const counterAt = (x, y) => TOWN.counters.find((c) => inRect(x, y, c)) || null;
 
 export const townScene = {
@@ -42,6 +45,10 @@ export const townScene = {
     this.ctx = ctx;
     const from = (params && params.pos) || TOWN.start;
     this.player = { x: from.x, y: from.y };
+    // where the Keeper is drawn: glides from the last tile to this one
+    this.facing = 'down';
+    this.walking = createMotion();   // visitors show walk frames when they stroll
+    this.glide = { fromX: from.x, fromY: from.y, since: -1e9 };
     this.menuOpen = false;
     persist();   // auto-save on returning to the plaza
     const visitors = createVisitors(state, this.player);
@@ -62,6 +69,10 @@ export const townScene = {
         if (c) return c;
       }
       for (const [dx, dy] of Object.values(DIRS)) {
+        const n = npcAt(x + dx, y + dy);
+        if (n) return { id: 'npc', npc: n };
+      }
+      for (const [dx, dy] of Object.values(DIRS)) {
         const v = visitors.at(x + dx, y + dy);
         if (v) return { id: 'visitor', visitor: v };
       }
@@ -70,7 +81,7 @@ export const townScene = {
 
     const updatePrompt = () => {
       const c = nearby();
-      prompt.textContent = !c ? '' : c.visitor ? t('town.talk', { name: memberLabel(c.visitor) }) : t('town.prompt', { name: t(c.labelKey) });
+      prompt.textContent = !c ? '' : c.npc ? t('town.talk', { name: pick(CAST[c.npc.id]) }) : c.visitor ? t('town.talk', { name: memberLabel(c.visitor) }) : t('town.prompt', { name: t(c.labelKey) });
     };
 
     const walk = (action) => {
@@ -78,7 +89,9 @@ export const townScene = {
       if (DIRS[action]) {
         const nx = this.player.x + DIRS[action][0];
         const ny = this.player.y + DIRS[action][1];
-        if (nx < 0 || ny < 0 || nx >= TOWN.cols || ny >= TOWN.rows || counterAt(nx, ny) || visitors.at(nx, ny)) return;
+        this.facing = action;    // turn even when something is in the way
+        if (nx < 0 || ny < 0 || nx >= TOWN.cols || ny >= TOWN.rows || counterAt(nx, ny) || npcAt(nx, ny) || visitors.at(nx, ny)) return;
+        this.glide = { fromX: this.player.x, fromY: this.player.y, since: performance.now() };
         this.player.x = nx; this.player.y = ny;
         sfx('move');
         updatePrompt();
@@ -88,6 +101,10 @@ export const townScene = {
         sfx('confirm');
         if (c.id === 'gate') { ctx.scenes.go('prep'); return; }
         if (c.visitor) { talkTo(c.visitor); return; }
+        if (c.npc) {   // a word that follows the story
+          converse(toDialogue([TALK[c.npc.id][Math.min(state.story.act, ACTS + 1) - 1]]), resume);
+          return;
+        }
         this.menuOpen = true;
         prompt.textContent = '';
         ctx.overlay.classList.add('menu-open');
@@ -165,47 +182,16 @@ export const townScene = {
       relocalize: () => this.ctx.scenes.go('town', { pos: { ...this.player } })
     };
   },
+  // Where the Keeper is on screen right now (between two tiles while stepping).
+  keeperNow(time) {
+    const { fromX, fromY, since } = this.glide;
+    const k = Math.min(1, Math.max(0, (time - since) / BALANCE.pixelArt.stepMs));
+    const walking = time - since < BALANCE.pixelArt.stepMs * 1.4;
+    return { x: fromX + (this.player.x - fromX) * k, y: fromY + (this.player.y - fromY) * k, facing: this.facing, walking };
+  },
+
   render(g) {
-    g.fillStyle = '#1b2a22';
-    g.fillRect(OX, OY, TOWN.cols * T, TOWN.rows * T);
-    g.strokeStyle = '#223329';
-    g.lineWidth = 1;
-    g.beginPath();
-    for (let x = 0; x <= TOWN.cols; x++) { g.moveTo(OX + x * T + 0.5, OY); g.lineTo(OX + x * T + 0.5, OY + TOWN.rows * T); }
-    for (let y = 0; y <= TOWN.rows; y++) { g.moveTo(OX, OY + y * T + 0.5); g.lineTo(OX + TOWN.cols * T, OY + y * T + 0.5); }
-    g.stroke();
-
-    g.font = FONT;
-    g.textAlign = 'center';
-    g.textBaseline = 'alphabetic';
-
-    // Home (walkable rug)
-    const hm = TOWN.home;
-    g.fillStyle = '#2c3a52';
-    g.fillRect(OX + hm.x * T, OY + hm.y * T, hm.w * T, hm.h * T);
-    g.fillStyle = '#e8ecf4';
-    g.fillText(t('town.home'), OX + (hm.x + hm.w / 2) * T, OY + hm.y * T + 16);
-
-    // Counters: a coloured block with a small shape on top, label above
-    for (const c of TOWN.counters) {
-      const px = OX + c.x * T, py = OY + c.y * T, w = c.w * T, hh = c.h * T;
-      g.fillStyle = c.color;
-      g.fillRect(px + 2, py + 2, w - 4, hh - 4);
-      g.fillStyle = 'rgba(0,0,0,0.35)';
-      g.beginPath();
-      if (c.id === 'storage') g.rect(px + w / 2 - 8, py + hh / 2 - 8, 16, 16);
-      else if (c.id === 'shop') { g.moveTo(px + w / 2, py + 8); g.lineTo(px + w / 2 + 10, py + hh - 8); g.lineTo(px + w / 2 - 10, py + hh - 8); g.closePath(); }
-      else if (c.id === 'jobboard') g.rect(px + w / 2 - 12, py + 10, 24, hh - 20);
-      else g.arc(px + w / 2, py + hh / 2, 9, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#e8ecf4';
-      g.fillText(t(c.labelKey), px + w / 2, py - 6);
-    }
-
-    if (this.visitors) this.visitors.draw(g, OX, OY, T);
-
-    // Player
-    g.fillStyle = '#ffb454';
-    g.fillRect(OX + this.player.x * T + 8, OY + this.player.y * T + 8, T - 16, T - 16);
+    const time = performance.now();
+    this.camera = drawPlaza(g, { keeper: this.keeperNow(time), visitors: this.visitors ? this.visitors.list : [], walking: this.walking }, time);
   }
 };

@@ -887,6 +887,38 @@ Entries above belong to the "Pack & Delve" A/B prototype and are kept as history
   first nodes); fully grown team in the Carnival 97%. The starter earns about 110 XP per Undercroft run and 250 per Carnival run, so
   the 4th move (250 XP) arrives after about 2-3 runs. Growth makes the later acts clearly easier; samples are small and noisy.
 - **Status:** Open; judge by playing.
+### D-109: Phase 8 approved, committed and pushed
+- **Date:** 2026-11-30
+- **Decision:** "go": commit `b50c985` pushed to the private repository; `/dist` (97 files) rebuilt and checked on its own server.
+- **Decided by:** User (approval).
+
+### D-110: Phase 9: the 2.5D square and its camera
+- **Date:** 2026-11-30
+- **Decision:** A tilted, front-facing view (floor tiles 48 wide by 36 deep), not a diamond isometric one, so the arrow keys still
+  match the screen. Everything standing is painted back to front. The camera follows the Keeper (the follow camera of D5 applied to
+  the square) and stops at the edge of the scenery. Six places are small buildings drawn in code; lamp posts, rooftops, soft light,
+  shadows, drifting motes and flames are code too. A ring of lantern light marks the Keeper (added after a screenshot showed the
+  dark coat was hard to see). "Reduce distortion" or the system's reduced-motion setting stills the ambient animation.
+- **Alternatives:** Diamond isometric floor.
+- **Decided by:** AI (the brief allowed tilted or isometric).
+
+### D-111: Phase 9: how the pixel art is made
+- **Date:** 2026-11-30
+- **Decision:** All characters are string arrays with palettes in `data/sprites.js` at DESIGN.md's sizes and colours: 9 monsters, the
+  2 Forgotten, Maud, Odile, Bram, Isolde, Corwen, Vesper, and the Keeper from the front, back and side (left mirrors right). **Each
+  has one hand-drawn picture; its 2 idle and 4 walk frames are built from it in code** (breathing, one foot lifted). Walk frames
+  show for the Keeper, and briefly for the companion on the field, wild monsters and visitors when they change tile. Dialogue and
+  menu portraits use the same sprites; the shape placeholders are removed. Floor items keep their category shape and colour (they
+  are the colour-blind-safe cue and the design gives items no pictures); stairs, traps and tiles stay code-drawn.
+- **Decided by:** AI. The user judges the look.
+
+### D-112: Phase 9: townsfolk in the square
+- **Date:** 2026-11-30
+- **Decision:** Maud, Odile, Bram, Isolde and Corwen stand beside their places, are solid, and say one line each when talked to,
+  changing with the act and again after the ending (new text in `data/story.js`). A place takes priority when both are in reach.
+  Tests check every place can still be reached and visitors never stand on them. Vesper appears only in story scenes.
+- **Alternatives:** Townsfolk as scenery without talk.
+- **Decided by:** AI.
 ## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
 
 These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.

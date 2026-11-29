@@ -225,3 +225,8 @@ a script that builds the itch.io zip; telemetry timestamps.
   passives, the Kindling Yard (`systems/growth.js`, `data/growth.js`, `ui/trainer-menu.js`). Suspend version 7. Rules 99/99,
   screens 216/216. **Waiting for "go"**: then commit "Phase 8: ...", push, rebuild `/dist` (still Phase 7), start Phase 9 (2.5D
   plaza and pixel art).
+- **Phase 8 approved** ("go"): committed `b50c985`, pushed, `/dist` rebuilt and checked.
+- **Phase 9 built (D-110 to D-112):** 2.5D square (`ui/plaza-view.js`), pixel art for everyone (`data/sprites.js`), walk frames
+  (`ui/motion.js`), townsfolk with lines. Rules 104/104, screens 232/232, audio 37/37, feedback 31/31, text 12/12.
+  **Waiting for "go"**: then commit "Phase 9: ...", push, rebuild `/dist` (still Phase 8), and do the final step: all tests,
+  fixes, full playthrough checklist. Package `into-the-oblivion.zip` only when asked.

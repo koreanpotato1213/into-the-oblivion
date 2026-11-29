@@ -51,14 +51,14 @@ export const TAKEN = Object.freeze({
 export const takenScene = (job) => TAKEN[job.type][job.id % TAKEN[job.type].length];
 
 // ================================================================ the cast (humans)
-// `coat` and `trim` colour their placeholder portraits (pixel portraits come with the art pass).
+// Their pictures are in sprites.js.
 export const CAST = Object.freeze({
-  maud: Object.freeze({ en: 'Maud', ko: '모드', coat: '#5b4a3a', trim: '#e6b84f' }),
-  odile: Object.freeze({ en: 'Odile', ko: '오딜', coat: '#4a3b2a', trim: '#e5cf9a' }),
-  bram: Object.freeze({ en: 'Bram', ko: '브램', coat: '#2f4f6f', trim: '#f2ead8' }),
-  isolde: Object.freeze({ en: 'Isolde', ko: '이졸데', coat: '#3f5c46', trim: '#d9e8c8' }),
-  corwen: Object.freeze({ en: 'Corwen', ko: '코웬', coat: '#6b3a2e', trim: '#ffb454' }),
-  vesper: Object.freeze({ en: 'Vesper', ko: '베스퍼', coat: '#2a2238', trim: '#8d86a8' })
+  maud: Object.freeze({ en: 'Maud', ko: '모드' }),
+  odile: Object.freeze({ en: 'Odile', ko: '오딜' }),
+  bram: Object.freeze({ en: 'Bram', ko: '브램' }),
+  isolde: Object.freeze({ en: 'Isolde', ko: '이졸데' }),
+  corwen: Object.freeze({ en: 'Corwen', ko: '코웬' }),
+  vesper: Object.freeze({ en: 'Vesper', ko: '베스퍼' })
 });
 
 // ================================================================ story jobs (one per act)
@@ -192,4 +192,40 @@ export const VISITS = Object.freeze({
   smearling: [visit('I sign things in Farlamp! Very official. Very smudgy.', '먼등 마을에서 도장 찍는 일을 해! 아주 중요한 일이야. 아주 잘 번져.'), visit('I wrote {who} on the town gate. They let me keep it there.', '마을 문에 {who}(이)라고 써 놨어. 그대로 두라고 했어.')],
   clatterkey: [visit('I drum the hours in Farlamp. They are slightly the wrong length. Nobody minds.', '먼등 마을에서 북으로 시간을 알려. 길이가 조금씩 안 맞는데, 아무도 뭐라 안 해.'), visit('Wind me for old times, {name}?', '{name}, 옛날 생각해서 태엽 한 번 감아 줄래?')],
   fraycoil: [visit('I am a washing line in Farlamp, three days a week. It pays in naps.', '먼등 마을에서 일주일에 사흘은 빨랫줄 일을 해. 품삯은 낮잠이야.'), visit('Someone retied my loose thread. I told them {who} used to have a keeper for that.', '누가 내 풀린 올을 다시 묶어 줬어. {who}에게는 원래 그걸 해 주던 지기가 있었다고 말해 줬지.')]
+});
+
+// ================================================================ a word in the square
+// What each townsperson says when you talk to them: one line for acts 1, 2, 3 and after the end.
+const says = (speaker, en, ko) => line(speaker, en, ko);
+export const TALK = Object.freeze({
+  maud: [
+    says('maud', 'The sluice is down in the Undercroft. Pack for the dark, {name}.', '수문은 지하묘에 있어. 어둠에 대비해서 짐을 챙기렴, {name}.'),
+    says('maud', 'The library is long and it whispers. Do not listen alone.', '서고는 길고 속삭임이 있어. 혼자 듣지는 말고.'),
+    says('maud', 'Vesper was gentle once. I do not think that part is gone.', '베스퍼는 원래 다정한 아이였어. 그 마음이 사라졌다고는 생각 안 해.'),
+    says('maud', 'I sleep now. Most nights. Thank you, {name}.', '이제는 잠이 와. 거의 매일. 고마워, {name}.')
+  ],
+  odile: [
+    says('odile', 'Whatever you leave with me is written down. It stays.', '여기에 맡긴 것은 전부 적어 둬요. 사라지지 않아요.'),
+    says('odile', 'A page came back blank this morning. It was not blank yesterday.', '오늘 아침에 돌아온 책장 하나가 비어 있었어요. 어제는 아니었는데.'),
+    says('odile', 'I have copied the names twice. Carry the pages. I will keep the copies.', '이름들은 두 번 베껴 뒀어요. 책장은 가져가세요. 사본은 내가 지킬게요.'),
+    says('odile', 'I have started a new book. You are on the first page.', '새 책을 쓰기 시작했어요. 첫 장에 당신이 있어요.')
+  ],
+  bram: [
+    says('bram', 'Welcome! Everything costs exactly what it says. I check the labels often.', '어서 와요! 값은 적힌 그대로예요. 자주 확인하거든요.'),
+    says('bram', 'Wax stopples sell fast lately. Why was that again?', '요즘 밀랍 귀막이가 잘 나가요. 왜였더라?'),
+    says('bram', 'I tied a string on my finger so I would remember to wish you luck. Good luck!', '행운을 빌어 주려고 손가락에 실을 묶어 뒀어요. 행운을 빌어요!'),
+    says('bram', 'I remembered three prices in a row today. A personal best.', '오늘은 값을 세 개나 연달아 기억했어요. 신기록이에요.')
+  ],
+  isolde: [
+    says('isolde', 'I read each plea twice, once for the asker and once for the one asked about.', '부탁은 두 번씩 읽어요. 부탁한 이를 위해 한 번, 찾는 이를 위해 한 번.'),
+    says('isolde', 'My voice is tired. I am not stopping.', '목이 쉬었어요. 그래도 멈추지 않을 거예요.'),
+    says('isolde', 'If you meet Vesper, say their name first.', '베스퍼를 만나면, 이름부터 불러 주세요.'),
+    says('isolde', 'New pleas every day. It is the good kind of busy.', '날마다 새 부탁이 와요. 기분 좋게 바빠요.')
+  ],
+  corwen: [
+    says('corwen', 'A team is only as steady as the one resting. Swap before it hurts.', '팀은 쉬고 있는 녀석만큼만 단단해. 다치기 전에 바꿔.'),
+    says('corwen', 'Whispers get in through tired ears. Bring something for them.', '속삭임은 지친 귀로 들어와. 막을 걸 챙겨.'),
+    says('corwen', 'Those smiling things hit nerves first. Look after the mind as well as the hide.', '그 웃는 것들은 마음부터 쳐. 몸만큼 정신도 챙겨.'),
+    says('corwen', 'Still training? Good. The dark has not retired.', '아직도 단련해? 좋아. 어둠은 은퇴하지 않았으니까.')
+  ]
 });

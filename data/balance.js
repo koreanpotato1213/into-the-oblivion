@@ -197,6 +197,14 @@ export const BALANCE = {
   // Signature upgrades (the third node of the Moves branch) that need a number
   signatures: { smudgeBonus: 4, spotShineTurns: 30 },
 
+  // Pixel art animation and the 2.5D square
+  pixelArt: {
+    idleFrameMs: 560,         // breathing
+    walkFrameMs: 90,          // each step frame
+    stepMs: 130,              // the Keeper glides this long to the next tile in the square
+    stepShownMs: 320          // others show their walk frames this long after moving a tile
+  },
+
   // Released companions visiting from Farlamp when you come home
   visitors: {
     rolls: 3,                 // separate rolls on each return
