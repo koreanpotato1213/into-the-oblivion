@@ -12,6 +12,7 @@ function def(id, en, ko, { tileset, palette, music, suggest }) {
   return Object.freeze({
     id, name: Object.freeze({ en, ko }), tileset, palette: Object.freeze(palette), music,
     floors: n.floors, enemyWeights: n.enemyWeights, lootWeights: n.lootWeights, traps: n.traps, events: n.events,
+    wild: Object.freeze({ ...BALANCE.dungeon.wild, ...n.wild }),   // a dungeon may soften or harden its monsters
     suggest: Object.freeze(suggest)
   });
 }
@@ -43,6 +44,6 @@ export function dungeonConfig(id) {
   if (!d) throw new Error('unknown dungeon: ' + id);
   return Object.freeze({
     ...BALANCE.dungeon, floors: d.floors, targetFloor: d.floors,
-    enemyWeights: d.enemyWeights, lootWeights: d.lootWeights, traps: d.traps, events: d.events
+    enemyWeights: d.enemyWeights, lootWeights: d.lootWeights, traps: d.traps, events: d.events, wild: d.wild
   });
 }

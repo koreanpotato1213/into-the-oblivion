@@ -1,5 +1,5 @@
 // The dialogue box: portrait, name and text. The text appears at the speed set in Settings.
-// Enter (or a click) first shows the whole line, then goes to the next one.
+// Enter (or a click) first shows the whole line, then goes to the next one. Backspace skips the scene.
 
 import { h } from './dom.js';
 import { t } from '../core/i18n.js';
@@ -50,9 +50,13 @@ export function openDialogue(parent, lines, onDone) {
     else { box.remove(); onDone(); }
   };
 
+  const skip = () => { stop(); sfx('cancel'); box.remove(); onDone(); };
   box.addEventListener('click', advance);
   setControls('dialogue.hint');
-  input.setHandler((action) => { if (action === 'confirm' || action === 'wait') advance(); });
+  input.setHandler((action) => {
+    if (action === 'confirm' || action === 'wait') advance();
+    else if (action === 'cancel') skip();
+  });
   show(0);
   return box;
 }

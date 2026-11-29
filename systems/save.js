@@ -12,7 +12,8 @@ import { ITEM_BY_ID } from '../data/items.js';
 import { loseAllOnDefeat } from './inventory.js';
 import { isValidRoster, upgradeRoster } from './roster.js';
 import { createBoard, isValidBoard, jobById, resolveJob } from './jobs.js';
-import { DUNGEON_BY_ID, DEFAULT_DUNGEON } from '../data/dungeons.js';
+import { createStory, isValidStory, storyJob, isUnlocked, unlockedDungeons, STORY_JOB_ID } from './story.js';
+import { DUNGEON_BY_ID } from '../data/dungeons.js';
 import { SUSPEND_VERSION } from './suspend.js';
 
 export const SAVE_VERSION = 3;
@@ -28,6 +29,8 @@ export function snapshot(game, extra = {}) {
     inventory: game.inventory,
     job: game.job,                 // the accepted job's id, or null
     board: game.board,             // the Plea Post (with your rank points)
+    story: game.story,             // how far the story is
+    visitors: game.visitors,       // companions visiting from Farlamp until your next dungeon
     presets: game.presets,
     lastRun: game.lastRun,
     runInProgress: false,
@@ -47,6 +50,17 @@ function validInventory(i) {
     && isCount(i.wallet) && isCount(i.bank);
 }
 
+export const acceptedJobOf = (save) => {
+  if (save.job === null) return null;
+  return save.job === STORY_JOB_ID ? storyJob(save.story) : jobById(save.board, save.job);
+};
+
+// an accepted job must exist and lead somewhere the story has opened
+function validJob(d) {
+  const job = acceptedJobOf(d);
+  return job && isUnlocked(d.story, job.dungeon) ? d.job : null;
+}
+
 // Parse stored text. Returns a clean save, or null if there is none or it cannot be used.
 export function parseSave(text) {
   if (!text) return null;
@@ -62,6 +76,9 @@ export function parseSave(text) {
   if (d && d.suspend && d.suspend.v !== SUSPEND_VERSION) d = { ...d, suspend: null, runInProgress: false };
   if (d && d.roster !== null && !isValidRoster(d.roster)) return null;
   if (d && !isValidBoard(d.board)) return null;
+  // saves made before the story: it starts at the beginning
+  if (d && d.story === undefined) d = { ...d, story: createStory() };
+  if (d && !isValidStory(d.story)) return null;
   if (!d || d.v !== SAVE_VERSION || typeof d.name !== 'string' || typeof d.seed !== 'string' || !isCount(d.runCount) || !validInventory(d.inventory)) return null;
   const presets = Array.from({ length: BALANCE.prep.maxPresets }, (_, i) => {
     const p = Array.isArray(d.presets) ? d.presets[i] : null;
@@ -69,8 +86,10 @@ export function parseSave(text) {
   });
   return {
     ...d,
-    job: jobById(d.board, d.job) ? d.job : null,
-    destination: DUNGEON_BY_ID[d.destination] ? d.destination : DEFAULT_DUNGEON,
+    job: validJob(d),
+    visitors: Array.isArray(d.visitors) && d.roster ? d.visitors.filter((id) => d.roster.departed.some((m) => m.id === id)).slice(0, BALANCE.visitors.max) : [],
+    // a run that is still going keeps its dungeon; otherwise only an open one can be chosen
+    destination: DUNGEON_BY_ID[d.destination] && (d.runInProgress || isUnlocked(d.story, d.destination)) ? d.destination : unlockedDungeons(d.story).slice(-1)[0],
     presets,
     lastRun: { items: cleanEntries(d.lastRun && d.lastRun.items) },
     runInProgress: !!d.runInProgress,
@@ -91,11 +110,12 @@ export function loadPlan(save) {
 // as a failure, so a job in that dungeon fails too.
 export function applyLostRun(save) {
   const r = loseAllOnDefeat(save.inventory);
-  const accepted = save.job === null ? null : jobById(save.board, save.job);
+  const accepted = acceptedJobOf(save);
   const failedJob = accepted && accepted.dungeon === save.destination ? accepted : null;
   const resolved = resolveJob(save.board, save.seed, failedJob, 'failure');
   return {
-    save: { ...save, inventory: r.state, board: resolved.board, job: failedJob ? null : save.job, runInProgress: false, suspend: null },
+    // a failed story job stays on the Plea Post (and stays accepted)
+    save: { ...save, inventory: r.state, board: resolved.board, job: failedJob && !failedJob.story ? null : save.job, visitors: [], runInProgress: false, suspend: null },
     lost: { ...r.lost, failedJob, rankChange: resolved.rankChange }
   };
 }

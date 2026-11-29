@@ -17,6 +17,13 @@ import { openRosterMenu } from '../ui/roster-menu.js';
 import { openJoinScene } from '../ui/join-scene.js';
 import { state } from '../core/state.js';
 import { clearPendingJoin } from '../systems/roster.js';
+import { dequeueScene } from '../systems/story.js';
+import { SCENES, VISITS } from '../data/story.js';
+import { BALANCE } from '../data/balance.js';
+import { openDialogue } from '../ui/dialogue.js';
+import { toDialogue } from '../ui/story-lines.js';
+import { createVisitors } from '../ui/visitors.js';
+import { memberLabel } from '../ui/member-label.js';
 
 const T = 40;                 // tile size in px
 const OX = 80, OY = 40;       // map origin on the 960x640 stage (20x14 tiles = 800x560)
@@ -36,6 +43,9 @@ export const townScene = {
     this.player = { x: from.x, y: from.y };
     this.menuOpen = false;
     persist();   // auto-save on returning to the plaza
+    const visitors = createVisitors(state, this.player);
+    this.visitors = visitors;
+    this.stroll = setInterval(() => { if (!this.menuOpen) { visitors.wander(this.player); updatePrompt(); } }, BALANCE.visitors.wanderMs);
 
     const prompt = h('div', { class: 'town-prompt' });
     ctx.overlay.append(
@@ -50,12 +60,16 @@ export const townScene = {
         const c = counterAt(x + dx, y + dy);
         if (c) return c;
       }
+      for (const [dx, dy] of Object.values(DIRS)) {
+        const v = visitors.at(x + dx, y + dy);
+        if (v) return { id: 'visitor', visitor: v };
+      }
       return inRect(x, y, TOWN.home) ? HOME : null;
     };
 
     const updatePrompt = () => {
       const c = nearby();
-      prompt.textContent = c ? t('town.prompt', { name: t(c.labelKey) }) : '';
+      prompt.textContent = !c ? '' : c.visitor ? t('town.talk', { name: memberLabel(c.visitor) }) : t('town.prompt', { name: t(c.labelKey) });
     };
 
     const walk = (action) => {
@@ -63,7 +77,7 @@ export const townScene = {
       if (DIRS[action]) {
         const nx = this.player.x + DIRS[action][0];
         const ny = this.player.y + DIRS[action][1];
-        if (nx < 0 || ny < 0 || nx >= TOWN.cols || ny >= TOWN.rows || counterAt(nx, ny)) return;
+        if (nx < 0 || ny < 0 || nx >= TOWN.cols || ny >= TOWN.rows || counterAt(nx, ny) || visitors.at(nx, ny)) return;
         this.player.x = nx; this.player.y = ny;
         sfx('move');
         updatePrompt();
@@ -72,6 +86,7 @@ export const townScene = {
         if (!c) return;
         sfx('confirm');
         if (c.id === 'gate') { ctx.scenes.go('prep'); return; }
+        if (c.visitor) { talkTo(c.visitor); return; }
         this.menuOpen = true;
         prompt.textContent = '';
         ctx.overlay.classList.add('menu-open');
@@ -93,6 +108,23 @@ export const townScene = {
       updatePrompt();
     };
 
+    // a conversation or story scene over the square
+    const converse = (lines, onDone) => {
+      this.menuOpen = true;
+      prompt.textContent = '';
+      ctx.overlay.classList.add('menu-open');
+      const root = h('div', { class: 'screen dim plaza-scene' });
+      ctx.overlay.append(root);
+      openDialogue(root, lines, () => { root.remove(); onDone(); });
+    };
+
+    const talkTo = (v) => {
+      const lines = VISITS[v.species];
+      const line = lines[v.talked % lines.length];
+      v.talked++;
+      converse(toDialogue([line], { requester: v.species, who: memberLabel(v) }), resume);
+    };
+
     // a companion that joined after the last job appears now (no name prompt)
     const showJoins = () => {
       const id = state.roster.pendingJoin[0];
@@ -107,10 +139,24 @@ export const townScene = {
       });
     };
 
+    // waiting story scenes play first, then new companions
+    const showStory = () => {
+      const id = state.story.queue[0];
+      if (id === undefined) { showJoins(); return; }
+      converse(toDialogue(SCENES[id]), () => {
+        state.story = dequeueScene(state.story);
+        persist();
+        showStory();
+      });
+    };
+
     resume();
-    if (state.roster.pendingJoin.length) showJoins();
+    if (state.story.queue.length || state.roster.pendingJoin.length) showStory();
   },
 
+  exit() {
+    clearInterval(this.stroll);
+  },
   pause() {
     return {
       inDungeon: false,
@@ -154,6 +200,8 @@ export const townScene = {
       g.fillStyle = '#e8ecf4';
       g.fillText(t(c.labelKey), px + w / 2, py - 6);
     }
+
+    if (this.visitors) this.visitors.draw(g, OX, OY, T);
 
     // Player
     g.fillStyle = '#ffb454';

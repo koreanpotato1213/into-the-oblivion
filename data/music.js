@@ -71,6 +71,6 @@ export const TRACKS = Object.freeze({
 });
 // Which track each screen plays (null = silence, so the end-of-run sound is heard).
 export const SCENE_MUSIC = Object.freeze({
-  title: 'title', name: 'title', starter: 'title', town: 'plaza', prep: 'plaza', dungeon: null, results: null, lost: null, taken: null
+  title: 'title', name: 'title', starter: 'title', town: 'plaza', prep: 'plaza', dungeon: null, results: null, lost: null, taken: null, story: 'title'
   // (the dungeon's own cue comes from data/dungeons.js)
 });

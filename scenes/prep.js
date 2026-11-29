@@ -17,7 +17,8 @@ import * as inv from '../systems/inventory.js';
 import * as prep from '../systems/prep.js';
 import { persist } from '../ui/persist.js';
 import { TOWN } from '../data/town.js';
-import { DUNGEONS, DUNGEON_BY_ID } from '../data/dungeons.js';
+import { DUNGEON_BY_ID } from '../data/dungeons.js';
+import { unlockedDungeons } from '../systems/story.js';
 
 const EDITABLE = ITEMS.filter((i) => i.category !== 'valuables');
 
@@ -37,6 +38,7 @@ export const prepScene = {
     const sep = t('prep.listSep');
     const itemQty = (id, n) => t('prep.itemQty', { name: name(id), n });
 
+    if (!unlockedDungeons(state.story).includes(state.destination)) state.destination = unlockedDungeons(state.story)[0];
     let selected = 0;        // 0 = Last run, 1..3 = preset slots
     let applied = null;      // items of the preset used by the last Apply (drives the warning)
     let summary = null;      // result of the last Apply
@@ -212,12 +214,15 @@ export const prepScene = {
       rows.push({ left: t('prep.edit'), onConfirm: doEdit });
       rows.push({ left: t('prep.rename'), onConfirm: doRename });
       rows.push({ skip: true, node: warningNode() });
+      const open = unlockedDungeons(state.story);   // the story opens the others
       const travel = (d) => () => {
-        const i = DUNGEONS.findIndex((x) => x.id === state.destination);
-        state.destination = DUNGEONS[(i + d + DUNGEONS.length) % DUNGEONS.length].id;
+        const i = open.indexOf(state.destination);
+        state.destination = open[(i + d + open.length) % open.length];
         say('');
       };
-      rows.push({ left: t('prep.destination', { name: t('place.' + state.destination) }), right: '◀▶', cls: 'dest-row', onLeft: travel(-1), onRight: travel(1), onConfirm: travel(1) });
+      rows.push(open.length > 1
+        ? { left: t('prep.destination', { name: t('place.' + state.destination) }), right: '◀▶', cls: 'dest-row', onLeft: travel(-1), onRight: travel(1), onConfirm: travel(1) }
+        : { left: t('prep.destination', { name: t('place.' + state.destination) }), cls: 'dest-row', onConfirm: () => { say(t('prep.onlyOne')); } });
       rows.push({ left: t('prep.enter'), cls: 'primary', onConfirm: doEnter });
       rows.push({ left: t('common.toTown'), onConfirm: toTown });
       return rows;

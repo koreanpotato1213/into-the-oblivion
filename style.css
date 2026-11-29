@@ -364,3 +364,8 @@ button.item.dest-row { border: 1px solid var(--accent); }
 .job-detail p { margin: 0 0 4px; }
 .release-confirm { z-index: 45; }
 .recruit-panel { width: 520px; }
+
+/* Story */
+.plaza-scene { z-index: 35; background: rgba(5, 5, 12, 0.55); }
+.job-detail .plea { color: var(--text); font-style: italic; }
+button.item.story-job { border: 1px solid var(--accent); }

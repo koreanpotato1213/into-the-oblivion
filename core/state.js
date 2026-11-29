@@ -5,7 +5,9 @@ import { randomSeedString } from './rng.js';
 import { createInventory } from '../systems/inventory.js';
 import { BALANCE } from '../data/balance.js';
 import { DEFAULT_DUNGEON } from '../data/dungeons.js';
-import { createBoard, jobById } from '../systems/jobs.js';
+import { createBoard } from '../systems/jobs.js';
+import { createStory } from '../systems/story.js';
+import { acceptedJobOf } from '../systems/save.js';
 import { t } from './i18n.js';
 
 const emptyPresets = () => Array(BALANCE.prep.maxPresets).fill(null);
@@ -18,6 +20,8 @@ export const state = {
   inventory: createInventory(),   // see systems/inventory.js
   job: null,                      // accepted Plea Post job id, or null
   board: null,                    // the Plea Post and your rank (systems/jobs.js)
+  story: createStory(),           // systems/story.js
+  visitors: [],                   // released companions visiting the square
   destination: DEFAULT_DUNGEON,   // the dungeon chosen at the Threshold
   presets: emptyPresets(),        // null | { name, items:[{id,qty}] }
   lastRun: { items: [] },         // automatic "Last run" preset
@@ -28,19 +32,19 @@ export const state = {
 export function newGame(name) {
   const seed = randomSeedString();
   Object.assign(state, {
-    name, seed, board: createBoard(seed), runCount: 0, roster: null, inventory: createInventory(), job: null, destination: DEFAULT_DUNGEON,
+    name, seed, board: createBoard(seed), story: createStory(), visitors: [], runCount: 0, roster: null, inventory: createInventory(), job: null, destination: DEFAULT_DUNGEON,
     presets: emptyPresets(), lastRun: { items: [] }, lastResult: null, lostRun: null
   });
 }
 
 export function applySave(data) {
   Object.assign(state, {
-    name: data.name, seed: data.seed, runCount: data.runCount, roster: data.roster, inventory: data.inventory, job: data.job, board: data.board, destination: data.destination,
+    name: data.name, seed: data.seed, runCount: data.runCount, roster: data.roster, inventory: data.inventory, job: data.job, board: data.board, story: data.story, visitors: data.visitors, destination: data.destination,
     presets: data.presets, lastRun: data.lastRun, lastResult: null, lostRun: null
   });
 }
 
 // the accepted job as an object, or null
-export const acceptedJob = () => (state.job === null || !state.board ? null : jobById(state.board, state.job));
+export const acceptedJob = () => (state.board ? acceptedJobOf(state) : null);
 
 export const displayName = () => state.name || t('name.default');

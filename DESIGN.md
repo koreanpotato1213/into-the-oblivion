@@ -200,7 +200,7 @@ the first job must be fair for a single monster; the balance simulation will che
 - **Single, Surround, Line, Room:** `max(1, move power + attacker Power - target Guard)`, no random roll.
 - **Multi-hit, per hit:** `max(1, power per hit + floor((attacker Power - target Guard) / 3))`. Without this, Power would be added
   2 to 5 times and Multi-hit would beat everything (**approved, N2**). Division rounds down.
-- **Wild monsters** use the same species with HP x0.4 and final damage x0.4 (tuned from x0.5 in the Phase 3 review, with 3-6 enemies per floor; DECISIONS D-079). A recruited monster has full stats.
+- **Wild monsters** use the same species with HP x0.4 and final damage x0.4 (tuned from x0.5 in the Phase 3 review, with 3-6 enemies per floor; DECISIONS D-079). The Mutterstacks uses x0.35 (D-102). A recruited monster has full stats.
 
 ### 2.3b How wild monsters fight (approved: N3, N3-1, N3-2; built in Phase 3)
 - They use **their species' own attack moves**, with the same category shapes as yours.

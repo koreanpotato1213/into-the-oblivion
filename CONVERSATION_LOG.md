@@ -215,3 +215,8 @@ a script that builds the itch.io zip; telemetry timestamps.
   `ui/dialogue.js`, `scenes/taken.js`), recruiting, releasing, team line-ups (user chose separate team presets). Save version 3,
   suspend version 6. `ui.html` now needs a longer headless time limit. **Waiting for "go"**: then commit "Phase 6: ...", push,
   rebuild `/dist` (still Phase 5), start Phase 7 (lore and story).
+- **Phase 6 approved** ("go"): committed `b70c1ca`, pushed, `/dist` rebuilt and checked.
+- **Phase 7 built (D-098 to D-101):** story scenes, three story jobs that unlock the dungeons, pleas and thanks, Farlamp visitors
+  (`data/story.js`, `systems/story.js`, `scenes/story-scene.js`, `ui/visitors.js`). Rules 87/87, screens 196/196 (full story
+  playthrough). **Open:** act 2 is a difficulty spike with two companions (D-101). **Waiting for "go"**: then commit "Phase 7: ...",
+  push, rebuild `/dist` (still Phase 6), start Phase 8 (growth in the plaza).

@@ -151,6 +151,14 @@ export const BALANCE = {
     rememberDeparted: 36                      // released companions remembered (they may visit later)
   },
 
+  // Released companions visiting from Farlamp when you come home
+  visitors: {
+    rolls: 3,                 // separate rolls on each return
+    chance: 0.2,              // each roll
+    max: 3,
+    wanderMs: 1400            // how often one strolls to a neighbouring tile in the square
+  },
+
   // Dialogue: milliseconds per character for each text speed setting
   dialogue: { slow: 55, normal: 28, fast: 10 },
   // Rules shared by every dungeon.
@@ -189,6 +197,7 @@ export const BALANCE = {
     },
     mutterstacks: {
       floors: 4,
+      wild: { hpMult: 0.35, damageMult: 0.35 },   // gentler here: you usually arrive with two companions
       enemyWeights: { 1: { folioworm: 5, smearling: 5 } },
       lootWeights: {
         keen_drop: 14, keen_flask: 6, wax_stopples: 10, hearth_brew: 7, mending_paste: 8, ember_knot: 2,

@@ -1,15 +1,20 @@
-// The Plea Post: one job in each dungeon. Accepting another job replaces the current one.
-// A finished or failed job is replaced by a new one; escaping keeps it.
+// The Plea Post: the story job first, then one ordinary job for each open dungeon. Accepting another
+// job replaces the current one. A finished or failed ordinary job is replaced by a new one; escaping
+// keeps it. A failed story job stays.
 
 import { state } from '../core/state.js';
 import { t } from '../core/i18n.js';
 import { h } from './dom.js';
 import { ZoneMenu, createShell, column } from './zonemenu.js';
 import { DUNGEON_BY_ID } from '../data/dungeons.js';
+import { PLEAS, STORY_JOBS } from '../data/story.js';
 import { rewardFor } from '../systems/jobs.js';
 import { openSpots } from '../systems/roster.js';
+import { storyJob, isUnlocked } from '../systems/story.js';
+import { REWARD_ITEM } from '../data/jobs.js';
 import { portrait } from './portrait.js';
 import { jobTitle } from './job-text.js';
+import { pick, fillLine } from './story-lines.js';
 
 export function openJobBoardMenu(ctx, onClose) {
   const jobs = column(t('job.pick'));
@@ -17,32 +22,37 @@ export function openJobBoardMenu(ctx, onClose) {
   const rank = h('p', { class: 'note' }, t('job.rank', { n: state.board.rank }));
   const shell = createShell(ctx, 'town.jobBoard', [rank, h('div', { class: 'cols' }, jobs.col), detail], 'menu.hintSingle');
 
+  const story = storyJob(state.story);
+  const list = () => [...(story ? [story] : []), ...state.board.jobs.filter((j) => isUnlocked(state.story, j.dungeon))];
+
   const zones = [{
     el: jobs.list,
-    getItems: () => state.board.jobs.map((job) => ({
-      left: jobTitle(job),
+    getItems: () => list().map((job) => ({
+      left: (job.story ? t('job.storyTag') + ' ' : '') + jobTitle(job),
+      cls: job.story ? 'story-job' : undefined,
       right: state.job === job.id ? t('job.accepted') : undefined,
       job,
       onConfirm: () => { state.job = job.id; state.destination = job.dungeon; shell.say(t('msg.jobAccepted', { job: jobTitle(job) })); }
     }))
   }];
 
+  const show = (j) => {
+    const reward = j.story ? { ...rewardFor({ dungeon: j.dungeon }), item: REWARD_ITEM[j.dungeon] } : rewardFor(j);
+    const who = j.story ? '' : t('species.' + j.requester);
+    const place = h('p', {}, t('job.where', { name: t('place.' + j.dungeon), n: DUNGEON_BY_ID[j.dungeon].floors }));
+    const pay = h('p', {}, t('job.reward', { money: t('money.fmt', { n: reward.money }), item: t('item.' + reward.item) }));
+    const words = j.story
+      ? [place, h('p', { class: 'note' }, pick(STORY_JOBS[j.act - 1].about)), pay, h('p', { class: 'note' }, t('job.riskStory'))]
+      : [place,
+        h('p', { class: 'plea' }, '“' + fillLine(PLEAS[j.requester][j.type], { requester: j.requester, keepsake: j.keepsake }) + '”'),
+        h('p', { class: 'note' }, t('job.about.' + j.type, { who })), pay,
+        j.type === 'rescue' && openSpots(state.roster) > 0 ? h('p', { class: 'note' }, t('job.mayJoin', { who })) : null,
+        h('p', { class: 'note' }, t('job.risk'))];
+    detail.replaceChildren(portrait(j.story ? 'maud' : j.requester, 72), h('div', {}, ...words.filter(Boolean)));
+  };
+
   new ZoneMenu(zones, {
-    onFocus: (zi, item) => {
-      if (!item) return;
-      const j = item.job;
-      const reward = rewardFor(j);
-      const who = t('species.' + j.requester);
-      detail.replaceChildren(
-        portrait(j.requester, 72),
-        h('div', {}, ...[
-          h('p', {}, t('job.where', { name: t('place.' + j.dungeon), n: DUNGEON_BY_ID[j.dungeon].floors })),
-          h('p', { class: 'note' }, t('job.about.' + j.type, { who })),
-          h('p', {}, t('job.reward', { money: t('money.fmt', { n: reward.money }), item: t('item.' + reward.item) })),
-          j.type === 'rescue' && openSpots(state.roster) > 0 ? h('p', { class: 'note' }, t('job.mayJoin', { who })) : null,
-          h('p', { class: 'note' }, t('job.risk'))
-        ].filter(Boolean)));
-    },
+    onFocus: (zi, item) => { if (item) show(item.job); },
     onCancel: () => { shell.remove(); onClose(); }
   });
 }

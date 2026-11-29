@@ -6,6 +6,8 @@ import { t } from '../core/i18n.js';
 import { state } from '../core/state.js';
 import { Menu, buttonItem } from '../ui/menu.js';
 import { setControls } from '../ui/controls.js';
+import { THANKS } from '../data/story.js';
+import { fillLine } from '../ui/story-lines.js';
 import { BALANCE } from '../data/balance.js';
 
 export const resultsScene = {
@@ -23,7 +25,11 @@ export const resultsScene = {
           ? t('results.reward', { money: money(r.reward.money), item: t('item.' + r.reward.item) })
           : t('results.noReward'));
       }
-      if (r.outcome === 'defeat' && r.job) lines.push(t('results.jobFailed'));
+      if (r.outcome === 'cleared' && r.job) {
+        if (r.job.story) lines.push(t('results.storyDone'));
+        else lines.push(t('results.thanks', { who: t('species.' + r.job.requester), line: fillLine(THANKS[r.job.requester], { requester: r.job.requester }) }));
+      }
+      if (r.outcome === 'defeat' && r.job) lines.push(t(r.job.story ? 'results.storyStays' : 'results.jobFailed'));
       for (const m of r.newMembers.filter((n) => n.how === 'asked')) lines.push(t('results.recruitJoined', { who: t('species.' + m.species) }));
       if (r.newMembers.length) lines.push(t('results.atHome'));
       if (r.lostRecruits) lines.push(t('results.recruitsLost'));

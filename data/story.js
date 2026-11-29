@@ -1,6 +1,7 @@
-// Story lines, in Korean and English. Placeholders: {name} the Keeper, {who} the requester.
-// speaker: 'narrator' | 'requester' | 'voice' (something in the dark).
-// Unsettling, never graphic. (The full story arrives in its own phase.)
+// Story lines, in Korean and English. Placeholders: {name} the Keeper, {who} the monster speaking
+// or asked about, {keepsake} what a retrieval asks for.
+// speaker: 'narrator' | 'requester' | 'voice' (something in the dark) | a member of the cast.
+// Unsettling, never graphic. Korean avoids particles right after a name.
 
 const line = (speaker, en, ko) => Object.freeze({ speaker, en, ko });
 
@@ -48,3 +49,146 @@ export const TAKEN = Object.freeze({
 
 // Which scene a failed job plays: fixed by the job's number.
 export const takenScene = (job) => TAKEN[job.type][job.id % TAKEN[job.type].length];
+
+// ================================================================ the cast (humans)
+// `coat` and `trim` colour their placeholder portraits (pixel portraits come with the art pass).
+export const CAST = Object.freeze({
+  maud: Object.freeze({ en: 'Maud', ko: '모드', coat: '#5b4a3a', trim: '#e6b84f' }),
+  odile: Object.freeze({ en: 'Odile', ko: '오딜', coat: '#4a3b2a', trim: '#e5cf9a' }),
+  bram: Object.freeze({ en: 'Bram', ko: '브램', coat: '#2f4f6f', trim: '#f2ead8' }),
+  isolde: Object.freeze({ en: 'Isolde', ko: '이졸데', coat: '#3f5c46', trim: '#d9e8c8' }),
+  vesper: Object.freeze({ en: 'Vesper', ko: '베스퍼', coat: '#2a2238', trim: '#8d86a8' })
+});
+
+// ================================================================ story jobs (one per act)
+// Clearing one unlocks the next dungeon. A failed story job stays on the Plea Post.
+export const STORY_JOBS = Object.freeze([
+  Object.freeze({
+    title: { en: 'Reopen the oil sluice', ko: '기름 수문 다시 열기' },
+    about: { en: 'The town\'s old lamp-oil waterworks has been forgotten, and the lamps are starving. Find the sluice on the last floor.', ko: '마을의 오래된 등유 수로가 잊혀, 등불들이 굶주리고 있습니다. 마지막 층에서 수문을 찾으세요.' }
+  }),
+  Object.freeze({
+    title: { en: 'Recover the torn pages', ko: '찢겨 나간 책장 되찾기' },
+    about: { en: 'The town\'s records stay real only while they are read aloud, and someone has been tearing out names. Find the pages on the last floor.', ko: '마을의 기록은 누군가 소리 내어 읽는 동안에만 남는데, 누군가 이름들을 찢어 가고 있습니다. 마지막 층에서 책장을 찾으세요.' }
+  }),
+  Object.freeze({
+    title: { en: 'Bring the names to Vesper', ko: '베스퍼에게 이름 전하기' },
+    about: { en: 'At the heart of the carnival that nobody remembers, a former keeper is waiting. Carry the pages to the last floor.', ko: '아무도 기억하지 못하는 유원지의 한가운데에서, 옛 지기가 기다리고 있습니다. 책장을 마지막 층까지 가져가세요.' }
+  })
+]);
+
+// ================================================================ story scenes
+export const SCENES = Object.freeze({
+  // after New Game, before the name is asked
+  opening: [
+    line('narrator', 'Night in Waylight Square. Across the street, a lamp goes out.', '길등 광장의 밤. 길 건너 등불 하나가 꺼진다.'),
+    line('narrator', 'Nobody looks up. A moment later, nobody remembers there was a lamp.', '아무도 고개를 들지 않는다. 잠시 뒤에는, 거기 등불이 있었다는 것조차 아무도 모른다.'),
+    line('maud', 'You saw that. Good. Not many can, any more.', '봤구나. 다행이다. 이제는 볼 수 있는 이가 많지 않거든.'),
+    line('maud', 'Under this town lies the Oblivion. Whatever nobody remembers sinks into it, and it has started to rise.', '이 마을 아래에는 망각이 있어. 아무도 기억하지 않는 것은 그리로 가라앉지. 그런데 그것이 차오르기 시작했어.'),
+    line('maud', 'Someone has to go down and bring back what we are losing. The last keeper will not.', '누군가는 내려가서 우리가 잃어 가는 것을 되찾아 와야 해. 지난번 지기는 가지 않을 거고.'),
+    line('narrator', 'Maud presses an unlit lantern into your hands.', '모드가 불 꺼진 등불을 당신의 손에 쥐여 준다.'),
+    line('maud', 'It needs to know who is holding it. What should I call you?', '등불은 누가 자신을 드는지 알아야 해. 뭐라고 부르면 될까?')
+  ],
+  // after the name, before the starter choice
+  lantern: [
+    line('maud', '{name}. A name is an anchor. Keep hold of it.', '{name}. 이름은 닻이야. 꼭 붙들고 있으렴.'),
+    line('narrator', 'The lantern lights. In its glow, three small creatures stir and wake.', '등불이 켜진다. 그 빛 속에서 작은 생명 셋이 뒤척이며 깨어난다.'),
+    line('maud', 'One of them wants to walk with you first. The others will find their way.', '그중 하나가 먼저 너와 걷고 싶어 하는구나. 나머지도 알아서 찾아올 거야.')
+  ],
+  // first time in the square
+  welcome: [
+    line('isolde', 'You are the new keeper? I read the pleas aloud here, so the ones asking are not forgotten.', '새로 온 지기인가요? 저는 여기서 부탁을 소리 내어 읽어요. 부탁한 이들이 잊히지 않도록요.'),
+    line('maud', '{name}, the lamps are starving. Their oil comes from the old waterworks, down in the Blackwater Undercroft.', '{name}, 등불들이 굶고 있어. 등유는 검은물 지하묘의 오래된 수로에서 오는데 말이야.'),
+    line('maud', 'Take the story job from the Plea Post when you are ready. Pack well first. Whatever you drop down there stays forgotten.', '준비되면 부탁의 기둥에서 이야기 의뢰를 받으렴. 먼저 짐을 잘 챙기고. 아래에서 떨어뜨린 것은 영영 잊히니까.')
+  ],
+  after_act1: [
+    line('narrator', 'Oil moves through the old pipes again. One by one, the lamps drink and brighten.', '오래된 관으로 기름이 다시 흐른다. 등불들이 하나씩 목을 축이며 밝아진다.'),
+    line('narrator', 'Beside the sluice you found a shard of a broken lantern. A single letter is scratched into it: V.', '수문 곁에서 깨진 등불 조각을 주웠다. 글자 하나가 새겨져 있다. V.'),
+    line('maud', '...Give that here. No. Keep it. I would only want to forget I saw it.', '...이리 줘 봐. 아니, 네가 가지고 있으렴. 나는 봤다는 걸 잊고 싶어질 테니까.'),
+    line('bram', 'Strangest thing. I sold a lamp to somebody with a V on theirs. Or did I? Anyway, that will be, um, some money.', '이상하지. V가 새겨진 등불을 든 손님에게 뭘 판 적이 있는데. 있었나? 아무튼 값은, 어, 얼마였더라.'),
+    line('isolde', 'The records in the Mutterstacks are going quiet. When nobody reads them aloud, the names stop being real.', '웅얼 서고의 기록들이 조용해지고 있어요. 아무도 소리 내어 읽지 않으면, 이름은 더 이상 진짜가 아니게 돼요.'),
+    line('narrator', 'The way to the Mutterstacks is open.', '웅얼 서고로 가는 길이 열렸다.')
+  ],
+  after_act2: [
+    line('odile', 'I write everything down so nothing is lost. These pages were torn out cleanly. By someone careful.', '아무것도 잃지 않도록 나는 모든 것을 적어 둬요. 이 책장들은 깔끔하게 뜯겼어요. 꼼꼼한 누군가의 손으로요.'),
+    line('narrator', 'The pages list companions: their names, and the day each one was lost in the Gloaming Carnival.', '책장에는 동료들의 이름과, 땅거미 유원지에서 하나씩 잃은 날짜가 적혀 있다.'),
+    line('narrator', 'Under them is a keeper\'s own entry, struck through so hard that the paper is torn.', '그 아래에는 어느 지기 본인의 기록이, 종이가 찢어질 만큼 세게 그어져 지워져 있다.'),
+    line('maud', 'Vesper. We learned to carry the light together. They lost every one of their companions down there, in one night.', '베스퍼야. 우리는 함께 등불 드는 법을 배웠지. 그 아이는 저 아래에서 하룻밤에 동료를 모두 잃었어.'),
+    line('maud', 'Then they put out their own lantern. Now they think the kindest thing is for all of us to forget, until nothing is left that can hurt.', '그러고는 자기 등불을 꺼 버렸어. 이제는 우리 모두가 잊는 게 가장 다정한 일이라고 믿는 거야. 아플 것이 하나도 남지 않을 때까지.'),
+    line('maud', '{name}, take them their names. I cannot make that walk. You can.', '{name}, 그 이름들을 전해 줘. 나는 그 길을 갈 수 없지만, 너라면 갈 수 있어.'),
+    line('narrator', 'The way to the Gloaming Carnival is open.', '땅거미 유원지로 가는 길이 열렸다.')
+  ],
+  // at the heart of the carnival, right after the last story job
+  ending: [
+    line('narrator', 'Past the last stall, under lights that nobody switched on, someone sits holding a dark lantern.', '마지막 가판대 너머, 아무도 켜지 않은 불빛 아래에 누군가 꺼진 등불을 들고 앉아 있다.'),
+    line('voice', 'The show is not over. It need never be over. Nobody here remembers how it ends.', '공연은 끝나지 않았어요. 끝날 필요도 없지요. 여기서는 아무도 결말을 기억하지 못하니까.'),
+    line('vesper', 'Another keeper. Put your light out. It only shows you what you are going to lose.', '또 지기인가. 그 불 꺼. 앞으로 잃을 것만 비춰 줄 뿐이야.'),
+    line('narrator', 'You do not argue. You open the torn pages and read the first name aloud.', '당신은 다투지 않는다. 찢겨 나간 책장을 펴고 첫 번째 이름을 소리 내어 읽는다.'),
+    line('vesper', 'Stop. ...Stop. I had that one nearly gone.', '그만. ...그만해. 그 이름은 거의 다 지웠단 말이야.'),
+    line('narrator', 'You read the second name, and the third. Your companions are silent in the lantern, listening.', '두 번째 이름, 세 번째 이름을 읽는다. 등불 속의 동료들이 숨죽여 듣는다.'),
+    line('vesper', 'He used to sleep on my boots. She was afraid of the music. ...I remember. Oh. It hurts. I remember.', '그 아이는 내 장화 위에서 잠들곤 했어. 저 아이는 음악을 무서워했고. ...기억나. 아. 아파. 기억나.'),
+    line('narrator', 'Vesper holds the dark lantern out to yours. The flame passes across.', '베스퍼가 꺼진 등불을 당신의 등불에 가져다 댄다. 불꽃이 옮겨붙는다.'),
+    line('narrator', 'All across the carnival, the Forgotten fall still.', '유원지 곳곳에서, 잊힌 것들이 가만히 멈춘다.')
+  ],
+  // back in the square after the ending
+  epilogue: [
+    line('narrator', 'The lamps of Waylight Square come back one at a time.', '길등 광장의 등불들이 하나씩 다시 켜진다.'),
+    line('isolde', 'I read three new names at the Post this morning. Nobody had to ask me to.', '오늘 아침 기둥에서 새 이름 셋을 읽었어요. 누가 부탁하지 않았는데도요.'),
+    line('vesper', 'I will tend the lamps for a while. It is a thing I can do and still remember.', '당분간은 내가 등불을 돌볼게. 기억한 채로도 할 수 있는 일이니까.'),
+    line('maud', 'The Oblivion has drawn back, {name}. It has not gone. People will always forget things.', '망각이 물러났어, {name}. 사라진 건 아니야. 사람은 늘 무언가를 잊으니까.'),
+    line('maud', 'So the Plea Post will keep filling. And you will keep your lantern lit.', '그러니 부탁의 기둥은 계속 채워지겠지. 너는 네 등불을 계속 켜 두고.'),
+    line('narrator', 'The story is complete. Every dungeon stays open, and new pleas keep arriving.', '이야기가 끝났습니다. 모든 던전은 계속 열려 있고, 새 부탁이 계속 찾아옵니다.')
+  ],
+  // a failed story job: unsettling, and the story can still go on
+  story_fail_1: [
+    line('narrator', 'You wake on the stair above the Threshold with no oil on your hands and a gap where the walk down should be.', '문턱 위 계단에서 눈을 뜬다. 손에는 기름 한 방울 없고, 내려갔던 기억이 비어 있다.'),
+    line('voice', 'Leave the lamps to sleep. They are so tired of being looked at.', '등불들은 자게 내버려 둬. 누가 쳐다보는 데 지쳤어.'),
+    line('maud', 'Another lamp went out while you were gone. The sluice is still there. Rest, then try again.', '네가 없는 동안 등불이 하나 더 꺼졌어. 수문은 아직 거기 있어. 쉬었다가 다시 가 보렴.')
+  ],
+  story_fail_2: [
+    line('narrator', 'Somewhere below, the reading voice loses its place, starts over, and loses it again.', '저 아래 어딘가에서 읽던 목소리가 자리를 놓치고, 처음부터 읽다가, 또 놓친다.'),
+    line('voice', 'A shorter book is a kinder book.', '책은 얇을수록 다정한 법이지.'),
+    line('odile', 'I had a name written here. I know I did. Please go back while I can still tell there is a gap.', '여기에 이름이 하나 적혀 있었어요. 분명히요. 빈자리라는 걸 제가 아직 알아볼 수 있을 때 다시 가 주세요.')
+  ],
+  story_fail_3: [
+    line('narrator', 'The waltz follows you all the way up. It is playing a little slower than before.', '왈츠가 올라오는 내내 따라온다. 아까보다 조금 더 느리다.'),
+    line('vesper', 'You see? It is easier to stop. Come back when you want to stop too.', '봤지? 그만두는 게 더 쉬워. 너도 그만두고 싶어지면 다시 와.'),
+    line('maud', 'You still have the pages, and your own name. Both of those matter. When you are ready.', '책장도, 네 이름도 아직 네게 있어. 둘 다 중요한 거야. 준비되면 가자.')
+  ]
+});
+
+// ================================================================ ordinary jobs
+// What the asker says on the Plea Post (a rescue is asked by their kin).
+export const PLEAS = Object.freeze({
+  murkglim: { rescue: line('requester', 'One of ours followed a drip into the dark and did not come back to the glow.', '우리 중 하나가 물방울 소리를 따라 어둠에 들어가서, 빛으로 돌아오지 않았어요.'), retrieval: line('requester', 'My {keepsake} sank under the black water. I can still just about picture it.', '{keepsake} — 검은 물 밑으로 가라앉았어요. 아직은 어렴풋이 모습이 떠올라요.') },
+  sobwing: { rescue: line('requester', 'My sibling flew down to see where the water goes. Please, before their name feels strange to say.', '동생이 물이 어디로 가는지 보러 내려갔어요. 부디, 그 이름이 낯설어지기 전에.'), retrieval: line('requester', 'I cried over my {keepsake} so long I am forgetting why. Please bring it, so I can remember.', '{keepsake} 때문에 너무 오래 울어서 이유를 잊어 가요. 다시 기억할 수 있게 찾아 주세요.') },
+  folioworm: { rescue: line('requester', 'My cousin went to finish a book. The last page keeps moving farther away.', '사촌이 책 한 권을 끝까지 읽으러 갔어요. 마지막 장이 자꾸 멀어진대요.'), retrieval: line('requester', 'I marked my place with my {keepsake}. I have lost the place, and now the mark.', '{keepsake} — 읽던 자리에 끼워 두었는데, 자리도 표시도 잃어버렸어요.') },
+  smearling: { rescue: line('requester', 'One of our little blots got read over and smudged away somewhere in the stacks.', '우리 꼬마 얼룩 하나가 서고 어딘가에서 글에 덮여 번져 버렸어요.'), retrieval: line('requester', 'I left my {keepsake} on a shelf. The shelf is not where it was. Is any shelf?', '{keepsake} — 책장에 두었는데 그 책장이 제자리에 없어요. 제자리에 있는 책장이 있긴 할까요?') },
+  clatterkey: { rescue: line('requester', 'Our drummer went to find the music. The beat from below is getting slower.', '우리 북잡이가 음악을 찾으러 갔어요. 아래에서 들리는 박자가 점점 느려져요.'), retrieval: line('requester', 'My {keepsake} is somewhere at the fair. It wound me up when nobody else would.', '{keepsake} — 유원지 어딘가에 있어요. 아무도 감아 주지 않을 때 나를 감아 준 거예요.') },
+  fraycoil: { rescue: line('requester', 'One of us wrapped round a carousel horse and rode on after the lights should have gone out.', '우리 중 하나가 회전목마에 몸을 감고, 불이 꺼졌어야 할 시간까지 돌고 있어요.'), retrieval: line('requester', 'I dropped my {keepsake} on the midway. Without it I keep coming unravelled.', '{keepsake} — 유원지 길에 떨어뜨렸어요. 그게 없으니 자꾸 올이 풀려요.') }
+});
+
+// A word of thanks on Results.
+export const THANKS = Object.freeze({
+  murkglim: line('requester', 'The glow is whole again. We will remember who brought the light.', '빛이 다시 온전해졌어요. 불을 가져다준 이를 기억할게요.'),
+  sobwing: line('requester', 'I remember why now. I am crying, but it is the good kind.', '이제 이유가 기억나요. 눈물이 나지만, 좋은 눈물이에요.'),
+  folioworm: line('requester', 'I have my place back. I will write your name in the margin.', '읽던 자리를 되찾았어요. 당신 이름을 여백에 적어 둘게요.'),
+  smearling: line('requester', 'You kept me from running together with the rest. Thank you!', '덕분에 다른 얼룩과 섞이지 않았어요. 고마워요!'),
+  clatterkey: line('requester', 'Tum, tum, tum. That one is for you.', '둥, 둥, 둥. 이건 당신을 위한 박자예요.'),
+  fraycoil: line('requester', 'All stitched up again. Mostly. Thank you.', '다시 잘 꿰매졌어요. 대부분은요. 고마워요.')
+});
+
+// ================================================================ visitors from Farlamp
+// {who} is the name you gave them (or their species name).
+const visit = (en, ko) => line('requester', en, ko);
+export const VISITS = Object.freeze({
+  dolmoss: [visit('{name}! In Farlamp I am a doorstep. A very good one. People sit on me and talk.', '{name}! 먼등 마을에서 나는 문 앞 디딤돌이야. 아주 좋은 디딤돌. 다들 앉아서 이야기해.'), visit('A child there asked who named me {who}. I told them about you.', '거기 아이가 {who}(이)라는 이름은 누가 지었냐고 물었어. 네 이야기를 해 줬지.')],
+  origale: [visit('I carry letters in Farlamp now. None of them get lost, {name}. I check twice.', '지금은 먼등 마을에서 편지를 날라. 하나도 안 잃어버려, {name}. 두 번씩 확인하거든.'), visit('From the roof there I can see your lamp. I fold one wing at it every evening.', '거기 지붕에서는 네 등불이 보여. 저녁마다 그쪽으로 날개 한 번 접어.')],
+  patchmere: [visit('I nap by Farlamp\'s big stove. They sewed me a new square. It has your colour in it.', '먼등 마을의 큰 난로 옆에서 낮잠 자. 새 천 조각을 달아 줬는데, 네 색깔이 들어 있어.'), visit('Sleep well, {name}? You look tired. {who} can tell.', '잘 자고 있어, {name}? 피곤해 보여. {who}에게는 다 보여.')],
+  murkglim: [visit('Farlamp has a well that needed a light. Now it has me.', '먼등 마을에 빛이 필요한 우물이 있었어. 지금은 내가 거기 있어.'), visit('I still know the sound of your lantern, {name}. Even from across the dark.', '{name}, 네 등불 소리는 아직 알아. 어둠 건너에서도.')],
+  sobwing: [visit('In Farlamp I water the window boxes. I only have to think of something a little sad.', '먼등 마을에서는 창가 화분에 물을 줘. 살짝 슬픈 생각만 하면 되거든.'), visit('I thought of leaving you, for the flowers. They came up very tall.', '꽃에 물 주려고 너를 떠나던 날을 떠올렸어. 꽃이 아주 크게 자랐어.')],
+  folioworm: [visit('I keep Farlamp\'s only library. There is a chapter on you. It is not finished.', '먼등 마을의 하나뿐인 서고를 맡고 있어. 네 이야기를 쓴 장이 있는데, 아직 안 끝났어.'), visit('Someone there reads aloud every night. Nothing goes missing, {name}.', '거기서는 밤마다 누군가 소리 내어 읽어. 아무것도 사라지지 않아, {name}.')],
+  smearling: [visit('I sign things in Farlamp! Very official. Very smudgy.', '먼등 마을에서 도장 찍는 일을 해! 아주 중요한 일이야. 아주 잘 번져.'), visit('I wrote {who} on the town gate. They let me keep it there.', '마을 문에 {who}(이)라고 써 놨어. 그대로 두라고 했어.')],
+  clatterkey: [visit('I drum the hours in Farlamp. They are slightly the wrong length. Nobody minds.', '먼등 마을에서 북으로 시간을 알려. 길이가 조금씩 안 맞는데, 아무도 뭐라 안 해.'), visit('Wind me for old times, {name}?', '{name}, 옛날 생각해서 태엽 한 번 감아 줄래?')],
+  fraycoil: [visit('I am a washing line in Farlamp, three days a week. It pays in naps.', '먼등 마을에서 일주일에 사흘은 빨랫줄 일을 해. 품삯은 낮잠이야.'), visit('Someone retied my loose thread. I told them {who} used to have a keeper for that.', '누가 내 풀린 올을 다시 묶어 줬어. {who}에게는 원래 그걸 해 주던 지기가 있었다고 말해 줬지.')]
+});

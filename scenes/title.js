@@ -25,10 +25,13 @@ export const titleScene = {
       return new Menu(items, { onCancel });
     };
 
+    // the opening plays first; it ends by asking for your name
+    const startGame = () => ctx.scenes.go('story', { id: 'opening', next: 'name' });
+
     const main = (focus = null) => {
       const hasSave = readSave() !== null;
       const items = [
-        button('title.new', () => (hasSave ? confirmNew() : ctx.scenes.go('name'))),
+        button('title.new', () => (hasSave ? confirmNew() : startGame())),
         button('title.continue', () => continueGame(ctx.scenes), { disabled: !hasSave }),
         button('title.settings', settings),
         button('title.credits', credits)
@@ -38,7 +41,7 @@ export const titleScene = {
     };
 
     const confirmNew = () => {
-      const items = [button('title.confirmNo', () => main(0)), button('title.confirmYes', () => ctx.scenes.go('name'))];
+      const items = [button('title.confirmNo', () => main(0)), button('title.confirmYes', startGame)];
       show(h('div', { class: 'title-menu wide-menu' }, h('p', { class: 'warn' }, t('title.confirmNew')), items.map((i) => i.el)), items, { onCancel: () => main(0) });
     };
 

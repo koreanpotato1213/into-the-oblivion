@@ -29,7 +29,7 @@ export const nameScene = {
       const r = validateName(field.value, max);
       if (!r.ok) { status.textContent = t('name.err.' + r.reason, { max }); flash(status); field.focus(); return false; }
       newGame(r.name);        // saved once the starter is chosen
-      ctx.scenes.go('starter');
+      ctx.scenes.go('story', { id: 'lantern', next: 'starter' });
       return true;
     };
     const back = () => ctx.scenes.go('title');

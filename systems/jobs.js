@@ -32,6 +32,7 @@ export const jobById = (board, id) => board.jobs.find((j) => j.id === id) || nul
 export function resolveJob(board, seed, job, result) {
   if (!job || (result !== 'success' && result !== 'failure')) return { board, rankChange: 0 };
   const rank = Math.max(0, board.rank + (result === 'success' ? BALANCE.rank.success : -BALANCE.rank.failure));
+  if (job.story) return { board: { ...board, rank }, rankChange: rank - board.rank };   // not one of the board's slots
   const jobs = board.jobs.map((j) => (j.id === job.id ? createJob(seed, board.nextId, job.dungeon) : j));
   return { board: { jobs, nextId: board.nextId + 1, rank }, rankChange: rank - board.rank };
 }

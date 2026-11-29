@@ -25,6 +25,7 @@ import { drawFoeShape } from '../ui/foe-shape.js';
 import { openRecruitMenu } from '../ui/recruit-menu.js';
 import { addRecruit, openSpots } from '../systems/roster.js';
 import { resolveJob } from '../systems/jobs.js';
+import { completeAct, rollVisitors, ACTS } from '../systems/story.js';
 import { DUNGEON_BY_ID } from '../data/dungeons.js';
 import { drawTile } from '../ui/tileset.js';
 import { inDarkRoom } from '../systems/fear.js';
@@ -112,6 +113,7 @@ export const dungeonScene = {
     if (!run) {
       // a new entry: its own layout (seed + entry number), and the save is marked "run in progress"
       state.runCount++;
+      state.visitors = [];   // visitors from Farlamp leave when you set out
       run = createRun({
         rng: runRng(new Rng(state.seed), state.runCount), inventory: state.inventory, party: partyFromRoster(state.roster),
         job: acceptedJob(), dungeon: state.destination, openSpots: openSpots(state.roster)
@@ -196,7 +198,12 @@ export const dungeonScene = {
       // the Plea Post: a finished or failed job is replaced, and your rank changes
       const resolved = resolveJob(state.board, state.seed, run.job, success ? 'success' : failure ? 'failure' : null);
       state.board = resolved.board;
-      if (success || failure) state.job = null;
+      // a failed story job stays accepted; anything else finished or failed is gone
+      if (success || (failure && !run.job.story)) state.job = null;
+      const storyDone = success && !!run.job.story;
+      if (storyDone) state.story = completeAct(state.story);
+      // you are home: released companions may drop by
+      state.visitors = rollVisitors(state.roster.departed, new Rng(state.seed).fork('visit-' + state.runCount));
 
       state.lastResult = {
         ...out.result, dungeon: run.dungeon, hadJob: !!run.job, job: run.job, joined, newMembers,
@@ -204,6 +211,7 @@ export const dungeonScene = {
       };
       persist();   // the run is over: clears "run in progress" before anything else is shown
       if (failure) ctx.scenes.go('taken', { job: run.job, next: 'results' });
+      else if (storyDone && run.job.act === ACTS) ctx.scenes.go('story', { id: 'ending', next: 'results' });
       else ctx.scenes.go('results');
     };
     // Engine events -> sound, screen shake and flashes (no randomness: the shake is a sine wave).

@@ -799,6 +799,51 @@ Entries above belong to the "Pack & Delve" A/B prototype and are kept as history
 - **Decision:** From the roster, always confirmed with the safe choice focused. Your first companion is protected; the team cannot
   be left empty. The 36 most recent departed are remembered for Phase 7's visits. A starter who was released does not join again.
 - **Decided by:** AI (rules approved in D-056).
+### D-097: Phase 6 approved, committed and pushed
+- **Date:** 2026-11-30
+- **Decision:** "go": commit `b70c1ca` pushed to the private repository; `/dist` (90 files) rebuilt and checked on its own server.
+  No changes to the failure scenes were requested.
+- **Decided by:** User (approval).
+
+### D-098: Phase 7: how the story plays
+- **Date:** 2026-11-30
+- **Decision:** New Game plays the opening, asks your name, then the lantern scene and the starter choice. A welcome scene plays on
+  first reaching the square. One story job per act sits first on the Plea Post; clearing it opens the next dungeon (only the
+  Undercroft is open at the start, and ordinary jobs are offered for open dungeons only). After acts 1 and 2 a scene plays in the
+  square (the V shard is part of the first). The ending plays right after the third story job, then Results, then the epilogue in the
+  square. No boss battle. A story job pays its dungeon's normal reward, counts for the starter joins and rank, and its requester
+  never joins. **Failing it** costs the usual items, money and rank, plays its own scene and leaves it accepted. Escaping changes
+  nothing. Every scene can be skipped with Backspace. All text is in `data/story.js`.
+- **Decided by:** AI (outline, cast and rules from DESIGN.md section 0). The wording is new and for the user to judge.
+
+### D-099: Phase 7: requesters and visitors
+- **Date:** 2026-11-30
+- **Decision:** Ordinary jobs quote a plea (by species and job type) and Results quote a thank-you. After each finished run: three
+  separate 20% rolls, each bringing a different released companion (at most 3). They stroll, never beside a place or on your rug,
+  stop when you are next to them, and say two lines of their own species about Farlamp, using your name and theirs. They leave when
+  you next enter a dungeon. An abandoned run brings none.
+- **Decided by:** AI (rules approved in D-056).
+
+### D-100: Phase 7: older saves, placeholder portraits
+- **Date:** 2026-11-30
+- **Decision:** A save from before the story starts at act 1: companions, items, money and rank are kept, but the later dungeons are
+  closed again and a job in a closed dungeon is dropped without penalty. The cast have simple code-drawn portraits until Phase 9.
+  Maud's gender is not stated anywhere (the design never gives one).
+- **Decided by:** AI.
+
+### D-101: Phase 7 balance with the dungeons in story order (no numbers changed)
+- **Date:** 2026-11-30
+- **Finding** (`sim.html?n=60&compare=counters`, same healing kit): act 1 alone 73% (90% with Firefly Jars); the Mutterstacks with
+  one / two / three companions 22% / 45% / 92%; the Carnival 0% / 13% / 67%. By act 3 the team is always full (two successes bring
+  both starters). In act 2 the team usually has two unless the player also finishes an ordinary job first, so **act 2 is a spike**.
+- **Status:** Open; the user decides. Option: let the third companion join after act 1, or soften the Mutterstacks.
+### D-102: Phase 7 balance: gentler Mutterstacks; Phase 7 approved
+- **Date:** 2026-11-30
+- **Decision:** Wild HP and damage x0.35 in the Mutterstacks only (the other dungeons stay x0.4). This answers D-101.
+- **Alternatives:** Keep as is; fewer enemies there; both; third companion joining after act 1 (the AI first suggested this, then
+  withdrew it because it would change the user's own rule on when starters join).
+- **Decided by:** User ("go with wild x0.35"), on the AI's revised recommendation.
+
 ## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
 
 These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.

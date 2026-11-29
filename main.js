@@ -13,7 +13,7 @@ import { prepScene } from './scenes/prep.js';
 import { dungeonScene } from './scenes/dungeon.js';
 import { resultsScene } from './scenes/results.js';
 import { lostScene } from './scenes/lost.js';
-import { takenJobScene } from './scenes/taken.js';
+import { storyScene, takenJobScene } from './scenes/story-scene.js';
 
 const W = 960, H = 640;
 const stage = document.getElementById('stage');
@@ -40,6 +40,7 @@ scenes.register('dungeon', dungeonScene);
 scenes.register('results', resultsScene);
 scenes.register('lost', lostScene);
 scenes.register('taken', takenJobScene);
+scenes.register('story', storyScene);
 scenes.onChange(forgetOptions);
 // each dungeon has its own music cue
 scenes.onChange((name) => playMusic(name === 'dungeon' ? DUNGEON_BY_ID[scenes.scene.run.dungeon].music : SCENE_MUSIC[name]));

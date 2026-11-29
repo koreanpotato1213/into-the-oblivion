@@ -11,7 +11,9 @@ import { ITEMS, ITEM_BY_ID } from '../data/items.js';
 import { createBoard, createJob, resolveJob, rewardFor, isValidBoard } from '../systems/jobs.js';
 import { KEEPSAKES } from '../data/jobs.js';
 import { addRecruit, release, openSpots, reservedSpots, saveLineup, useLineup, upgradeRoster } from '../systems/roster.js';
-import { TAKEN, takenScene } from '../data/story.js';
+import { TAKEN, takenScene, SCENES, STORY_JOBS, PLEAS, THANKS, VISITS, CAST } from '../data/story.js';
+import { createStory, completeAct, dequeueScene, storyJob, unlockedDungeons, isFinished, isValidStory, rollVisitors } from '../systems/story.js';
+import { acceptedJobOf } from '../systems/save.js';
 import { damageEnemy } from '../systems/combat.js';
 import * as inv from '../systems/inventory.js';
 import * as prep from '../systems/prep.js';
@@ -515,7 +517,7 @@ test('suspend save: damaged data is rejected', () => {
 });
 
 // ======================================================= the save slot
-const game = () => ({ name: '지우', seed: 'abc', runCount: 4, destination: 'mutterstacks', board: createBoard('abc', 20), roster: fullRoster('origale'), inventory: inventory({ satchel: ['keen_drop'], storage: { mending_paste: 2 }, wallet: 210, bank: 50 }), job: 3, presets: [{ name: 'Long', items: preset(['mending_paste', 3]) }, null, null], lastRun: { items: preset(['keen_drop', 1]) } });
+const game = () => ({ name: '지우', seed: 'abc', runCount: 4, destination: 'mutterstacks', board: createBoard('abc', 20), story: { act: 4, queue: [] }, visitors: [], roster: fullRoster('origale'), inventory: inventory({ satchel: ['keen_drop'], storage: { mending_paste: 2 }, wallet: 210, bank: 50 }), job: 3, presets: [{ name: 'Long', items: preset(['mending_paste', 3]) }, null, null], lastRun: { items: preset(['keen_drop', 1]) } });
 
 test('save: round trip keeps everything', () => {
   const g = game();
@@ -587,7 +589,7 @@ test('music: every track compiles (voices equal length) and every screen maps to
     ok(m.steps === 64 || m.steps === 48, `${name}: ${m.steps} steps`);   // 48 = the waltz
     ok(m.events.length >= 15 && m.events[0].step === 0, `${name}: events`);
   }
-  eq(Object.keys(SCENE_MUSIC), ['title', 'name', 'starter', 'town', 'prep', 'dungeon', 'results', 'lost', 'taken']);
+  eq(Object.keys(SCENE_MUSIC), ['title', 'name', 'starter', 'town', 'prep', 'dungeon', 'results', 'lost', 'taken', 'story']);
   ok(Object.values(SCENE_MUSIC).every((n) => n === null || TRACKS[n]), 'unknown track');
   ok(DUNGEONS.every((d) => TRACKS[d.music]) && new Set(DUNGEONS.map((d) => d.music)).size === 3, 'each dungeon has its own cue');
 });
@@ -1131,10 +1133,88 @@ test('line-ups: save the team in order and send it out again; older saves gain e
 
 test('save: a version 2 save keeps its companions and gets a Plea Post; its old job is dropped without penalty', () => {
   const old = { ...snapshot(game(), { runInProgress: true }), v: 2, job: 'moon_charm' };
-  delete old.board; delete old.roster.lineups; delete old.roster.departed;
+  delete old.board; delete old.roster.lineups; delete old.roster.departed; delete old.story; delete old.visitors;
   const back = parseSave(JSON.stringify(old));
   eq([back.v, back.roster.members.length, back.roster.lineups.length, back.job, back.board.rank, back.runInProgress, loadPlan(back)], [3, 3, 3, null, 0, false, 'town']);
   ok(isValidBoard(back.board), 'board');
+});
+
+test('balance: only the Mutterstacks has gentler wild monsters', () => {
+  eq(DUNGEONS.map((d) => [d.wild.hpMult, d.wild.damageMult, d.wild.focusMult]), [[0.4, 0.4, 1], [0.35, 0.35, 1], [0.4, 0.4, 1]]);
+  const run = createRun({ rng: runRng(new Rng('soft'), 1), inventory: inv.createInventory(), party: SOLO, dungeon: 'mutterstacks' });
+  ok(run.enemies.every((e) => e.maxHp === Math.floor(SPECIES_BY_ID[e.type].hp * 0.35)), 'spawned with the dungeon multiplier');
+});
+
+// ======================================================= the story
+test('story: every line exists in both languages, from a known speaker, with known placeholders', () => {
+  const all = [...Object.values(SCENES).flat(), ...Object.values(PLEAS).flatMap((x) => [x.rescue, x.retrieval]), ...Object.values(THANKS), ...Object.values(VISITS).flat()];
+  ok(all.length > 80, 'lines ' + all.length);
+  for (const l of all) {
+    ok(l.en && /[가-힣]/.test(l.ko), 'both languages: ' + l.en);
+    ok(['narrator', 'requester', 'voice', ...Object.keys(CAST)].includes(l.speaker), l.speaker);
+    for (const s of [l.en, l.ko]) ok((s.match(/\{\w+\}/g) || []).every((x) => ['{name}', '{who}', '{keepsake}'].includes(x)), s);
+    ok(!/blood|corpse|gore|kill|killed|died|dies|dead|death/i.test(l.en), 'nothing graphic: ' + l.en);
+  }
+  ok(NATIVE_IDS.every((id) => PLEAS[id].rescue && PLEAS[id].retrieval && THANKS[id]), 'every native can ask and thank');
+  ok(SPECIES.every((s) => VISITS[s.id] && VISITS[s.id].length >= 2), 'every species has its own visiting lines');
+  eq(new Set(Object.values(VISITS).flat().map((l) => l.en)).size, Object.values(VISITS).flat().length, 'no shared lines');
+  ok(SCENES.opening[SCENES.opening.length - 1].en.includes('What should I call you?'), 'the opening ends with the question');
+  ok(SCENES.opening.every((l) => !l.en.includes('{name}')), 'the opening cannot use the name yet');
+  ok(['lantern', 'welcome', 'after_act2', 'epilogue'].every((id) => SCENES[id].some((l) => l.en.includes('{name}'))), 'later scenes use your name');
+});
+
+test('story: three acts, one story job each; each clear opens the next dungeon', () => {
+  let s = createStory();
+  eq([s.act, s.queue, unlockedDungeons(s), storyJob(s).dungeon, STORY_JOBS.length], [1, ['welcome'], ['blackwater_undercroft'], 'blackwater_undercroft', 3]);
+  s = completeAct(dequeueScene(s));
+  eq([s.queue, unlockedDungeons(s), storyJob(s).dungeon], [['after_act1'], ['blackwater_undercroft', 'mutterstacks'], 'mutterstacks']);
+  s = completeAct(dequeueScene(s));
+  eq([s.queue, unlockedDungeons(s).length, storyJob(s).dungeon, isFinished(s)], [['after_act2'], 3, 'gloaming_carnival', false]);
+  s = completeAct(dequeueScene(s));
+  eq([s.queue, storyJob(s), isFinished(s), unlockedDungeons(s).length, completeAct(s)], [['epilogue'], null, true, 3, s]);
+  ok(isValidStory(s) && !isValidStory({ act: 9, queue: [] }) && !isValidStory({ act: 1, queue: ['nope'] }), 'validation');
+});
+
+test('story job: counts in its dungeon, pays like a normal job, never recruits; rank changes, the board does not', () => {
+  const job = storyJob(createStory());
+  const run = enterDungeon(job.dungeon, 'story', job);
+  eq(run.job.story, true);
+  run.openSpots = 5; run.outcome = 'cleared';
+  const o = applyOutcome(run, { chance: () => true });
+  eq([o.result.requesterJoins, o.result.reward], [false, rewardFor(job)]);
+  const r = resolveJob(BOARD, 'tests', job, 'success');
+  eq([r.board.jobs, r.board.nextId, r.board.rank], [BOARD.jobs, BOARD.nextId, 10]);
+});
+
+test('save: a failed or abandoned story job stays accepted; closed dungeons cannot be kept', () => {
+  const g = { ...game(), story: createStory(), job: 'story', destination: 'blackwater_undercroft' };
+  const save = parseSave(JSON.stringify(snapshot(g, { runInProgress: true })));
+  eq(acceptedJobOf(save).dungeon, 'blackwater_undercroft');
+  const lost = applyLostRun(save);
+  eq([lost.save.job, lost.lost.failedJob.story, lost.save.board.rank, lost.save.story.act], ['story', true, 15, 1]);
+  const closed = parseSave(JSON.stringify(snapshot({ ...game(), story: createStory(), job: 3, destination: 'gloaming_carnival' })));
+  eq([closed.job, closed.destination], [null, 'blackwater_undercroft']);
+});
+
+test('save: a save from before the story starts it at the beginning', () => {
+  const old = snapshot(game()); delete old.story; delete old.visitors;
+  const back = parseSave(JSON.stringify(old));
+  eq([back.story, back.visitors, back.roster.members.length], [createStory(), [], 3]);
+});
+
+test('visitors: three separate 20% rolls, at most 3 different ones, only the released', () => {
+  const departed = Array.from({ length: 8 }, (_, i) => ({ id: 20 + i, species: 'sobwing', name: '' }));
+  const counts = [0, 0, 0, 0];
+  for (let i = 0; i < 20000; i++) {
+    const v = rollVisitors(departed, new Rng('v' + i));
+    counts[v.length]++;
+    ok(new Set(v).size === v.length && v.every((id) => departed.some((m) => m.id === id)), 'distinct and departed');
+  }
+  const share = counts.map((n) => n / 20000), want = [0.512, 0.384, 0.096, 0.008];
+  ok(share.every((x, i) => Math.abs(x - want[i]) < 0.015), 'shares ' + share);
+  for (let i = 0; i < 300; i++) { eq(rollVisitors([], new Rng('e' + i)), []); ok(rollVisitors(departed.slice(0, 1), new Rng('o' + i)).length <= 1, 'one released, one visitor'); }
+  const kept = parseSave(JSON.stringify(snapshot({ ...game(), roster: release(addRecruit(fullRoster(), 'sobwing').roster, 4).roster, visitors: [4, 999] })));
+  eq(kept.visitors, [4]);
 });
 
 // ---------------------------------------------------------------- run everything

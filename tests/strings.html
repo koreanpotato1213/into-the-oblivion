@@ -62,7 +62,7 @@ const families = [
   ...[1, 2, 3, 4, 5].flatMap((n) => ['sanity.state.' + n, 'log.sanityStage.' + n]), ...['firefly', 'stopples', 'pin'].map((w) => 'log.ward.' + w), ...['sanity', 'trap'].map((k) => 'results.cause.' + k), 'dungeon.buff.power', 'dungeon.buff.guard',
   ...['team_full', 'team_min', 'already_in_team', 'not_in_team', 'unknown_member'].map((r) => 'roster.err.' + r),
   ...ITEMS.map((i) => 'item.' + i.id), 
-  ...KEEPSAKES.map((k) => 'keepsake.' + k), ...['rescue', 'retrieval'].flatMap((k) => ['job.title.' + k, 'job.about.' + k]),
+  ...KEEPSAKES.map((k) => 'keepsake.' + k), ...['rescue', 'retrieval'].flatMap((k) => ['job.title.' + k, 'job.about.' + k]), 'results.storyStays', 'results.jobFailed',
   ...['protected', 'roster_full', 'empty_lineup', 'bad_slot'].map((k) => 'roster.err.' + k), 'lang.ko', 'lang.en',
   ...['defeat', 'cleared', 'escaped'].map((o) => 'results.outcome.' + o),
   ...['town', 'home', 'storage', 'shop', 'jobboard', 'prep', 'dungeon'].map((i) => 'tip.' + i),

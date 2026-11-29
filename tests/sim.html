@@ -29,7 +29,7 @@ const N = Number(Q.get('n') || 200);
 // multiplier, ?emax= most enemies per floor, ?emin= fewest.
 // ?d= which dungeon (default the first)
 const PLACE = Q.get('d') || DEFAULT_DUNGEON;
-const CFG = { ...dungeonConfig(PLACE), wild: { ...BALANCE.dungeon.wild } };
+const CFG = { ...dungeonConfig(PLACE), wild: { ...dungeonConfig(PLACE).wild } };
 if (Q.has('wd')) CFG.wild.damageMult = Number(Q.get('wd'));
 if (Q.has('wh')) CFG.wild.hpMult = Number(Q.get('wh'));
 if (Q.has('emax')) CFG.enemiesMax = Number(Q.get('emax'));
@@ -154,6 +154,7 @@ function step(run) {
 
 const PARTIES = {
   dolmoss: ['dolmoss'], origale: ['origale'], patchmere: ['patchmere'],
+  duo: ['dolmoss', 'origale'],
   trio: ['dolmoss', 'origale', 'patchmere']
 };
 

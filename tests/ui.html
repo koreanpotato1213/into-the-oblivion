@@ -57,6 +57,7 @@ const text = (sel) => (doc.querySelector(sel) || { textContent: '' }).textConten
 const saved = () => G.slot.readSave();
 const setting = (label) => all('.row.setting').find((r) => r.querySelector('.label').textContent === label);
 const picture = (run) => JSON.stringify(G.suspend.serializeRun(run));
+const quickStart = () => { click('New Game'); press('Backspace'); press('Enter', 1, doc.querySelector('.name-input')); press('Backspace'); press('Enter'); press('Enter'); press('Backspace'); };
 const rawKeys = () => (doc.getElementById('stage').textContent.match(/[a-z]+\.[a-z][A-Za-z0-9_.]*/g) || []).filter((k) => k.split('.')[0] in { job: 1, keepsake: 1, release: 1, lineup: 1, recruit: 1, dialogue: 1, place: 1, mood: 1, event: 1, species: 1, move: 1, item: 1, sanity: 1, tip: 1, town: 1, roster: 1, log: 1, dungeon: 1, join: 1, swap: 1, starter: 1, species: 1, results: 1, prep: 1, err: 1, title: 1, options: 1 });
 
 async function steps() {
@@ -105,7 +106,11 @@ async function steps() {
 
   // ---- new game and name ----
   click('New Game');
-  eq('no save: straight to name entry', scene(), 'name');
+  eq('the opening plays before the name is asked', [scene(), !!doc.querySelector('.dialogue'), controls().textContent], ['story', true, T('dialogue.hint')]);
+  const heard = [];
+  for (let i = 0; i < 30 && scene() === 'story'; i++) { press('Enter'); const name = text('.dialogue-name'); heard.push(name + '|' + text('.dialogue-text')); press('Enter'); await sleep(5); }
+  eq('Maud speaks, with a portrait, and ends by asking your name', [heard.some((x) => x.startsWith('Maud|')), heard.some((x) => x.includes('What should I call you?')), heard.some((x) => /\{\w+\}/.test(x))], [true, true, false]);
+  eq('then name entry', scene(), 'name');
   const field = () => doc.querySelector('.name-input');
   const type = (v) => { field().value = v; field().dispatchEvent(new win.Event('input')); };
   type('<b>'); press('Enter', 1, field());
@@ -114,7 +119,13 @@ async function steps() {
   eq('a long name is refused', [scene(), text('.name-count'), doc.querySelector('.name-count').classList.contains('over')], ['name', '11/10', true]);
   press('Escape', 1, field());
   eq('Esc goes back to the title', scene(), 'title');
-  click('New Game'); type('지우'); press('Enter', 1, field());
+  click('New Game'); press('Backspace');
+  eq('Backspace skips a story scene', scene(), 'name');
+  type('지우'); press('Enter', 1, field());
+  eq('after the name the lantern wakes, using your name', [scene(), G.main.scenes.scene.id], ['story', 'lantern']);
+  press('Enter');
+  eq('your name is in the scene', text('.dialogue-text').startsWith('지우.'), true);
+  press('Backspace');
   eq('a Korean name leads to the starter choice', [scene(), all('.starter-card strong').map((e) => e.textContent)], ['starter', ['Dolmoss', 'Origale', 'Patchmere']]);
   eq('nothing is saved before choosing', saved(), null);
   eq('each card has a picture, a description and three moves', all('.starter-card').map((c) => [!!c.querySelector('canvas'), c.querySelector('.desc').textContent.length > 10, c.querySelectorAll('li').length]), [[true, true, 3], [true, true, 3], [true, true, 3]]);
@@ -127,6 +138,9 @@ async function steps() {
   eq('Backspace goes back to the cards', all('.starter-card').length, 3);
   press('Enter'); press('Enter');
   eq('confirming starts the game', [scene(), text('.town-title')], ['town', 'Waylight Square · 지우']);
+  eq('a welcome scene plays in the square', [!!doc.querySelector('.plaza-scene .dialogue'), text('.dialogue-name')], [true, 'Isolde']);
+  press('Backspace');
+  eq('and is remembered as seen', [!!doc.querySelector('.plaza-scene'), saved().story.queue], [false, []]);
   eq('the team is just the starter', [saved().roster.members.map((m) => m.species), saved().roster.team], [['origale'], [1]]);
 
   // ---- the Lantern House (you start on its rug) ----
@@ -316,9 +330,12 @@ async function dungeonSteps() {
   press('Enter');
   eq('the safe choice is focused and keeps the save', [all('.title-button').length, saved().name], [4, '지우']);
   click('New Game'); click(T('title.confirmYes'));
+  press('Backspace');
   press('Enter', 1, doc.querySelector('.name-input'));
+  press('Backspace');
   eq('the old save is still there while choosing', saved().name, '지우');
   press('Enter'); press('Enter');
+  press('Backspace');
   eq('an empty name uses the default', [scene(), text('.town-title'), saved().name, saved().runCount], ['town', 'Waylight Square · Keeper', '', 0]);
 }
 
@@ -403,6 +420,7 @@ async function teamSteps() {
   press('Enter');
   eq('an older save asks for a starter, with no penalty', [scene(), G.state.inventory.wallet, G.state.name], ['starter', old.inventory.wallet, old.name]);
   press('Enter'); press('Enter');
+  press('Backspace');
   eq('and then continues in the square', [scene(), saved().v, saved().roster.members.length], ['town', 3, 1]);
 }
 
@@ -468,7 +486,8 @@ async function dungeonThemeSteps() {
   const dungeon = () => G.main.scenes.scene;
   localStorage.removeItem('oblivion.save');
   await boot();
-  click('New Game'); press('Enter', 1, doc.querySelector('.name-input')); press('Enter'); press('Enter');
+  quickStart();
+  G.state.story = { act: 4, queue: [] };   // every dungeon open
 
   // accepting a job points the Threshold at its dungeon
   G.main.scenes.go('town', { pos: { x: 9, y: 8 } });
@@ -517,7 +536,7 @@ async function phaseSixSteps() {
   const board = () => G.state.board;
   localStorage.removeItem('oblivion.save');
   await boot();
-  click('New Game'); press('Enter', 1, doc.querySelector('.name-input')); press('Enter'); press('Enter');
+  quickStart();
   const settings = await win.eval("import('/core/settings.js')");
   settings.updateSettings({ textSpeed: 'slow', lang: 'en' });
 
@@ -620,6 +639,125 @@ async function phaseSixSteps() {
   eq('all of it is saved', [saved().roster.departed.length, saved().board.rank], [1, 15]);
 }
 
+async function phaseSevenSteps() {
+  const dungeon = () => G.main.scenes.scene;
+  localStorage.removeItem('oblivion.save');
+  await boot();
+  quickStart();
+  const settings = await win.eval("import('/core/settings.js')");
+  settings.updateSettings({ lang: 'en', textSpeed: 'fast' });
+
+  const board = () => { G.main.scenes.go('town', { pos: { x: 9, y: 8 } }); press('Enter'); return all('.menu-panel .list button').map((b) => b.textContent); };
+  let jobs = board();
+  eq('at the start: the story job first, and one job in the only open dungeon', [jobs.length, jobs[0].startsWith('★ Story: Reopen the oil sluice')], [2, true]);
+  eq('ordinary jobs quote the asker', /“.+”/.test((all('.menu-panel .list button')[1].dispatchEvent(new win.MouseEvent('mouseenter')), text('.job-detail .plea'))), true);
+  press('Backspace');
+  G.main.scenes.go('prep');
+  eq('only the Undercroft is open', [text('.dest-title'), all('button.dest-row')[0].textContent.includes('◀▶')], ['Blackwater Undercroft · 3 floors', false]);
+
+  // play the story job for the current act: succeed, or be defeated
+  const playStory = async (win_) => {
+    board(); all('.menu-panel .list button')[0].click(); press('Backspace');
+    G.main.scenes.go('prep'); click(T('prep.enter'));
+    await waitFor(() => scene() === 'dungeon', 'the story dungeon');
+    const run = dungeon().run;
+    run.enemies = []; run.items = []; run.traps = []; run.dark = []; run.openSpots = 0;
+    if (win_) {
+      run.floor = run.cfg.floors; run.targetTaken = true; run.target = null;
+      const x = run.player.x + 1, y = run.player.y;
+      run.map.tiles[y * run.map.w + x] = 1; run.map.stairs = { x, y };
+      press('ArrowRight');
+    } else {
+      run.team.forEach((m, i) => { if (i !== run.active) { m.fainted = true; } });
+      run.inventory = { ...run.inventory, satchel: run.inventory.satchel.map(() => null) };
+      run.team[run.active].hp = 1; run.team[run.active].sanity = 0;
+      press('Space');
+    }
+    return run.dungeon;
+  };
+  const readScene = async () => {
+    const said = [];
+    for (let i = 0; i < 60 && doc.querySelector('.dialogue'); i++) {
+      press('Enter');
+      if (!doc.querySelector('.dialogue')) break;
+      said.push(text('.dialogue-name') + '|' + text('.dialogue-text'));
+      press('Enter'); await sleep(3);
+    }
+    return said;
+  };
+
+  // a failed story job
+  await playStory(false);
+  eq('defeat in a story job plays its own scene', [scene(), G.state.job, G.state.story.act], ['taken', 'story', 1]);
+  await readScene();
+  eq('Results say the story job is still there', [scene(), text('.results').includes(T('results.storyStays'))], ['results', true]);
+  press('Enter');
+
+  // act 1
+  eq('the first story dungeon', await playStory(true), 'blackwater_undercroft');
+  eq('success moves the story on', [scene(), text('.results').includes(T('results.storyDone')), saved().story.act, saved().job], ['results', true, 2, null]);
+  press('Enter');
+  eq('a plaza scene plays between acts', [scene(), !!doc.querySelector('.plaza-scene .dialogue')], ['town', true]);
+  let said = await readScene();
+  eq('it finds the V shard and opens the library', [said.some((x) => x.includes('V.')), said.some((x) => x.includes('Mutterstacks is open'))], [true, true]);
+  // a companion joined as the first successful job, after the story scene
+  eq('then the new companion appears', !!doc.querySelector('.join-panel'), true);
+  press('Enter');
+  eq('the scene is not repeated', [saved().story.queue, saved().roster.pendingJoin], [[], []]);
+
+  // act 2
+  eq('the second story dungeon', await playStory(true), 'mutterstacks');
+  press('Enter');
+  said = await readScene();
+  eq('act 2 scene: Maud names Vesper and asks you by name', [said.some((x) => x.startsWith('Maud|') && x.includes('Vesper')), said.some((x) => x.includes('Keeper,'))], [true, true]);
+  if (doc.querySelector('.join-panel')) press('Enter');
+
+  // act 3 and the ending
+  eq('the third story dungeon', await playStory(true), 'gloaming_carnival');
+  eq('the ending plays right after the last story job', [scene(), G.main.scenes.scene.id], ['story', 'ending']);
+  said = await readScene();
+  eq('Vesper has a portrait and the Forgotten fall still', [said.some((x) => x.startsWith('Vesper|')), said.some((x) => x.includes('fall still'))], [true, true]);
+  eq('then Results', scene(), 'results');
+  press('Enter');
+  said = await readScene();
+  eq('the epilogue plays in the square', [said.some((x) => x.includes('lamps of Waylight Square come back')), saved().story.act, saved().story.queue], [true, 4, []]);
+  jobs = board();
+  eq('afterwards: ordinary jobs in all three dungeons, no story job', [jobs.length, jobs.some((x) => x.includes('Story'))], [3, false]);
+  press('Backspace');
+
+  // ---- visitors from Farlamp ----
+  const roster = await win.eval("import('/systems/roster.js')");
+  let r = roster.addRecruit(G.state.roster, 'sobwing').roster;
+  const id = r.nextId - 1;
+  r = roster.rename(r, id, 'Dewdrop').roster;
+  G.state.roster = roster.release(r, id).roster;
+  G.state.visitors = [id];
+  G.main.scenes.go('town', { pos: { x: 2, y: 12 } });
+  const town = G.main.scenes.scene;
+  const v = town.visitors.list[0];
+  const spots = await win.eval("import('/ui/visitors.js')");
+  eq('a visitor is in the square, away from places and your rug', [town.visitors.list.length, spots.visitorSpot(v.x, v.y)], [1, true]);
+  let blocked = 0;
+  for (let i = 0; i < 400; i++) { town.visitors.wander({ x: 0, y: 0 }); if (!spots.visitorSpot(v.x, v.y)) blocked++; }
+  eq('it strolls, but never to a place or your rug', blocked, 0);
+  // an open spot far from every place, so only the visitor is in reach (spots are otherwise random)
+  G.main.scenes.go('town', { pos: { x: 5, y: 9 } });
+  const again = G.main.scenes.scene.visitors.list[0];
+  Object.assign(again, { x: 7, y: 9 });
+  press('ArrowRight');   // one step to (6, 9), right beside it
+  eq('you can talk to it by the name you gave it', text('.town-prompt'), 'Enter: talk to Dewdrop');
+  press('Enter');
+  press('Enter');
+  eq('it speaks about Farlamp, with a portrait', [text('.dialogue-name'), text('.dialogue-text').includes('Farlamp') || text('.dialogue-text').length > 20, !!doc.querySelector('.dialogue-face canvas')], ['Dewdrop', true, true]);
+  press('Enter');
+  eq('then you are back in the square', [!!doc.querySelector('.dialogue'), controls().textContent], [false, T('town.hint')]);
+  eq('it cannot rejoin', G.state.roster.members.some((m) => m.id === id), false);
+  eq('no raw text keys', rawKeys(), []);
+  G.main.scenes.go('prep'); click(T('prep.enter'));
+  await waitFor(() => scene() === 'dungeon', 'setting out');
+  eq('visitors leave when you set out', [G.state.visitors, saved().visitors], [[], []]);
+}
+
 try {
   await steps();
   await dungeonSteps();
@@ -627,6 +765,7 @@ try {
   await sanitySteps();
   await dungeonThemeSteps();
   await phaseSixSteps();
+  await phaseSevenSteps();
   eq('no script errors in the game', errors, []);
 } catch (e) {
   failN++; lines.push('ERROR ' + e.message + '\n' + (e.stack || ''));
