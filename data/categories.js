@@ -8,6 +8,8 @@ export const CATEGORY_STYLE = Object.freeze({
   healing:   Object.freeze({ color: '#ff8fa3', shape: 'plus' }),
   focus:     Object.freeze({ color: '#6cc6ff', shape: 'diamond' }),
   revive:    Object.freeze({ color: '#ffe08a', shape: 'square' }),
+  sanity:    Object.freeze({ color: '#c4a8ff', shape: 'ring' }),
+  ward:      Object.freeze({ color: '#8fe0a8', shape: 'star' }),
   tactical:  Object.freeze({ color: '#ff9f68', shape: 'triangle' }),
   valuables: Object.freeze({ color: '#f2d36b', shape: 'hexagon' })
 });

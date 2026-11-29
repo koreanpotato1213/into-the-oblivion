@@ -28,6 +28,8 @@ export const SFX = Object.freeze({
   blast:   [noise(3000, 60, 0.45, 0, 1), tone('sawtooth', 110, 36, 0.4, 0, 0.8)],
   sleep:   [tone('sine', 659, 440, 0.2, 0, 0.6), tone('sine', 523, 330, 0.24, 0.18, 0.6), tone('sine', 392, 247, 0.34, 0.38, 0.5)],
   // dungeon events
+  pop:     [tone('sine', 900, 200, 0.12, 0, 0.5), noise(3000, 900, 0.08, 0.02, 0.3)],
+  dread:   [tone('sine', 220, 208, 0.6, 0, 0.6), tone('sine', 233, 220, 0.6, 0.04, 0.5)],
   dart:    [noise(800, 5000, 0.1, 0, 0.4), tone('triangle', 700, 1400, 0.1, 0, 0.5)],
   room:    [tone('sine', 150, 300, 0.3, 0, 0.8), noise(200, 1800, 0.34, 0, 0.4), tone('triangle', 450, 225, 0.28, 0.06, 0.35)],
   buff:    [tone('sine', 392, 494, 0.12, 0, 0.7), tone('sine', 494, 659, 0.16, 0.1, 0.6)],

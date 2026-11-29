@@ -201,3 +201,7 @@ a script that builds the itch.io zip; telemetry timestamps.
   range preview, Shift+arrows, wild monsters use their own moves with limited Focus (the six natives replace the placeholders).
   **Open for the user:** difficulty rose sharply (D-078); AI recommends option D (3-6 enemies, wild HP and damage x0.4).
   `tests/sim.html` takes `?wd= &wh= &emin= &emax=` for what-if runs. **Waiting for "go"** (and the balance choice).
+- **Balance option D chosen** (D-079); Phase 3 committed `6c35882`, pushed, `/dist` rebuilt and checked.
+- **Phase 4 built (D-081 to D-084):** Sanity and four hallucinations (`systems/mind.js`), following camera, minimap, UI fog, five new
+  items. Test note: headless Edge draws very few frames, so `ui.html` asks the game to draw during the fog checks. **Waiting for
+  "go"**: then commit "Phase 4: ...", push, rebuild `/dist`, start Phase 5 (three themed dungeons). `/dist` still holds Phase 3.

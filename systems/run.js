@@ -2,7 +2,7 @@
 // Every player action that spends a turn is followed by the enemy phase, then the death check.
 //   act(run, { type: 'move', dir } | 'face', dir | 'skill', index | 'wait' | 'swap', to | 'use' | 'drop' | 'throw')
 // run.outcome becomes 'defeat' | 'cleared' | 'escaped' when the run ends.
-// (Hunger was removed; Sanity arrives in its own phase.)
+// Sanity drains and hallucinations are in mind.js.
 
 import { BALANCE } from '../data/balance.js';
 import { ITEM_BY_ID } from '../data/items.js';
@@ -13,6 +13,7 @@ import * as combat from './combat.js';
 import * as ai from './ai.js';
 import * as itemfx from './itemfx.js';
 import * as inv from './inventory.js';
+import * as mind from './mind.js';
 import { createTeam, lead, swapTo, benchRecovery, replaceFainted, tickBuffs } from './team.js';
 
 // The RNG for run number `runIndex` of a saved game: game seed + run number, and nothing else.
@@ -27,7 +28,9 @@ export function createRun({ rng, inventory, party, job = null, cfg = BALANCE.dun
     cfg, rng, inventory, job,
     team: createTeam(party), active: 0,
     floor: 0, turn: 0, kills: 0,
-    rolls: 0,             // dice used so far (Multi-hit counts)
+    rolls: 0,             // dice used so far (Multi-hit counts, hallucinations)
+    wards: { firefly: 0, stopples: 0, pinFloor: 0 },   // protection from items
+    phantoms: mind.createPhantoms(), warp: null,
     targetTaken: false, outcome: null, cause: null, lastDamage: null,
     log: [],
     events: [],           // feedback events for the UI (see log.js emit)
@@ -47,6 +50,8 @@ export function startFloor(run, n) {
   run.enemies = spawn.enemies;
   run.items = spawn.items;
   run.target = spawn.target;
+  run.phantoms = mind.createPhantoms();   // illusions do not follow you down the stairs
+  run.warp = null;
   run.player.x = run.map.start.x;
   run.player.y = run.map.start.y;
   run.seen = new Uint8Array(run.map.w * run.map.h);
@@ -73,7 +78,8 @@ function move(run, dir) {
   p.facing = dir;
   const [dx, dy] = DIRS[dir];
   const nx = p.x + dx, ny = p.y + dy;
-  if (!isFloor(run.map, nx, ny) || combat.enemyAt(run, nx, ny)) return { ok: true, turn: false }; // just turns to face
+  // just turns to face (a fake monster blocks exactly like a real one)
+  if (!isFloor(run.map, nx, ny) || combat.targetAt(run, nx, ny)) return { ok: true, turn: false };
   p.x = nx; p.y = ny;
   reveal(run);
   emit(run, 'move');
@@ -99,6 +105,8 @@ function move(run, dir) {
     }
   }
 
+  if (!floorItem) mind.touchPhantomItem(run, nx, ny);
+
   if (nx === run.map.stairs.x && ny === run.map.stairs.y) {
     if (run.floor < run.cfg.floors) { startFloor(run, run.floor + 1); emit(run, 'stairs'); }
     else if (run.targetTaken) { run.outcome = 'cleared'; log(run, 'log.cleared'); emit(run, 'cleared'); }
@@ -120,7 +128,7 @@ function checkDeath(run) {
     emit(run, 'revive');
     return;
   }
-  if (replaceFainted(run)) return;
+  if (replaceFainted(run)) { mind.teammateFainted(run); return; }
   run.outcome = 'defeat';
   run.cause = run.lastDamage;
   log(run, 'log.defeat');
@@ -131,8 +139,15 @@ function checkDeath(run) {
 function endTurn(run) {
   run.turn++;
   ai.enemyPhase(run);
+  mind.sanityTurn(run);
   checkDeath(run);
-  if (!run.outcome) { benchRecovery(run); tickBuffs(run); }
+  if (run.outcome) return;
+  benchRecovery(run);
+  tickBuffs(run);
+  if (run.wards.firefly > 0) run.wards.firefly--;
+  if (run.wards.stopples > 0) run.wards.stopples--;
+  mind.updateHallucinations(run);
+  mind.noticeSanity(run);
 }
 
 export function act(run, a) {

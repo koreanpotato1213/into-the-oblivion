@@ -5,6 +5,7 @@ import { MOVES } from '../data/moves.js';
 import { SPECIES_BY_ID } from '../data/species.js';
 import { moveTiles } from './targeting.js';
 import { log, emit } from './log.js';
+import { phantomEnemyAt, popPhantom } from './mind.js';
 import { lead, who, statOf } from './team.js';
 
 const R = BALANCE.moveRules;
@@ -29,7 +30,15 @@ function rollHits(run) {
   return rng.int(R.multiHits.min, R.multiHits.max);
 }
 
+// Whatever appears to stand there, real or not. They cannot be told apart.
+export function targetAt(run, x, y) {
+  return enemyAt(run, x, y) || phantomEnemyAt(run, x, y);
+}
+
+export const isPhantom = (run, target) => run.phantoms.enemies.includes(target);
+
 export function damageEnemy(run, enemy, amount) {
+  if (isPhantom(run, enemy)) { popPhantom(run, enemy); return; }
   enemy.hp -= amount;
   log(run, 'log.hit', { enemyKey: 'species.' + enemy.type, n: amount });
   emit(run, 'hit');
@@ -43,7 +52,7 @@ export function damageEnemy(run, enemy, amount) {
 
 // The tiles a move of the companion on the field would cover right now (also used for the preview).
 export function previewTiles(run, moveId) {
-  return moveTiles(run.map, run.player, run.player.facing, MOVES[moveId].category, (x, y) => !!enemyAt(run, x, y));
+  return moveTiles(run.map, run.player, run.player.facing, MOVES[moveId].category, (x, y) => !!targetAt(run, x, y));
 }
 
 function useStatus(run, member, moveId) {
@@ -85,10 +94,11 @@ export function useMove(run, index) {
 
   emit(run, SOUND[move.category]);
   const tiles = previewTiles(run, moveId);
-  const targets = tiles.map((t) => enemyAt(run, t.x, t.y)).filter(Boolean);
+  const targets = tiles.map((t) => targetAt(run, t.x, t.y)).filter(Boolean);
   if (!targets.length) log(run, 'log.whiff', { moveKey: 'move.' + moveId });
   const power = statOf(member, 'power');
   for (const enemy of targets) {
+    if (isPhantom(run, enemy)) { popPhantom(run, enemy); continue; }   // the turn and Focus are lost
     const dmg = hitDamage(move, power, SPECIES_BY_ID[enemy.type].guard);
     const hits = move.category === 'multi' ? rollHits(run) : 1;
     if (move.category === 'multi') log(run, 'log.hits', { n: hits });

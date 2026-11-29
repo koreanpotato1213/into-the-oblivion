@@ -5,9 +5,11 @@
 import { ITEM_BY_ID } from '../data/items.js';
 import { MOVES } from '../data/moves.js';
 import { DIRS, isFloor, roomIndexAt } from './grid.js';
-import { enemyAt, damageEnemy } from './combat.js';
+import { targetAt, damageEnemy } from './combat.js';
 import { log, emit } from './log.js';
-import { lead } from './team.js';
+import { lead, who } from './team.js';
+import { updateHallucinations } from './mind.js';
+import { BALANCE } from '../data/balance.js';
 import * as inv from './inventory.js';
 
 const itemKey = (id) => 'item.' + id;
@@ -52,6 +54,24 @@ export function useItem(run, slot, opts = {}) {
       emit(run, 'focus');
       return { ok: true, turn: true };
     }
+    case 'restoreSanity': {
+      const before = m.sanity;
+      m.sanity = Math.min(BALANCE.team.sanityMax, m.sanity + fx.amount);
+      consume(run, slot);
+      log(run, 'log.sanity', { itemKey: itemKey(id), who: who(m), n: m.sanity - before });
+      emit(run, 'heal');
+      updateHallucinations(run);
+      return { ok: true, turn: true };
+    }
+    case 'ward': {
+      // protection against fear events; the dungeons that have them come with the themed dungeons
+      if (fx.ward === 'pin') run.wards.pinFloor = run.floor;
+      else run.wards[fx.ward] = fx.turns;
+      consume(run, slot);
+      log(run, 'log.ward.' + fx.ward, { itemKey: itemKey(id), n: fx.turns });
+      emit(run, 'buff');
+      return { ok: true, turn: true };
+    }
     case 'autoRevive':
       log(run, 'log.reviveHint', { itemKey: itemKey(id) });
       emit(run, 'error');
@@ -65,7 +85,7 @@ export function useItem(run, slot, opts = {}) {
     case 'damageFront': {
       consume(run, slot);
       const [dx, dy] = DIRS[p.facing];
-      const target = enemyAt(run, p.x + dx * fx.range, p.y + dy * fx.range);
+      const target = targetAt(run, p.x + dx * fx.range, p.y + dy * fx.range);
       emit(run, 'blast');
       if (target) { log(run, 'log.blast', { itemKey: itemKey(id) }); damageEnemy(run, target, fx.damage); } else log(run, 'log.blastMiss', { itemKey: itemKey(id) });
       return { ok: true, turn: true };
@@ -116,7 +136,7 @@ export function throwItem(run, slot) {
     const x = p.x + dx * i, y = p.y + dy * i;
     if (!isFloor(run.map, x, y)) break;
     path.push({ x, y });
-    hit = enemyAt(run, x, y);
+    hit = targetAt(run, x, y);
     if (hit) break;
   }
 

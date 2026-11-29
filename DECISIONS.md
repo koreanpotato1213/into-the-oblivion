@@ -667,6 +667,43 @@ Entries above belong to the "Pack & Delve" A/B prototype and are kept as history
 - **Alternatives:** A keep the design's starting numbers; B fewer enemies only; C weaker wild monsters only.
 - **Decided by:** User ("go with D"), on the AI's recommendation. Phase 3 is approved with this change.
 
+### D-080: Phase 3 committed and pushed
+- **Date:** 2026-11-30
+- **Decision:** Commit `6c35882` pushed to the private repository; `/dist` (73 files) rebuilt and checked on its own server.
+
+### D-081: Phase 4: how Sanity works in detail
+- **Date:** 2026-11-30
+- **Decision:** Only the companion on the field drains (1 every 4 turns). Nerve shrinks every loss, fractions carried over. A faint
+  costs every other companion 25 (before Nerve); an Ember Knot prevents the faint and the loss. At 0 the one on the field loses 2 HP
+  a turn. The team is full again at each entry. Cards and the log name the stage in words (Uneasy, Shaken, Lost, Fading, Forgotten).
+- **Decided by:** AI (rules and numbers from DESIGN.md section 8).
+
+### D-082: Phase 4: what the hallucinations do
+- **Date:** 2026-11-30
+- **Decision:** All follow the companion on the field, come from the run seed, and are cleared when a calmer one takes over or on a
+  new floor. **Fake items** are extra ones (real loot is never taken): half vanish, half are a trap for 5 HP. **Fake monsters** look
+  like real ones, drift closer, never hurt you, block movement, stop Line moves and pop when hit by a move or item. Real things
+  walking onto an illusion end it. **Minimap:** blocks of rows slide sideways and the stairs mark can sit in the wrong room.
+  **UI fog:** dark edges; about every 3 seconds the team panel and move bar read wrong for under half a second. The Satchel and all
+  menus are never altered. "Reduce distortion" (or the system's reduced-motion setting) gives still edges and a steady warning.
+- **Alternatives:** Turn real floor items into fakes; fake monsters that appear to attack.
+- **Decided by:** AI. Limits and timings are in `balance.js`.
+
+### D-083: Phase 4: new items, camera and minimap
+- **Date:** 2026-11-30
+- **Decision:** Hearth Brew, Keepsake Locket, Firefly Jar, Wax Stopples and Steadfast Pin are sold, can go in presets, and the two
+  drinks can be found on floors. The three wards start their protection but **have nothing to protect against until Phase 5**
+  (dark rooms, whispers, the Forgotten); their messages say so. Starting storage is unchanged. 48px tiles with a following camera;
+  the minimap (explored floor, stairs once seen, you; no monsters) sits top right. A Phase 3 suspended run is dropped without penalty.
+- **Decided by:** AI (D5 and the items were approved).
+
+### D-084: Phase 4 balance as measured (no numbers changed)
+- **Date:** 2026-11-30
+- **Finding** (`tests/sim.html?n=100`; n=200 now exceeds the test runner's time limit): lone starter with no items clears 20-39%,
+  with the starting items 56-80%; full team 93-100%. Solo with healing: fake items reached in 99-100% of runs, fake monsters
+  57-84%, minimap 1-9%, UI fog 0-1%. With drain alone, the two worst effects are rarely seen in this 3-floor dungeon; the sharp
+  fear events and longer dungeons of Phase 5 will push Sanity lower.
+- **Status:** Open for Phase 5.
 ## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
 
 These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.

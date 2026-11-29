@@ -119,6 +119,19 @@ export const BALANCE = {
     lullaby_hum: { sanitySelf: 15, sanityBench: 8 }
   },
 
+  // Sanity: the one on the field slowly loses it; low Sanity makes the dungeon lie to you.
+  sanity: {
+    drainEvery: 4,            // the companion on the field loses drainAmount every this many turns
+    drainAmount: 1,           // (Nerve makes every loss that much % smaller)
+    faintLoss: 25,            // the others lose this when a teammate faints
+    zeroHpLoss: 2,            // HP lost each turn at 0 Sanity
+    // at or below each value another hallucination is added (they stack)
+    thresholds: { items: 70, enemies: 55, minimap: 40, fog: 25 },
+    phantomItems: { every: 12, max: 3, trapChance: 0.5, trapDamage: 5 },   // fake items: vanish, or a trap
+    phantomEnemies: { every: 10, max: 3, minDistance: 3 },                 // fake monsters: pop when hit
+    warp: { rowShift: 3 }     // minimap distortion: rows slide up to this many minimap tiles
+  },
+
   // Job Board: floor and money reward (the valuable reward is set in jobs.js).
   jobs: {
     lost_compass: { floor: 3, money: 200 },
@@ -157,7 +170,8 @@ export const BALANCE = {
     // Floor loot weights (itemId: weight)
     lootWeights: {
       mending_paste: 14, keen_drop: 8, keen_flask: 3, ember_knot: 3, home_thread: 4,
-      flashpowder_twist: 8, nodding_powder: 5, sling_pebble: 10, faded_crownpiece: 5, starglass_shard: 2
+      flashpowder_twist: 8, nodding_powder: 5, sling_pebble: 10, faded_crownpiece: 5, starglass_shard: 2,
+      hearth_brew: 9, keepsake_locket: 2
     }
   },
 
@@ -182,8 +196,11 @@ export const BALANCE = {
 
   // Feedback (screen shake, flashing messages)
   feedback: {
+    fogEveryMs: 3200,         // at very low Sanity the numbers lie briefly this often
+    fogGlitchMs: 450,         // ...for this long, then show the truth again
     shakePx: 5,               // screen shake size when you take damage
     shakeMs: 240,             // screen shake duration
+    minimapScale: 4,          // minimap pixels per dungeon tile
     fullFlashMs: 1400,        // how long "Satchel full" flashes on the map
     tipMs: 12000              // a first-time tip fades after this long (or on the next key press after 3 s)
   },
@@ -212,6 +229,12 @@ export const BALANCE = {
     nodding_powder:    { buy: 150,  sell: 75,  sleepTurns: 5 },
     sling_pebble:      { buy: 20,   sell: 10,  damage: 10, range: 5 },
     faded_crownpiece:  { buy: null, sell: 300 },
-    starglass_shard:   { buy: null, sell: 800 }
+    starglass_shard:   { buy: null, sell: 800 },
+    // Sanity and counter items
+    hearth_brew:       { buy: 60,   sell: 30,  sanity: 25 },
+    keepsake_locket:   { buy: 220,  sell: 110, sanity: 60 },
+    firefly_jar:       { buy: 70,   sell: 35,  wardTurns: 30 },         // against dark rooms
+    wax_stopples:      { buy: 70,   sell: 35,  wardTurns: 40 },         // against whispers
+    steadfast_pin:     { buy: 90,   sell: 45 }                          // this floor, against the Forgotten
   }
 };

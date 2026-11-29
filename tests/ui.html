@@ -401,10 +401,69 @@ async function teamSteps() {
   eq('and then continues in the square', [scene(), saved().v, saved().roster.members.length], ['town', 2, 1]);
 }
 
+async function sanitySteps() {
+  const dungeon = () => G.main.scenes.scene;
+  const panel = () => text('.team') + text('.move-hud');
+  const pause = (ms) => sleep(ms);
+
+  G.state.inventory = { ...G.state.inventory, wallet: 2000 };
+  G.main.scenes.go('town', { pos: { x: 15, y: 4 } });
+  press('Enter');
+  eq('the shop sells the Sanity and ward items', ['Hearth Brew', 'Keepsake Locket', 'Firefly Jar', 'Wax Stopples', 'Steadfast Pin'].map((n) => !!button(n)), [true, true, true, true, true]);
+  click('Hearth Brew');
+  press('Backspace');
+
+  G.main.scenes.go('prep'); click(T('prep.enter'));
+  await waitFor(() => scene() === 'dungeon', 'the dungeon');
+  const run = dungeon().run;
+  run.enemies = [];
+  // a headless browser draws very few frames, so the test asks for them itself
+  const frames = setInterval(() => G.main.scenes.render(), 40);
+  await waitFor(() => dungeon().camera, 'a drawn frame');
+  eq('the camera follows the companion', (() => { const c = dungeon().camera || { x: -1, y: -1 }; return [c.x >= 0 && c.x <= run.map.w * 48 - 800, c.y >= 0 && c.y <= run.map.h * 48 - 560]; })(), [true, true]);
+
+  run.team[0].sanity = 69; press('Space');
+  eq('first threshold: a word on the card and a warning in the log', [text('.member.active').includes(T('sanity.state.1')), text('.dlog').includes('uneasy')], [true, true]);
+
+  // an earlier settings test left "Reduce distortion" on: turn it off to see the false readings
+  (await win.eval("import('/core/settings.js')")).updateSettings({ reduceDistortion: false });
+  run.team[0].sanity = 20; press('Space');
+  const truth = panel();
+  await waitFor(() => panel() !== truth, 'a false reading');
+  eq('very low Sanity: the dungeon panels briefly read wrong', panel() !== truth, true);
+  eq('hidden values stay true during a false reading', [run.team[0].hp, run.team[0].focus[run.team[0].moves[0]]], [run.team[0].maxHp, 16]);
+  await waitFor(() => panel() === truth, 'the truth again');
+  eq('then the truth returns', panel() === truth, true);
+  press('KeyI');
+  const satchelText = text('.menu-panel');
+  await pause(4200);
+  eq('the Satchel always shows the truth', [text('.menu-panel') === satchelText, satchelText.includes('Hearth Brew'), panel() === truth], [true, true, true]);
+  click('Hearth Brew'); click(T('tbmenu.use'));
+  eq('Hearth Brew restores Sanity', [run.team[0].sanity > 20, !!doc.querySelector('.menu-panel')], [true, false]);
+
+  // Reduce distortion: nothing flickers
+  press('Escape'); click('Settings');
+  setting('Reduce distortion').querySelectorAll('.pm')[1].click();
+  const wasOn = setting('Reduce distortion').querySelector('.value').textContent;
+  press('Escape');
+  run.team[0].sanity = 10; press('Space');
+  const steady = panel();
+  let changed = false;
+  for (let i = 0; i < 40; i++) { await pause(200); if (panel() !== steady) changed = true; }
+  eq('reduce distortion: no false readings', [wasOn, changed, doc.getElementById('stage').classList.contains('reduce-distortion')], ['On', false, true]);
+
+  run.team[0].sanity = 0; run.team[0].hp = 2; run.team.forEach((m, i) => { if (i) { m.fainted = true; m.hp = 0; } });
+  run.inventory = { ...run.inventory, satchel: run.inventory.satchel.map(() => null) };
+  press('Space');
+  eq('losing to 0 Sanity says so on Results', [scene(), text('.results').includes(T('results.cause.sanity'))], ['results', true]);
+  clearInterval(frames);
+}
+
 try {
   await steps();
   await dungeonSteps();
   await teamSteps();
+  await sanitySteps();
   eq('no script errors in the game', errors, []);
 } catch (e) {
   failN++; lines.push('ERROR ' + e.message + '\n' + (e.stack || ''));

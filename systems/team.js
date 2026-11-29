@@ -25,6 +25,8 @@ export function createTeam(party) {
     moves: knownMoves(m.species),
     focus: Object.fromEntries(knownMoves(m.species).map((id) => [id, MOVES[id].maxFocus])),
     buffs: {},                // { power|guard: { amount, turns } }
+    dread: 0,                 // Sanity loss carried over (hundredths), see mind.js
+    warned: 0,                // the lowest Sanity stage already announced
     fainted: false
   }));
 }

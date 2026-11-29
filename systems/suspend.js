@@ -3,7 +3,7 @@
 
 import { Rng } from '../core/rng.js';
 
-export const SUSPEND_VERSION = 3;   // raised whenever a saved run's shape changes
+export const SUSPEND_VERSION = 4;   // raised whenever a saved run's shape changes
 
 const toBits = (arr) => Array.from(arr).join('');
 const fromBits = (str) => Uint8Array.from(str, (ch) => Number(ch));
@@ -25,7 +25,7 @@ export function serializeRun(run) {
 
 // Throws if the data is not a usable run.
 export function deserializeRun(data, { cfg, jobById }) {
-  const ok = data && data.v === SUSPEND_VERSION && Array.isArray(data.team) && data.team.length > 0 && !!data.team[data.active] && data.map && data.player && data.inventory && data.rng
+  const ok = data && data.v === SUSPEND_VERSION && Array.isArray(data.team) && data.team.length > 0 && !!data.team[data.active] && !!data.phantoms && !!data.wards && data.map && data.player && data.inventory && data.rng
     && typeof data.map.tiles === 'string' && data.map.tiles.length === data.map.w * data.map.h
     && typeof data.seen === 'string' && data.seen.length === data.map.tiles.length
     && Array.isArray(data.inventory.satchel) && Array.isArray(data.enemies) && Array.isArray(data.items);

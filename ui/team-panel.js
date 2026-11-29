@@ -6,6 +6,7 @@ import { t } from '../core/i18n.js';
 import { BALANCE } from '../data/balance.js';
 import { spriteElement } from './sprite.js';
 import { memberLabel } from './member-label.js';
+import { stageLevel } from '../systems/mind.js';
 
 function meter(cls) {
   const value = h('span', { class: 'mono' });
@@ -34,7 +35,9 @@ export function teamPanel(run) {
       const buffs = Object.entries(m.buffs).map(([stat, b]) => t('dungeon.buff.' + stat, { n: b.amount, turns: b.turns }));
       c.tag.textContent = [m.fainted ? t('dungeon.fainted') : active ? t('dungeon.onField') : t('dungeon.benched'), ...buffs].join(' · ');
       c.hp.set(m.hp, m.maxHp, t('dungeon.hpValue', { cur: m.hp, max: m.maxHp }));
-      c.sanity.set(m.sanity, BALANCE.team.sanityMax, t('dungeon.sanityValue', { cur: m.sanity }));
+      const level = stageLevel(m.sanity);
+      c.sanity.set(m.sanity, BALANCE.team.sanityMax, t('dungeon.sanityValue', { cur: m.sanity }) + (level ? ' · ' + t('sanity.state.' + level) : ''));
+      c.el.classList.toggle('uneasy', level > 0);
       c.focus.textContent = t('dungeon.focusSummary', { list: m.moves.map((id) => m.focus[id]).join(' · ') });
       c.focus.classList.toggle('empty', m.moves.every((id) => m.focus[id] === 0));
     });

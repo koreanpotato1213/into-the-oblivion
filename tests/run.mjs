@@ -29,6 +29,11 @@ import { hitDamage } from '../systems/combat.js';
 import { chooseAttack } from '../systems/ai.js';
 import { createWild } from '../systems/dungeon-gen.js';
 import { statOf } from '../systems/team.js';
+import { loseSanity, updateHallucinations, stageLevel, affects } from '../systems/mind.js';
+import { targetAt } from '../systems/combat.js';
+import { minimapView } from '../ui/minimap.js';
+import { cameraFor } from '../ui/camera.js';
+import { glitchEpisode } from '../ui/mind-fog.js';
 import { compileTrack, noteHz } from '../systems/music.js';
 import { TRACKS, SCENE_MUSIC } from '../data/music.js';
 import { SFX } from '../data/sounds.js';
@@ -87,7 +92,7 @@ const enemy = (run, type, dx, dy, hp) => {
 
 // ======================================================= items and inventory
 test('items: the approved names only, no food, every item has both languages', () => {
-  eq(ITEMS.map((i) => i.name.en), ['Mending Paste', 'Keen Drop', 'Keen Flask', 'Ember Knot', 'Home Thread', 'Flashpowder Twist', 'Nodding Powder', 'Sling Pebble', 'Faded Crownpiece', 'Starglass Shard']);
+  eq(ITEMS.map((i) => i.name.en), ['Mending Paste', 'Keen Drop', 'Keen Flask', 'Ember Knot', 'Hearth Brew', 'Keepsake Locket', 'Firefly Jar', 'Wax Stopples', 'Steadfast Pin', 'Home Thread', 'Flashpowder Twist', 'Nodding Powder', 'Sling Pebble', 'Faded Crownpiece', 'Starglass Shard']);
   ok(ITEMS.every((i) => /[가-힣]/.test(i.name.ko)), 'Korean names');
   ok(!ITEMS.some((i) => i.category === 'food'), 'food was removed with hunger');
 });
@@ -251,8 +256,8 @@ test('dungeon: no hunger; turns, Focus and no free attack', () => {
   const run = quiet();
   ok(!('hunger' in run.player), 'hunger is gone');
   eq([lead(run).hp, lead(run).moves, lead(run).moves.map((m) => lead(run).focus[m])], [70, ['pebble_jab', 'tumbledown', 'brace'], [16, 12, 6]]);
-  for (let i = 0; i < 300; i++) act(run, { type: 'wait' });
-  eq([lead(run).hp, run.outcome], [70, null], 'waiting never hurts');
+  for (let i = 0; i < 100; i++) act(run, { type: 'wait' });
+  eq([lead(run).hp, run.outcome], [70, null], 'waiting does not hurt while Sanity lasts');
   lead(run).focus.pebble_jab = 0;
   const r = skill(run, 'pebble_jab');
   eq([r.ok, r.turn, r.reason], [false, false, 'no_focus']);
@@ -476,6 +481,7 @@ function randomAction(rng) {
 test('suspend save: a restored run behaves exactly like the original (30 runs, incl. later floors)', () => {
   for (let n = 0; n < 30; n++) {
     const original = createRun({ rng: runRng(new Rng('suspend-' + n), 1), inventory: inventory({ satchel: ['mending_paste', 'keen_drop', 'ember_knot', 'nodding_powder', 'sling_pebble'] }), party: TRIO(), job: JOBS[n % 3] });
+    if (n % 2) original.team.forEach((m) => { m.sanity = 35; });
     const rng = new Rng('actions-' + n);
     for (let i = 0; i < 40 && !original.outcome; i++) act(original, randomAction(rng));
     const text = JSON.stringify(serializeRun(original));
@@ -490,7 +496,7 @@ test('suspend save: a restored run behaves exactly like the original (30 runs, i
 });
 
 test('suspend save: damaged data is rejected', () => {
-  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 3 }, { v: 3, team: [] }]) {
+  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 4 }, { v: 4, team: [] }]) {
     let threw = false;
     try { deserializeRun(bad, { cfg: C, jobById: JOB_BY_ID }); } catch (e) { threw = true; }
     ok(threw, 'should throw for ' + JSON.stringify(bad));
@@ -524,7 +530,7 @@ test('save: run in progress without a suspend save counts as a failed run; suspe
   const lost = applyLostRun(entered);
   eq([filled(lost.save.inventory).length, lost.save.inventory.wallet, lost.save.inventory.bank, lost.save.inventory.storage, lost.lost, loadPlan(lost.save)],
     [0, 0, 50, { mending_paste: 2 }, { items: ['keen_drop'], money: 210 }, 'town']);
-  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 3 } })));
+  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 4 } })));
   const stale = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 2 } })));
   eq([stale.suspend, stale.runInProgress, loadPlan(stale)], [null, false, 'town'], 'a run suspended by an older version is dropped without penalty');
   eq(loadPlan(suspended), 'resume');
@@ -685,6 +691,143 @@ test('save: a save from before companions keeps everything and asks for a starte
   const back = parseSave(JSON.stringify(old));
   eq([back.roster, back.runInProgress, back.suspend, loadPlan(back), back.inventory.wallet, back.name], [null, false, null, 'starter', 210, '지우']);
   eq(parseSave(JSON.stringify(snapshot({ ...game(), roster: { members: [] } }))), null, 'a damaged roster is refused');
+});
+
+// ======================================================= Sanity
+const SAN = BALANCE.sanity;
+const calmWait = (run, n) => { for (let i = 0; i < n && !run.outcome; i++) act(run, { type: 'wait' }); };
+
+test('Sanity: only the companion on the field drains; Nerve makes every loss smaller, nothing lost to rounding', () => {
+  const run = quiet([], 'drain', { party: TRIO() });
+  const turns = SAN.drainEvery * 20;
+  calmWait(run, turns);
+  eq(run.team.map((m) => m.sanity), [100 - Math.floor(20 * SAN.drainAmount * (100 - SPECIES_BY_ID.dolmoss.nerve) / 100), 100, 100]);
+  const calm = { species: 'patchmere', sanity: 100, dread: 0 }, jumpy = { species: 'origale', sanity: 100, dread: 0 };
+  for (let i = 0; i < 40; i++) { loseSanity(calm, 1); loseSanity(jumpy, 1); }
+  eq([calm.sanity, jumpy.sanity], [100 - 30, 100 - 38]);
+  loseSanity(calm, 999); eq(calm.sanity, 0, 'never below 0');
+});
+
+test('Sanity: a teammate fainting shakes the others; an Ember Knot prevents that', () => {
+  const run = quiet([], 'shock', { party: TRIO() });
+  enemy(run, 'fraycoil', 1, 0); lead(run).hp = 1;
+  act(run, { type: 'wait' });
+  const drop = (id) => Math.floor(SAN.faintLoss * (100 - SPECIES_BY_ID[id].nerve) / 100);
+  eq([run.team[1].sanity, run.team[2].sanity], [100 - drop('origale'), 100 - drop('patchmere')]);
+  const saved = quiet(['ember_knot'], 'shock', { party: TRIO() });
+  enemy(saved, 'fraycoil', 1, 0); lead(saved).hp = 1;
+  act(saved, { type: 'wait' });
+  eq([saved.team[1].sanity, saved.team[2].sanity], [100, 100]);
+});
+
+test('Sanity: at 0 the companion on the field loses HP every turn, and can fall to it', () => {
+  const run = quiet([], 'zero');
+  lead(run).sanity = 0; lead(run).hp = SAN.zeroHpLoss * 3;
+  act(run, { type: 'wait' });
+  eq(lead(run).hp, SAN.zeroHpLoss * 2);
+  calmWait(run, 2);
+  eq([run.outcome, run.cause], ['defeat', { src: 'sanity' }]);
+});
+
+test('Sanity: thresholds stack in order', () => {
+  const t = SAN.thresholds;
+  eq([100, t.items + 1, t.items, t.enemies, t.minimap, t.fog, 1, 0].map(stageLevel), [0, 0, 1, 2, 3, 4, 4, 5]);
+  eq([affects(t.enemies, 'items'), affects(t.enemies, 'enemies'), affects(t.enemies, 'minimap')], [true, true, false]);
+});
+
+// an open arena with a chosen Sanity, run until illusions appear
+function haunted(sanity, seed = 'haunt', species = 'dolmoss') {
+  const run = arena(species, seed);
+  for (let i = 0; i < 60; i++) { lead(run).sanity = sanity; act(run, { type: 'wait' }); }
+  return run;
+}
+
+test('hallucinations: each appears only at its threshold, within its limit, and never touches real things', () => {
+  const t = SAN.thresholds;
+  const count = (run) => [run.phantoms.items.length > 0, run.phantoms.enemies.length > 0, run.warp !== null];
+  eq(count(haunted(t.items + 5)), [false, false, false]);
+  eq(count(haunted(t.items)), [true, false, false]);
+  eq(count(haunted(t.enemies)), [true, true, false]);
+  const deep = haunted(t.minimap);
+  eq(count(deep), [true, true, true]);
+  ok(deep.phantoms.items.length <= SAN.phantomItems.max && deep.phantoms.enemies.length <= SAN.phantomEnemies.max, 'limits');
+  eq([deep.enemies.length, deep.items.length, deep.kills, lead(deep).hp], [0, 0, 0, 70], 'illusions do no harm by themselves');
+});
+
+test('hallucinations: from the seed, and a calmer companion clears them', () => {
+  const picture2 = (run) => JSON.stringify([run.phantoms, run.warp]);
+  eq(picture2(haunted(20, 'same')), picture2(haunted(20, 'same')));
+  ok(picture2(haunted(20, 'same')) !== picture2(haunted(20, 'other')), 'another seed differs');
+  const run = quiet([], 'calm', { party: TRIO() });
+  run.team[0].sanity = 30;
+  calmWait(run, 36);
+  ok(run.warp !== null, 'warped');
+  act(run, { type: 'swap', to: 1 });
+  eq([run.phantoms.items, run.phantoms.enemies, run.warp], [[], [], null]);
+});
+
+test('fake monsters: look like real ones, are targeted like them, and pop (the turn and Focus are lost)', () => {
+  const run = arena('origale');
+  lead(run).sanity = 50;
+  const fake = createWild('p1', 'sobwing', run.player.x + 2, run.player.y, C);
+  run.phantoms.enemies.push(fake);
+  ok(targetAt(run, fake.x, fake.y) === fake, 'targeted');
+  const behind = sturdy(run, 'sobwing', 3, 0);
+  const turn = run.turn;
+  act(run, { type: 'skill', index: lead(run).moves.indexOf('paper_dart') });
+  eq([run.phantoms.enemies.includes(fake), dealt([behind]), run.turn, lead(run).focus.paper_dart, run.kills], [false, [0], turn + 1, 15, 0], 'the line stopped at the illusion');
+  const walk = arena(); lead(walk).sanity = 50;
+  walk.phantoms.enemies.push(createWild('p1', 'sobwing', walk.player.x + 1, walk.player.y, C));
+  const r = act(walk, { type: 'move', dir: 'right' });
+  eq([r.turn, walk.phantoms.enemies.length], [false, 1], 'walking into it only turns you, like a real one');
+});
+
+test('fake items: some vanish, some are traps, and real items win the tile', () => {
+  const step = (trap) => {
+    const run = arena(); lead(run).sanity = 60;
+    run.phantoms.items.push({ x: run.player.x + 1, y: run.player.y, id: 'keen_flask', trap });
+    act(run, { type: 'move', dir: 'right' });
+    return [lead(run).hp, run.inventory.satchel.filter(Boolean).length, run.phantoms.items.length];
+  };
+  eq(step(false), [70, 0, 0]);
+  eq(step(true), [70 - SAN.phantomItems.trapDamage, 0, 0]);
+});
+
+test('minimap: truthful until warped; then rows slide and the stairs can be shown in the wrong room', () => {
+  const run = createRun({ rng: runRng(new Rng('map'), 1), inventory: inv.createInventory(), party: SOLO });
+  run.seen.fill(1);
+  const honest = minimapView(run);
+  eq([honest.stairs, honest.player], [run.map.stairs, { x: run.player.x, y: run.player.y }]);
+  lead(run).sanity = SAN.thresholds.minimap; updateHallucinations(run);
+  const lie = minimapView(run);
+  const truth = { x: run.map.stairs.x + run.warp.shift[run.map.stairs.y], y: run.map.stairs.y };
+  ok(run.warp.fakeStairs && (lie.stairs.y !== truth.y || lie.stairs.x !== truth.x), 'stairs lie');
+  ok(run.warp.shift.some((s) => s !== 0) && lie.floors.length === honest.floors.length, 'rows slide, nothing else changes');
+});
+
+test('items: Sanity drinks and wards', () => {
+  const run = quiet(['hearth_brew', 'keepsake_locket', 'firefly_jar', 'wax_stopples', 'steadfast_pin']);
+  lead(run).sanity = 10; act(run, { type: 'use', slot: 0 });
+  eq(lead(run).sanity, 10 + BALANCE.items.hearth_brew.sanity);
+  lead(run).sanity = 70; act(run, { type: 'use', slot: 1 });
+  eq(lead(run).sanity, 100, 'never above full');
+  act(run, { type: 'use', slot: 2 }); act(run, { type: 'use', slot: 3 }); act(run, { type: 'use', slot: 4 });
+  eq([run.wards.firefly, run.wards.stopples, run.wards.pinFloor, run.inventory.satchel.filter(Boolean).length],
+    [BALANCE.items.firefly_jar.wardTurns - 3, BALANCE.items.wax_stopples.wardTurns - 2, 1, 0]);
+  eq(prep.adjustItem([], 'hearth_brew', 1, SLOTS).ok, true, 'can go in a preset');
+});
+
+test('camera: follows the companion and stops at the map edges', () => {
+  const map = { w: 40, h: 28 };
+  eq(cameraFor(map, { x: 0, y: 0 }, 48, 800, 560), { x: 0, y: 0 });
+  eq(cameraFor(map, { x: 39, y: 27 }, 48, 800, 560), { x: 40 * 48 - 800, y: 28 * 48 - 560 });
+  eq(cameraFor(map, { x: 20, y: 14 }, 48, 800, 560), { x: 20 * 48 + 24 - 400, y: 14 * 48 + 24 - 280 });
+});
+
+test('UI fog: false readings are short and spaced out', () => {
+  const { fogEveryMs: every, fogGlitchMs: len } = BALANCE.feedback;
+  eq([glitchEpisode(0), glitchEpisode(len - 1), glitchEpisode(every), glitchEpisode(every + len - 1), glitchEpisode(every + len), glitchEpisode(2 * every)], [null, null, 1, 1, null, 2]);
+  ok(len <= every / 4, 'truth is shown most of the time');
 });
 
 // ---------------------------------------------------------------- run everything

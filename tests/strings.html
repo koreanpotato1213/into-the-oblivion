@@ -54,7 +54,8 @@ eq('keys used in code but not defined', [...used].filter((k) => !(k in en)), [])
 const invReasons = [...texts['systems/inventory.js'].matchAll(/fail\('([a-z_]+)'\)/g)].map((m) => m[1]);
 const families = [
   ...SPECIES.map((s) => 'species.' + s.id), ...STARTER_IDS.map((id) => 'starter.desc.' + id), ...CATEGORIES.map((c) => 'cat.' + c),
-  ...MOVE_LIST.map((m) => 'move.' + m.id), 'log.buff.power', 'log.buff.guard', 'dungeon.buff.power', 'dungeon.buff.guard',
+  ...MOVE_LIST.map((m) => 'move.' + m.id), 'log.buff.power', 'log.buff.guard',
+  ...[1, 2, 3, 4, 5].flatMap((n) => ['sanity.state.' + n, 'log.sanityStage.' + n]), ...['firefly', 'stopples', 'pin'].map((w) => 'log.ward.' + w), ...['sanity', 'trap'].map((k) => 'results.cause.' + k), 'dungeon.buff.power', 'dungeon.buff.guard',
   ...['team_full', 'team_min', 'already_in_team', 'not_in_team', 'unknown_member'].map((r) => 'roster.err.' + r),
   ...ITEMS.map((i) => 'item.' + i.id), 
   ...JOBS.map((j) => 'job.' + j.id), 'lang.ko', 'lang.en',
