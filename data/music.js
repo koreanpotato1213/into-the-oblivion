@@ -30,23 +30,47 @@ export const TRACKS = Object.freeze({
     ]
   },
 
-  // Dungeon: sparse, with a slow pulse underneath (D minor). The themed dungeons get their own later.
-  dungeon: {
-    bpm: 84,
+  // Blackwater Undercroft: a slow low drone with sparse high drips (D minor).
+  undercroft: {
+    bpm: 66,
     voices: [
-      { wave: 'triangle', vol: 0.65, attack: 0.01, notes:
-        'D2:3 -:1 D2:1 -:3 | D2:3 -:1 D2:1 -:3 | D2:3 -:1 D2:1 -:3 | D#2:3 -:1 D#2:1 -:3 | D2:3 -:1 D2:1 -:3 | D2:3 -:1 D2:1 -:3 | A#1:3 -:1 A#1:1 -:3 | A1:3 -:1 A1:1 -:1 C#2:2' },
-      { wave: 'sine', vol: 0.22, attack: 0.8, notes:
-        'D3:16 | C3:8 D#3:8 | D3:16 | A#2:8 A2:8' },
-      { wave: 'sine', vol: 0.4, attack: 0.01, notes:
-        '-:4 A4:1 -:3 | -:6 F4:2 | -:2 D5:1 -:1 C5:1 -:3 | -:4 D#5:4 | -:4 A4:1 -:3 | -:5 F4:1 E4:2 | -:2 F5:1 -:5 | -:3 E5:1 C#5:4' },
-      { wave: 'noise', vol: 0.12, attack: 0.002, notes:
-        '-:6 x:1 -:1 | -:8 | -:6 x:1 -:1 | -:7 x:1 | -:6 x:1 -:1 | -:8 | -:6 x:1 -:1 | -:4 x:1 -:1 x:1 x:1' }
+      { wave: 'triangle', vol: 0.6, attack: 0.5, notes:
+        'D2:16 | C2:8 D#2:8 | D2:16 | A#1:8 A1:8' },
+      { wave: 'sine', vol: 0.2, attack: 1.2, notes:
+        'A2:16 | G2:16 | A2:16 | F2:8 E2:8' },
+      { wave: 'sine', vol: 0.5, attack: 0.002, notes:
+        '-:5 A5:1 -:2 | -:7 D6:1 | -:2 F5:1 -:5 | -:6 D#6:1 -:1 | -:3 A5:1 -:4 | -:7 C6:1 | -:1 E5:1 -:4 F5:1 -:1 | -:5 C#6:1 -:2' }
+    ]
+  },
+
+  // The Mutterstacks: a quiet two-note pulse with breathy swells.
+  mutterstacks: {
+    bpm: 88,
+    voices: [
+      { wave: 'triangle', vol: 0.55, attack: 0.02, notes:
+        'E3:2 -:2 G3:2 -:2 | E3:2 -:2 G3:2 -:2 | E3:2 -:2 G3:2 -:2 | E3:2 -:2 F3:2 -:2 | E3:2 -:2 G3:2 -:2 | E3:2 -:2 G3:2 -:2 | D3:2 -:2 F3:2 -:2 | D#3:2 -:2 F#3:2 -:2' },
+      { wave: 'noise', vol: 0.12, attack: 0.9, swell: true, notes:
+        '-:8 | x:8 | -:8 | -:4 x:4 | -:8 | x:8 | -:8 | x:8' },
+      { wave: 'sine', vol: 0.22, attack: 0.3, notes:
+        '-:16 | B4:6 -:2 C5:8 | -:16 | A#4:8 -:4 B4:4' }
+    ]
+  },
+
+  // Gloaming Carnival: a music-box waltz, too slow and out of tune (3 beats to the bar).
+  carnival: {
+    bpm: 63,
+    voices: [
+      { wave: 'sine', vol: 0.6, attack: 0.003, detune: 18, notes:
+        'E5:2 G#5:2 B5:2 | C6:4 B5:2 | A5:2 F#5:2 D#5:2 | E5:6 | G#5:2 B5:2 E6:2 | D#6:4 C6:2 | B5:2 A5:2 F#5:2 | G5:4 -:2' },
+      { wave: 'sine', vol: 0.28, attack: 0.003, detune: -24, notes:
+        'E4:2 B4:2 B4:2 | E4:2 C5:2 C5:2 | D#4:2 B4:2 B4:2 | E4:2 B4:2 B4:2 | E4:2 B4:2 B4:2 | D#4:2 C5:2 C5:2 | D#4:2 A4:2 A4:2 | D#4:2 A#4:2 A#4:2' },
+      { wave: 'triangle', vol: 0.5, attack: 0.01, detune: -9, notes:
+        'E3:6 | A2:6 | B2:6 | E3:6 | E3:6 | G#2:6 | B2:6 | D#3:6' }
     ]
   }
 });
-
 // Which track each screen plays (null = silence, so the end-of-run sound is heard).
 export const SCENE_MUSIC = Object.freeze({
-  title: 'title', name: 'title', starter: 'title', town: 'plaza', prep: 'plaza', dungeon: 'dungeon', results: null, lost: null
+  title: 'title', name: 'title', starter: 'title', town: 'plaza', prep: 'plaza', dungeon: null, results: null, lost: null
+  // (the dungeon's own cue comes from data/dungeons.js)
 });

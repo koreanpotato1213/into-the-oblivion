@@ -704,6 +704,58 @@ Entries above belong to the "Pack & Delve" A/B prototype and are kept as history
   57-84%, minimap 1-9%, UI fog 0-1%. With drain alone, the two worst effects are rarely seen in this 3-floor dungeon; the sharp
   fear events and longer dungeons of Phase 5 will push Sanity lower.
 - **Status:** Open for Phase 5.
+### D-085: Phase 4 approved, committed and pushed
+- **Date:** 2026-11-30
+- **Decision:** "go": commit `e7475f0` pushed to the private repository; `/dist` (77 files) rebuilt and checked on its own server.
+- **Decided by:** User (approval).
+
+### D-086: Phase 5: choosing a dungeon, and jobs
+- **Date:** 2026-11-30
+- **Decision:** All three dungeons are open until the story unlocks them (Phase 7). The destination is chosen on the Prep screen,
+  which shows floors, mood, dangers and a suggested kit, and is saved. The three jobs are one per dungeon (Compass: Undercroft,
+  Lantern: Mutterstacks, Moon Charm: Carnival); accepting one sets the destination; it counts only in its dungeon. Every run has a
+  target on the last floor, as before.
+- **Alternatives:** Several jobs per dungeon (rescue and retrieval jobs come with Phase 6).
+- **Decided by:** AI.
+
+### D-087: Phase 5: how the fear events were read
+- **Date:** 2026-11-30
+- **Decision:** Events and numbers are data per dungeon (`balance.js`), handled by `systems/fear.js`. **Dark rooms:** half the rooms,
+  never the starting one; inside you see 1 tile around and lose 1 Sanity every 2 turns; a Firefly Jar removes both. **Whispers:**
+  every 15-30 turns, -6; Wax Stopples silence them. **The Forgotten:** 1-3 per Carnival floor with their listed HP and damage (not
+  scaled like wild monsters); they attack only when next to you; the first-sight loss counts once for each one; a Steadfast Pin
+  halves their losses (rounded up) on the floor where it is used. All Sanity losses are reduced by Nerve. A counter item affects
+  only its own event.
+- **Decided by:** AI (events and numbers from DESIGN.md sections 5 and 6).
+
+### D-088: Phase 5: traps
+- **Date:** 2026-11-30
+- **Decision:** Traps are hidden, work once, then show as spent; wild monsters do not set them off. Slick tile: slide 2 more tiles,
+  stopping at a monster, wall or stairs. Paper snare: you cannot move for 2 turns but can still act. Ink puddle: -5 Focus on one
+  random move that has Focus. Snap rope: 8 damage. Fear trap: -20 Sanity and one phantom that stays at any Sanity until popped or
+  you change floors. Per floor: slick 2-4; snare, ink and rope 1-3; fear traps 1-2 (Undercroft) and 1-3 (Carnival); none in the
+  Mutterstacks.
+- **Decided by:** AI (counts); the trap list and effects are from DESIGN.md.
+
+### D-089: Phase 5: looks, sound and saves
+- **Date:** 2026-11-30
+- **Decision:** Three tilesets drawn in code with the approved palettes (`ui/tileset.js`) and three original cues (drone with drips,
+  two-note pulse with breaths, slow detuned waltz). The earlier single dungeon track is removed. A run suspended before this update
+  is dropped without penalty.
+- **Decided by:** AI. The user judges how the music sounds.
+
+### D-090: Phase 5 balance as measured (no numbers changed; the user decides)
+- **Date:** 2026-11-30
+- **Protection items work** (`sim.html?n=100&compare=counters&d=...`, same healing kit, +3 of one item). Lone starter reaching 0
+  Sanity, without -> with the right item: Undercroft 55% -> 18% (Firefly Jar), Mutterstacks 20% -> 7% (Wax Stopples), Carnival
+  63% -> 57% (Steadfast Pin; weak, since each pin covers one of 5 floors). The wrong items change nothing. So each dungeon asks for
+  a different preset to protect Sanity.
+- **But healing matters most for clearing.** With the DESIGN 6.3 kits (n=40), the Carnival kit (most healing and revival) does at
+  least as well everywhere; the bot cannot judge how much hallucinations hurt a person, so it undervalues protection.
+- **Difficulty curve** (clear rate with the same healing kit): full team 99-100% / 91-92% / 61-67%; lone starter 71-91% / 16-18% /
+  0%. Most failures end by escaping. A new player can currently walk into the Carnival with one companion (the story will gate it).
+- **AI recommendation:** keep the numbers for now and judge by playing; if the Pin feels useless, let it last the whole run.
+- **Status:** Open.
 ## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
 
 These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.

@@ -57,7 +57,7 @@ const text = (sel) => (doc.querySelector(sel) || { textContent: '' }).textConten
 const saved = () => G.slot.readSave();
 const setting = (label) => all('.row.setting').find((r) => r.querySelector('.label').textContent === label);
 const picture = (run) => JSON.stringify(G.suspend.serializeRun(run));
-const rawKeys = () => (doc.getElementById('stage').textContent.match(/[a-z]+\.[a-z][A-Za-z0-9_.]*/g) || []).filter((k) => k.split('.')[0] in { tip: 1, town: 1, roster: 1, log: 1, dungeon: 1, join: 1, swap: 1, starter: 1, species: 1, results: 1, prep: 1, err: 1, title: 1, options: 1 });
+const rawKeys = () => (doc.getElementById('stage').textContent.match(/[a-z]+\.[a-z][A-Za-z0-9_.]*/g) || []).filter((k) => k.split('.')[0] in { place: 1, mood: 1, event: 1, species: 1, move: 1, item: 1, sanity: 1, tip: 1, town: 1, roster: 1, log: 1, dungeon: 1, join: 1, swap: 1, starter: 1, species: 1, results: 1, prep: 1, err: 1, title: 1, options: 1 });
 
 async function steps() {
   wipe();
@@ -190,7 +190,7 @@ async function dungeonSteps() {
   const dungeon = () => G.main.scenes.scene;
   eq('entering marks the save "run in progress"', [saved().runInProgress, saved().suspend, saved().runCount], [true, null, 1]);
   eq('dungeon controls panel', controls().textContent, T('dungeon.controls'));
-  eq('dungeon music', G.music.currentTrack(), 'dungeon');
+  eq('dungeon music', G.music.currentTrack(), 'undercroft');
   const levelNow = G.audio.audioLevels().music;
   press('Escape'); click('Settings'); press('ArrowDown', 2); press('ArrowLeft');
   eq('the music volume setting changes the music level', G.audio.audioLevels().music < levelNow, true);
@@ -459,11 +459,57 @@ async function sanitySteps() {
   clearInterval(frames);
 }
 
+async function dungeonThemeSteps() {
+  const dungeon = () => G.main.scenes.scene;
+  localStorage.removeItem('oblivion.save');
+  await boot();
+  click('New Game'); press('Enter', 1, doc.querySelector('.name-input')); press('Enter'); press('Enter');
+
+  // accepting a job points the Threshold at its dungeon
+  G.main.scenes.go('town', { pos: { x: 9, y: 8 } });
+  press('Enter'); click('Recover the stolen Lantern');
+  eq('the job board names the dungeon and floor', text('.detail').includes('The Mutterstacks, floor 4'), true);
+  press('Backspace');
+  G.main.scenes.go('prep');
+  eq('Prep describes the destination', [text('.dest-title'), text('.destination').includes('whispers'), text('.destination').includes('Wax Stopples'), text('.destination').includes(T('prep.jobHere'))], ['The Mutterstacks · 4 floors', true, true, true]);
+  const row = () => all('button.dest-row')[0];
+  row().click();
+  eq('the destination can be changed; the job warning follows', [text('.dest-title'), text('.destination .warn').includes('The Mutterstacks')], ['Gloaming Carnival · 5 floors', true]);
+  row().dispatchEvent(new win.MouseEvent('mouseenter'));
+  press('ArrowRight');
+  eq('arrows on the row change it too', text('.dest-title'), 'Blackwater Undercroft · 3 floors');
+  press('ArrowLeft'); press('ArrowLeft');
+  eq('and back the other way', text('.dest-title'), 'The Mutterstacks · 4 floors');
+
+  const expected = { blackwater_undercroft: ['undercroft', 3, 'Blackwater Undercroft'], mutterstacks: ['mutterstacks', 4, 'The Mutterstacks'], gloaming_carnival: ['carnival', 5, 'Gloaming Carnival'] };
+  const frames = setInterval(() => G.main.scenes.render(), 60);
+  for (const [id, [track, floors, name]] of Object.entries(expected)) {
+    G.state.destination = id;
+    G.main.scenes.go('prep'); click(T('prep.enter'));
+    await waitFor(() => scene() === 'dungeon', id);
+    const run = dungeon().run;
+    eq(id + ': name, floors, cue and a drawn frame', [run.dungeon, text('.place-name'), text('.floorline'), G.music.currentTrack(), saved().destination], [id, name, `Floor 1/${floors}`, track, id]);
+    await sleep(150);
+    eq(id + ': no raw text keys on screen', rawKeys(), []);
+    if (id === 'gloaming_carnival') {
+      const before = picture(run);
+      press('Escape'); click('Save and quit'); await boot(); press('Enter');
+      await waitFor(() => scene() === 'dungeon', 'resume');
+      eq('a suspended themed run resumes in its dungeon', [picture(dungeon().run) === before, G.music.currentTrack()], [true, 'carnival']);
+    }
+    dungeon().run.outcome = 'escaped';
+    press('Space');                      // ignored: the run is over
+    G.main.scenes.go('town');
+  }
+  clearInterval(frames);
+}
+
 try {
   await steps();
   await dungeonSteps();
   await teamSteps();
   await sanitySteps();
+  await dungeonThemeSteps();
   eq('no script errors in the game', errors, []);
 } catch (e) {
   failN++; lines.push('ERROR ' + e.message + '\n' + (e.stack || ''));

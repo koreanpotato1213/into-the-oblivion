@@ -2,7 +2,8 @@
 
 import { BALANCE } from '../data/balance.js';
 import { MOVES } from '../data/moves.js';
-import { SPECIES_BY_ID } from '../data/species.js';
+import { SPECIES_BY_ID, FOE_BY_ID } from '../data/species.js';
+import { forgottenLoss } from './fear.js';
 import { moveTiles } from './targeting.js';
 import { log, emit } from './log.js';
 import { phantomEnemyAt, popPhantom } from './mind.js';
@@ -99,7 +100,7 @@ export function useMove(run, index) {
   const power = statOf(member, 'power');
   for (const enemy of targets) {
     if (isPhantom(run, enemy)) { popPhantom(run, enemy); continue; }   // the turn and Focus are lost
-    const dmg = hitDamage(move, power, SPECIES_BY_ID[enemy.type].guard);
+    const dmg = hitDamage(move, power, FOE_BY_ID[enemy.type].guard);
     const hits = move.category === 'multi' ? rollHits(run) : 1;
     if (move.category === 'multi') log(run, 'log.hits', { n: hits });
     for (let i = 0; i < hits && enemy.hp > 0; i++) damageEnemy(run, enemy, dmg);
@@ -117,5 +118,16 @@ export function enemyAttack(run, enemy, moveId) {
   member.hp -= total;
   run.lastDamage = { src: 'enemy', type: enemy.type };
   log(run, 'log.enemyHit', { enemyKey: 'species.' + enemy.type, moveKey: 'move.' + moveId, n: total });
+  emit(run, 'damage');
+}
+
+// One of the Forgotten touches the companion on the field: a little HP, and something worse.
+export function forgottenAttack(run, enemy) {
+  const f = FOE_BY_ID[enemy.type];
+  const member = lead(run);
+  member.hp -= f.damage;
+  run.lastDamage = { src: 'enemy', type: enemy.type };
+  forgottenLoss(run, f.hitLoss);
+  log(run, 'log.forgottenHit', { enemyKey: 'species.' + enemy.type, n: f.damage });
   emit(run, 'damage');
 }

@@ -4,6 +4,7 @@
 import { randomSeedString } from './rng.js';
 import { createInventory } from '../systems/inventory.js';
 import { BALANCE } from '../data/balance.js';
+import { DEFAULT_DUNGEON } from '../data/dungeons.js';
 import { t } from './i18n.js';
 
 const emptyPresets = () => Array(BALANCE.prep.maxPresets).fill(null);
@@ -15,6 +16,7 @@ export const state = {
   roster: null,                   // your companions (systems/roster.js); null until the starter is chosen
   inventory: createInventory(),   // see systems/inventory.js
   job: null,                      // accepted Job Board job id, or null
+  destination: DEFAULT_DUNGEON,   // the dungeon chosen at the Threshold
   presets: emptyPresets(),        // null | { name, items:[{id,qty}] }
   lastRun: { items: [] },         // automatic "Last run" preset
   lastResult: null,               // summary of the last finished run (Results scene)
@@ -23,14 +25,14 @@ export const state = {
 
 export function newGame(name) {
   Object.assign(state, {
-    name, seed: randomSeedString(), runCount: 0, roster: null, inventory: createInventory(), job: null,
+    name, seed: randomSeedString(), runCount: 0, roster: null, inventory: createInventory(), job: null, destination: DEFAULT_DUNGEON,
     presets: emptyPresets(), lastRun: { items: [] }, lastResult: null, lostRun: null
   });
 }
 
 export function applySave(data) {
   Object.assign(state, {
-    name: data.name, seed: data.seed, runCount: data.runCount, roster: data.roster, inventory: data.inventory, job: data.job,
+    name: data.name, seed: data.seed, runCount: data.runCount, roster: data.roster, inventory: data.inventory, job: data.job, destination: data.destination,
     presets: data.presets, lastRun: data.lastRun, lastResult: null, lostRun: null
   });
 }

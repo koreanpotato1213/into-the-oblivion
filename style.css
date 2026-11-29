@@ -338,3 +338,11 @@ button.move-slot { display: flex; flex-direction: column; justify-content: cente
 .move-slot.selected { outline: 2px solid #6ebeff; background: #1f3350; }
 .move-hud.choosing { box-shadow: inset 0 0 0 1px #6ebeff; }
 .member.uneasy .meter .mono { color: #d6c2ff; }
+
+/* Themed dungeons */
+.dpanel h2.place-name { font-size: 14px; line-height: 1.2; }
+.dpanel .dstatus { color: #c9d6ff; }
+.destination p { margin: 0 0 2px; }
+.destination .dest-title { color: var(--accent); font-weight: 700; }
+.destination { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
+button.item.dest-row { border: 1px solid var(--accent); }

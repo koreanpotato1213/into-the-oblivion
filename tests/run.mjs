@@ -11,7 +11,10 @@ import { ITEMS, ITEM_BY_ID } from '../data/items.js';
 import { JOBS, JOB_BY_ID } from '../data/jobs.js';
 import * as inv from '../systems/inventory.js';
 import * as prep from '../systems/prep.js';
-import { createRun, startFloor, act, applyOutcome, runRng } from '../systems/run.js';
+import { createRun, startFloor, act, applyOutcome, runRng, reveal } from '../systems/run.js';
+import { DUNGEONS, DUNGEON_BY_ID, dungeonConfig } from '../data/dungeons.js';
+import { FORGOTTEN } from '../data/forgotten.js';
+import { setupFloor, createForgotten, isBlinded } from '../systems/fear.js';
 import { generateFloor, populateFloor } from '../systems/dungeon-gen.js';
 import { bfs, roomIndexAt } from '../systems/grid.js';
 import { serializeRun, deserializeRun } from '../systems/suspend.js';
@@ -46,7 +49,7 @@ const eq = (got, want, msg) => {
   if (g !== w) throw new Error(`${msg || 'not equal'}\n     got  ${g}\n     want ${w}`);
 };
 
-const C = BALANCE.dungeon;
+const C = dungeonConfig('blackwater_undercroft');
 const SLOTS = BALANCE.satchel.slots;
 const BUYABLE = ITEMS.filter((i) => i.buy !== null);
 
@@ -82,6 +85,7 @@ const TRIO = () => partyFromRoster(fullRoster());
 function quiet(ids = [], seed = 'rules', opts = {}) {
   const run = createRun({ rng: new Rng(seed).fork('dungeon'), inventory: inventory({ satchel: ids, ...opts }), party: opts.party || SOLO, job: null });
   run.enemies = []; run.items = []; run.target = null; run.events.length = 0;
+  run.traps = []; run.dark = []; run.whisperAt = 0;     // no fear events unless a test asks for them
   return run;
 }
 const enemy = (run, type, dx, dy, hp) => {
@@ -454,7 +458,7 @@ test('dungeon: stairs, target and outcomes (job reward to wallet and Keeping Hou
 });
 
 // ======================================================= determinism
-const picture = (run) => JSON.stringify([run.floor, Array.from(run.map.tiles).join(''), run.map.stairs, run.enemies, run.items, run.target]);
+const picture = (run) => JSON.stringify([run.floor, Array.from(run.map.tiles).join(''), run.map.stairs, run.enemies, run.items, run.target, run.traps, run.dark, run.whisperAt]);
 
 test('determinism: same seed and entry number give the same dungeon; each entry is a new layout', () => {
   const make = (seed, n) => createRun({ rng: runRng(new Rng(seed), n), inventory: inv.createInventory(), party: SOLO });
@@ -480,12 +484,12 @@ function randomAction(rng) {
 
 test('suspend save: a restored run behaves exactly like the original (30 runs, incl. later floors)', () => {
   for (let n = 0; n < 30; n++) {
-    const original = createRun({ rng: runRng(new Rng('suspend-' + n), 1), inventory: inventory({ satchel: ['mending_paste', 'keen_drop', 'ember_knot', 'nodding_powder', 'sling_pebble'] }), party: TRIO(), job: JOBS[n % 3] });
+    const original = createRun({ rng: runRng(new Rng('suspend-' + n), 1), inventory: inventory({ satchel: ['mending_paste', 'keen_drop', 'ember_knot', 'nodding_powder', 'sling_pebble'] }), party: TRIO(), job: JOBS[n % 3], dungeon: JOBS[n % 3].dungeon });
     if (n % 2) original.team.forEach((m) => { m.sanity = 35; });
     const rng = new Rng('actions-' + n);
     for (let i = 0; i < 40 && !original.outcome; i++) act(original, randomAction(rng));
     const text = JSON.stringify(serializeRun(original));
-    const restored = deserializeRun(JSON.parse(text), { cfg: C, jobById: JOB_BY_ID });
+    const restored = deserializeRun(JSON.parse(text), { cfgFor: dungeonConfig, jobById: JOB_BY_ID });
     eq(JSON.stringify(serializeRun(restored)), text, 'round trip');
     eq(restored.job && restored.job.id, original.job && original.job.id);
     const more = new Rng('more-' + n);
@@ -496,15 +500,15 @@ test('suspend save: a restored run behaves exactly like the original (30 runs, i
 });
 
 test('suspend save: damaged data is rejected', () => {
-  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 4 }, { v: 4, team: [] }]) {
+  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 5 }, { v: 5, team: [] }]) {
     let threw = false;
-    try { deserializeRun(bad, { cfg: C, jobById: JOB_BY_ID }); } catch (e) { threw = true; }
+    try { deserializeRun(bad, { cfgFor: dungeonConfig, jobById: JOB_BY_ID }); } catch (e) { threw = true; }
     ok(threw, 'should throw for ' + JSON.stringify(bad));
   }
 });
 
 // ======================================================= the save slot
-const game = () => ({ name: '지우', seed: 'abc', runCount: 4, roster: fullRoster('origale'), inventory: inventory({ satchel: ['keen_drop'], storage: { mending_paste: 2 }, wallet: 210, bank: 50 }), job: 'moon_charm', presets: [{ name: 'Long', items: preset(['mending_paste', 3]) }, null, null], lastRun: { items: preset(['keen_drop', 1]) } });
+const game = () => ({ name: '지우', seed: 'abc', runCount: 4, destination: 'mutterstacks', roster: fullRoster('origale'), inventory: inventory({ satchel: ['keen_drop'], storage: { mending_paste: 2 }, wallet: 210, bank: 50 }), job: 'moon_charm', presets: [{ name: 'Long', items: preset(['mending_paste', 3]) }, null, null], lastRun: { items: preset(['keen_drop', 1]) } });
 
 test('save: round trip keeps everything', () => {
   const g = game();
@@ -530,7 +534,7 @@ test('save: run in progress without a suspend save counts as a failed run; suspe
   const lost = applyLostRun(entered);
   eq([filled(lost.save.inventory).length, lost.save.inventory.wallet, lost.save.inventory.bank, lost.save.inventory.storage, lost.lost, loadPlan(lost.save)],
     [0, 0, 50, { mending_paste: 2 }, { items: ['keen_drop'], money: 210 }, 'town']);
-  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 4 } })));
+  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 5 } })));
   const stale = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 2 } })));
   eq([stale.suspend, stale.runInProgress, loadPlan(stale)], [null, false, 'town'], 'a run suspended by an older version is dropped without penalty');
   eq(loadPlan(suspended), 'resume');
@@ -573,11 +577,12 @@ test('music: note pitches, rests and bad input', () => {
 test('music: every track compiles (voices equal length) and every screen maps to a track or silence', () => {
   for (const [name, track] of Object.entries(TRACKS)) {
     const m = compileTrack(track);
-    ok(m.steps === 64, `${name}: ${m.steps} steps`);
-    ok(m.events.length > 30 && m.events[0].step === 0, `${name}: events`);
+    ok(m.steps === 64 || m.steps === 48, `${name}: ${m.steps} steps`);   // 48 = the waltz
+    ok(m.events.length >= 15 && m.events[0].step === 0, `${name}: events`);
   }
   eq(Object.keys(SCENE_MUSIC), ['title', 'name', 'starter', 'town', 'prep', 'dungeon', 'results', 'lost']);
   ok(Object.values(SCENE_MUSIC).every((n) => n === null || TRACKS[n]), 'unknown track');
+  ok(DUNGEONS.every((d) => TRACKS[d.music]) && new Set(DUNGEONS.map((d) => d.music)).size === 3, 'each dungeon has its own cue');
 });
 
 test('sounds: every effect is short and well formed', () => {
@@ -828,6 +833,131 @@ test('UI fog: false readings are short and spaced out', () => {
   const { fogEveryMs: every, fogGlitchMs: len } = BALANCE.feedback;
   eq([glitchEpisode(0), glitchEpisode(len - 1), glitchEpisode(every), glitchEpisode(every + len - 1), glitchEpisode(every + len), glitchEpisode(2 * every)], [null, null, 1, 1, null, 2]);
   ok(len <= every / 4, 'truth is shown most of the time');
+});
+
+// ======================================================= the three dungeons
+test('dungeons: fixed identity, approved floors, pools, traps and fear events', () => {
+  eq(DUNGEONS.map((d) => [d.name.en, d.floors]), [['Blackwater Undercroft', 3], ['The Mutterstacks', 4], ['Gloaming Carnival', 5]]);
+  eq(DUNGEONS.map((d) => Object.keys(d.enemyWeights[1])), [['murkglim', 'sobwing'], ['folioworm', 'smearling'], ['clatterkey', 'fraycoil']]);
+  eq(DUNGEONS.map((d) => Object.keys(d.events)), [['dark_rooms', 'fear_traps'], ['whispers'], ['horror_enemies', 'fear_traps']]);
+  for (const key of ['tileset', 'music']) eq(new Set(DUNGEONS.map((d) => d[key])).size, 3, key);
+  eq(new Set(DUNGEONS.map((d) => JSON.stringify(d.palette))).size, 3, 'palettes');
+  for (const d of DUNGEONS) {
+    ok(Object.keys(d.lootWeights).every((id) => ITEM_BY_ID[id]), 'loot ids');
+    ok(d.suggest.every((id) => ITEM_BY_ID[id] && ITEM_BY_ID[id].buy !== null), 'suggested kit can be bought');
+    const own = { blackwater_undercroft: 'firefly_jar', mutterstacks: 'wax_stopples', gloaming_carnival: 'steadfast_pin' };
+    eq(['firefly_jar', 'wax_stopples', 'steadfast_pin'].filter((w) => d.lootWeights[w] || d.suggest.includes(w)), [own[d.id]], d.id + ': only its own counter item');
+  }
+});
+
+const enterDungeon = (dungeon, seed, job = null) => createRun({ rng: runRng(new Rng(seed), 1), inventory: inv.createInventory(), party: SOLO, dungeon, job });
+
+test('dungeons: 120 floors each are valid, with their own monsters, traps and events', () => {
+  for (const d of DUNGEONS) {
+    const seen = new Set();
+    for (let n = 0; n < 120; n++) {
+      const run = enterDungeon(d.id, d.id + n);
+      startFloor(run, 1 + (n % d.floors));
+      const wilds = run.enemies.filter((e) => !e.horror), horrors = run.enemies.filter((e) => e.horror);
+      ok(wilds.every((e) => d.enemyWeights[1][e.type]), d.id + ' natives');
+      wilds.forEach((e) => seen.add(e.type));
+      const ev = d.events;
+      ok(ev.horror_enemies ? horrors.length >= ev.horror_enemies.min && horrors.length <= ev.horror_enemies.max : horrors.length === 0, d.id + ' Forgotten');
+      ok(ev.dark_rooms ? run.dark.length >= 1 && !run.dark.includes(run.map.startRoom) : run.dark.length === 0, d.id + ' dark rooms');
+      ok(ev.whispers ? run.whisperAt >= run.turn + ev.whispers.minGap : run.whisperAt === 0, d.id + ' whispers');
+      const allowed = [...Object.keys(d.traps), ...(ev.fear_traps ? ['fear_trap'] : [])];
+      ok(run.traps.every((t) => allowed.includes(t.type)), d.id + ' trap types');
+      const tiles = [...run.traps, ...run.enemies, ...run.items, run.map.stairs, run.map.start].map((t) => `${t.x},${t.y}`);
+      eq(new Set(tiles).size, tiles.length, d.id + ': nothing shares a tile');
+      ok((run.target !== null) === (run.floor === d.floors), d.id + ' target on the last floor');
+    }
+    eq(seen.size, 2, d.id + ' both natives appear');
+  }
+});
+
+test('jobs: each belongs to a dungeon and only counts there', () => {
+  eq(JOBS.map((j) => [j.dungeon, j.floor]), [['blackwater_undercroft', 3], ['mutterstacks', 4], ['gloaming_carnival', 5]]);
+  eq([enterDungeon('mutterstacks', 'j', JOB_BY_ID.stolen_lantern).job.id, enterDungeon('mutterstacks', 'j', JOB_BY_ID.moon_charm).job], ['stolen_lantern', null]);
+});
+
+test('dark rooms: short sight and Sanity loss inside; a Firefly Jar stops both', () => {
+  const dark = C.events.dark_rooms;
+  const stand = (jar) => {
+    const run = arena(); run.dark = [0]; run.seen.fill(0);
+    if (jar) run.wards.firefly = 999;
+    reveal(run);
+    const sight = run.visible.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < 40; i++) act(run, { type: 'wait' });
+    return { sight, sanity: lead(run).sanity, blind: isBlinded(run) };
+  };
+  const without = stand(false), withJar = stand(true);
+  eq([without.sight, without.blind, withJar.blind], [(2 * dark.sight + 1) ** 2, true, false]);
+  ok(withJar.sight > without.sight * 5, 'full sight');
+  ok(without.sanity < withJar.sanity - 10, `dark costs Sanity (${without.sanity} vs ${withJar.sanity})`);
+});
+
+test('whispers: a drain every 15-30 turns; Wax Stopples block it, and only it', () => {
+  const play = (stopples) => {
+    const run = quiet([], 'whisper', {});
+    run.cfg = dungeonConfig('mutterstacks'); run.whisperAt = 15; if (stopples) run.wards.stopples = 999;
+    const at = [];
+    for (let i = 0; i < 120; i++) { const before = run.whisperAt; act(run, { type: 'wait' }); if (run.whisperAt !== before) at.push(run.turn); }
+    return { at, sanity: lead(run).sanity, heard: run.log.filter((e) => e.key.startsWith('log.whisper.')).length };
+  };
+  const loud = play(false), muffled = play(true);
+  ok(loud.at.every((t, i) => i === 0 || (t - loud.at[i - 1] >= 15 && t - loud.at[i - 1] <= 30)), 'gaps ' + loud.at);
+  ok(loud.heard > 0 && muffled.heard === 0 && muffled.sanity > loud.sanity, 'stopples');
+});
+
+test('the Forgotten: not a species; frighten on first sight and touch; a Steadfast Pin halves it for the floor', () => {
+  ok(FORGOTTEN.every((f) => !SPECIES_BY_ID[f.id]), 'never a species you could keep');
+  const meet = (pin) => {
+    const run = arena('patchmere'); if (pin) run.wards.pinFloor = run.floor;
+    const steward = createForgotten('f1', 'smiling_steward', run.player.x + 1, run.player.y);
+    run.enemies.push(steward);
+    act(run, { type: 'wait' });
+    const first = [lead(run).hp, lead(run).sanity, steward.seenOnce];
+    act(run, { type: 'wait' });
+    return { first, after: [lead(run).hp, lead(run).sanity] };
+  };
+  const a = meet(false), b = meet(true), f = FORGOTTEN[0];
+  eq([a.first[0], a.first[2]], [62 - f.damage, true]);
+  eq(a.after[0], 62 - 2 * f.damage);
+  ok(100 - b.after[1] <= Math.ceil((100 - a.after[1]) / 2) + 1, `pin halves (${a.after[1]} vs ${b.after[1]})`);
+  const far = arena(); far.enemies.push(createForgotten('f2', 'unstrung', far.player.x + 3, far.player.y));
+  act(far, { type: 'wait' });
+  eq([lead(far).hp, Math.abs(far.enemies[0].x - far.player.x)], [70, 2], 'it only walks up from a distance');
+  const hit = arena(); const doll = createForgotten('f3', 'unstrung', hit.player.x + 1, hit.player.y); hit.enemies.push(doll);
+  act(hit, { type: 'skill', index: 0 });
+  eq(doll.maxHp - doll.hp, 9 + 4, 'it can be fought');
+});
+
+test('traps: each works once and does what it says', () => {
+  const walk = (type, setup) => {
+    const run = arena(); if (setup) setup(run);
+    run.traps = [{ x: run.player.x + 1, y: run.player.y, type, spent: false }];
+    const from = run.player.x;
+    act(run, { type: 'move', dir: 'right' });
+    return { run, moved: run.player.x - from };
+  };
+  const T2 = BALANCE.traps;
+  const fear = walk('fear_trap');
+  eq([100 - lead(fear.run).sanity, fear.run.phantoms.enemies.length, fear.run.traps[0].spent], [Math.floor(T2.fear_trap.sanity * 0.9), 1, true]);
+  act(fear.run, { type: 'wait' });
+  eq(fear.run.phantoms.enemies.length, 1, 'the phantom stays even with a calm mind');
+  eq(walk('slick_tile').moved, 1 + T2.slick_tile.slide);
+  eq(walk('slick_tile', (run) => { sturdy(run, 'clatterkey', 3, 0); }).moved, 2, 'stops in front of a monster');
+  const snare = walk('paper_snare');
+  const turn = snare.run.turn, x = snare.run.player.x;
+  for (let i = 0; i < T2.paper_snare.hold; i++) act(snare.run, { type: 'move', dir: 'right' });
+  eq([snare.run.player.x - x, snare.run.turn - turn], [0, T2.paper_snare.hold], 'held, but the turns pass');
+  act(snare.run, { type: 'move', dir: 'right' });
+  eq(snare.run.player.x - x, 1, 'free again');
+  const ink = walk('ink_puddle');
+  eq(lead(ink.run).moves.reduce((sum, id) => sum + MOVES[id].maxFocus - lead(ink.run).focus[id], 0), T2.ink_puddle.focus);
+  eq(lead(walk('snap_rope').run).hp, 70 - T2.snap_rope.damage);
+  const again = walk('snap_rope'); act(again.run, { type: 'move', dir: 'left' }); act(again.run, { type: 'move', dir: 'right' });
+  eq(lead(again.run).hp, 70 - T2.snap_rope.damage, 'spent');
 });
 
 // ---------------------------------------------------------------- run everything

@@ -3,7 +3,7 @@
 
 import { Rng } from '../core/rng.js';
 
-export const SUSPEND_VERSION = 4;   // raised whenever a saved run's shape changes
+export const SUSPEND_VERSION = 5;   // raised whenever a saved run's shape changes
 
 const toBits = (arr) => Array.from(arr).join('');
 const fromBits = (str) => Uint8Array.from(str, (ch) => Number(ch));
@@ -24,12 +24,13 @@ export function serializeRun(run) {
 }
 
 // Throws if the data is not a usable run.
-export function deserializeRun(data, { cfg, jobById }) {
+export function deserializeRun(data, { cfgFor, jobById }) {
   const ok = data && data.v === SUSPEND_VERSION && Array.isArray(data.team) && data.team.length > 0 && !!data.team[data.active] && !!data.phantoms && !!data.wards && data.map && data.player && data.inventory && data.rng
     && typeof data.map.tiles === 'string' && data.map.tiles.length === data.map.w * data.map.h
     && typeof data.seen === 'string' && data.seen.length === data.map.tiles.length
     && Array.isArray(data.inventory.satchel) && Array.isArray(data.enemies) && Array.isArray(data.items);
-  if (!ok) throw new Error('suspend: not a valid saved run');
+  if (!ok || !Array.isArray(data.traps) || !Array.isArray(data.dark)) throw new Error('suspend: not a valid saved run');
+  const cfg = cfgFor(data.dungeon);   // throws for an unknown dungeon
   const { v, jobId, rng, map, seen, visible, ...plain } = copy(data);
   const restored = new Rng(rng.seedStr);
   restored.s = rng.s;

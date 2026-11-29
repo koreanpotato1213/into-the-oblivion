@@ -11,7 +11,7 @@ import { MOVES, attackMoves } from '../data/moves.js';
 import { SPECIES_BY_ID } from '../data/species.js';
 import { bfs, DIR_LIST, isFloor } from './grid.js';
 import { reaches } from './targeting.js';
-import { enemyAttack, hitDamage, wildDamage } from './combat.js';
+import { enemyAttack, forgottenAttack, hitDamage, wildDamage } from './combat.js';
 import { lead, statOf } from './team.js';
 
 // The move this monster would use right now, or null.
@@ -38,8 +38,12 @@ export function enemyPhase(run) {
   for (const e of run.enemies) {
     if (lead(run).hp <= 0) break;   // the companion has fallen; the next one steps in after this phase
     if (e.sleep > 0) { e.sleep--; continue; }
-    const attack = chooseAttack(run, e);
-    if (attack) { enemyAttack(run, e, attack); continue; }
+    if (e.horror) {   // the Forgotten only reach what is right next to them
+      if (Math.abs(e.x - p.x) + Math.abs(e.y - p.y) === 1) { forgottenAttack(run, e); continue; }
+    } else {
+      const attack = chooseAttack(run, e);
+      if (attack) { enemyAttack(run, e, attack); continue; }
+    }
     const d = dist[e.y * map.w + e.x];
     if (d <= 1 || d > run.cfg.enemySight) continue;
     for (const [dx, dy] of DIR_LIST) {

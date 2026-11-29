@@ -205,3 +205,8 @@ a script that builds the itch.io zip; telemetry timestamps.
 - **Phase 4 built (D-081 to D-084):** Sanity and four hallucinations (`systems/mind.js`), following camera, minimap, UI fog, five new
   items. Test note: headless Edge draws very few frames, so `ui.html` asks the game to draw during the fog checks. **Waiting for
   "go"**: then commit "Phase 4: ...", push, rebuild `/dist`, start Phase 5 (three themed dungeons). `/dist` still holds Phase 3.
+- **Phase 4 approved** ("go"): committed `e7475f0`, pushed, `/dist` rebuilt and checked.
+- **Phase 5 built (D-086 to D-090):** three themed dungeons (`data/dungeons.js`, `data/forgotten.js`, `systems/fear.js`, `ui/tileset.js`),
+  destination on Prep, one job per dungeon, five traps, four fear events, three music cues. `sim.html` takes `?d=<dungeon>` and
+  `?compare=counters`; long runs need a longer time limit than the other test pages. **Waiting for "go"**: then commit
+  "Phase 5: ...", push, rebuild `/dist` (still Phase 4), start Phase 6 (failure, rescue and recruitment).

@@ -21,7 +21,10 @@ import { memberLabel } from '../ui/member-label.js';
 import { drawSprite } from '../ui/sprite.js';
 import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
 import { recordJobSuccess } from '../systems/roster.js';
-import { SPECIES_BY_ID } from '../data/species.js';
+import { FOE_BY_ID } from '../data/species.js';
+import { DUNGEON_BY_ID } from '../data/dungeons.js';
+import { drawTile } from '../ui/tileset.js';
+import { inDarkRoom } from '../systems/fear.js';
 import { moveHud } from '../ui/move-hud.js';
 import { previewTiles, targetAt } from '../systems/combat.js';
 import { affects } from '../systems/mind.js';
@@ -48,7 +51,7 @@ const VIEW_W = 800, VIEW_H = 560;
 const LOG_LINES = 3;
 
 const COLORS = {
-  floorSeen: '#1f2431', floorVisible: '#2b3245', wall: '#3a4254',
+  remembered: 'rgba(4, 4, 10, 0.55)', dark: 'rgba(0, 0, 8, 0.42)',
   light: 'rgba(255, 198, 92, 0.18)', range: 'rgba(110, 190, 255, 0.28)', rangeHit: 'rgba(255, 92, 70, 0.55)', facing: '#ffc65c', stairs: '#8a6ac0', target: '#f2d36b'
 };
 
@@ -81,7 +84,7 @@ function drawItem(g, category, x, y) {
 
 // A wild monster (or an illusion of one: they are drawn exactly alike).
 function drawEnemy(g, e) {
-  const { mark } = SPECIES_BY_ID[e.type];
+  const { mark } = FOE_BY_ID[e.type];
   onTile(g, e.x, e.y, () => {
     g.globalAlpha = e.sleep > 0 ? 0.45 : 1;
     g.fillStyle = mark.color;
@@ -93,9 +96,18 @@ function drawEnemy(g, e) {
     else if (mark.shape === 'bar') g.rect(-9, -4, 18, 8);
     else if (mark.shape === 'blot') { for (let i = 0; i < 10; i++) { const a = Math.PI / 5 * i, r = i % 2 ? 5 : 9; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); }
     else if (mark.shape === 'square') g.rect(-7, -7, 14, 14);
+    else if (mark.shape === 'mask') g.ellipse(0, -1, 5, 8.5, 0.18, 0, Math.PI * 2);   // tall, tilted
+    else if (mark.shape === 'doll') { g.arc(-2, -4, 4, 0, Math.PI * 2); g.moveTo(-3, 0); g.lineTo(5, 1); g.lineTo(2, 8); g.lineTo(-6, 7); g.closePath(); }
     else { g.moveTo(0, -8); g.lineTo(8, 6); g.lineTo(-8, 6); g.closePath(); }
     g.fill();
     g.stroke();
+    if (mark.shape === 'mask') {              // a painted smile that does not face you quite right
+      g.fillStyle = '#0b0a10'; g.fillRect(-3, -5, 2, 2); g.fillRect(2, -4, 2, 2);
+      g.strokeStyle = mark.trim; g.lineWidth = 1.5; g.beginPath(); g.arc(0.5, 0, 3.4, 0.25, Math.PI - 0.1); g.stroke();
+    } else if (mark.shape === 'doll') {       // button eyes and cut strings
+      g.strokeStyle = mark.trim; g.lineWidth = 1; g.beginPath(); g.arc(-3.5, -5, 1.2, 0, Math.PI * 2); g.moveTo(0.7, -4.5); g.arc(-0.5, -4.5, 1.2, 0, Math.PI * 2);
+      g.moveTo(5, 1); g.lineTo(8, -8); g.moveTo(-6, 7); g.lineTo(-9, 9); g.stroke();
+    }
     g.globalAlpha = 1;
     if (e.hp < e.maxHp) {
       g.fillStyle = '#000'; g.fillRect(-8, -10, 16, 2);
@@ -120,7 +132,7 @@ export const dungeonScene = {
       // a new entry: its own layout (seed + entry number), and the save is marked "run in progress"
       state.runCount++;
       const job = state.job ? JOB_BY_ID[state.job] : null;
-      run = createRun({ rng: runRng(new Rng(state.seed), state.runCount), inventory: state.inventory, party: partyFromRoster(state.roster), job });
+      run = createRun({ rng: runRng(new Rng(state.seed), state.runCount), inventory: state.inventory, party: partyFromRoster(state.roster), job, dungeon: state.destination });
       persist({ runInProgress: true });
     }
     this.run = run;
@@ -136,12 +148,13 @@ export const dungeonScene = {
     const floorEl = h('div', { class: 'floorline' });
     const satchelEl = h('div', {});
     const targetEl = h('div', { class: 'note' });
+    const statusEl = h('div', { class: 'note dstatus' });   // dark room and protections
     const logEl = h('div', { class: 'dlog' });
     ctx.overlay.append(
       h('div', { class: 'dpanel' },
-        h('h2', { i18n: 'dungeon.title' }),
+        h('h2', { class: 'place-name' }, t('place.' + run.dungeon)),
         floorEl, team.el,
-        satchelEl, targetEl),
+        satchelEl, targetEl, statusEl),
       hud.el, logEl);
     this.fogTargets = [team.el, hud.el];
     this.shakeUntil = 0;   // screen shake end time (ms)
@@ -160,6 +173,12 @@ export const dungeonScene = {
       floorEl.textContent = t('dungeon.floor', { n: run.floor, max: run.cfg.floors });
       team.update();
       hud.update(this.selected);
+      statusEl.textContent = [
+        inDarkRoom(run) ? t('dungeon.dark') : '',
+        run.wards.firefly > 0 ? t('dungeon.ward.firefly', { n: run.wards.firefly }) : '',
+        run.wards.stopples > 0 ? t('dungeon.ward.stopples', { n: run.wards.stopples }) : '',
+        run.wards.pinFloor === run.floor ? t('dungeon.ward.pin') : ''
+      ].filter(Boolean).join(' · ');
       const i = run.inventory;
       satchelEl.textContent = t('dungeon.satchel', { used: i.satchel.length - inv.freeSlots(i), total: i.satchel.length });
       satchelEl.classList.toggle('full', inv.isFull(i));
@@ -179,7 +198,7 @@ export const dungeonScene = {
         state.roster = r.roster;
         joined = r.joined;
       }
-      state.lastResult = { ...out.result, hadJob: !!run.job, joined };
+      state.lastResult = { ...out.result, dungeon: run.dungeon, hadJob: !!run.job, joined };
       persist();   // the run is over: clears "run in progress" before Results is shown
       ctx.scenes.go('results');
     };
@@ -339,17 +358,36 @@ export const dungeonScene = {
       return false;
     };
 
-    for (let y = 0; y < map.h; y++) {
-      for (let x = 0; x < map.w; x++) {
+    const place = DUNGEON_BY_ID[run.dungeon];
+    const view = this.camera || { x: 0, y: 0 };
+    const x0 = Math.max(0, Math.floor(view.x / T) - 1), x1 = Math.min(map.w - 1, Math.ceil((view.x + VIEW_W) / T) + 1);
+    const y0 = Math.max(0, Math.floor(view.y / T) - 1), y1 = Math.min(map.h - 1, Math.ceil((view.y + VIEW_H) / T) + 1);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
         const i = at(x, y);
         if (!seen[i]) continue;
-        if (map.tiles[i] === FLOOR) g.fillStyle = visible[i] ? COLORS.floorVisible : COLORS.floorSeen;
-        else if (near(x, y)) g.fillStyle = COLORS.wall;
-        else continue;
-        g.fillRect(x * T, y * T, T, T);
+        const floor = map.tiles[i] === FLOOR;
+        if (!floor && !near(x, y)) continue;
+        drawTile(g, place, !floor, x, y, T);
+        if (!visible[i]) { g.fillStyle = COLORS.remembered; g.fillRect(x * T, y * T, T, T); }
       }
     }
-
+    // dark rooms are shaded (you only see far into them with a Firefly Jar)
+    for (const index of run.dark) {
+      const r = map.rooms[index];
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+        if (seen[at(x, y)]) { g.fillStyle = COLORS.dark; g.fillRect(x * T, y * T, T, T); }
+      }
+    }
+    // traps that have gone off (the others are hidden)
+    for (const trap of run.traps) {
+      if (!trap.spent || !seen[at(trap.x, trap.y)]) continue;
+      onTile(g, trap.x, trap.y, () => {
+        g.strokeStyle = 'rgba(255, 120, 100, 0.75)'; g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(-5, -5); g.lineTo(5, 5); g.moveTo(5, -5); g.lineTo(-5, 5); g.stroke();
+        g.strokeRect(-7, -7, 14, 14);
+      });
+    }
     // range of the highlighted move (follows your facing), or the flash after a quick use
     let range = null;
     if (this.selected !== null && !this.finished) range = this.tilesOf(lead(run).moves[this.selected]);

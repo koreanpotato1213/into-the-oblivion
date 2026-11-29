@@ -4,6 +4,7 @@
 // `types` stays empty: monster types are not part of this build.
 
 import { BALANCE } from './balance.js';
+import { FORGOTTEN_BY_ID } from './forgotten.js';
 
 function def(id, en, ko, mark = null) {
   return Object.freeze({ id, name: Object.freeze({ en, ko }), ...BALANCE.species[id], types: Object.freeze([]), mark: mark && Object.freeze(mark) });
@@ -26,3 +27,6 @@ export const SPECIES_BY_ID = Object.freeze(Object.fromEntries(SPECIES.map((s) =>
 // The three you choose from. The two you did not choose join later, in this order.
 export const STARTER_IDS = Object.freeze(['dolmoss', 'origale', 'patchmere']);
 export const NATIVE_IDS = Object.freeze(SPECIES.map((s) => s.id).filter((id) => !STARTER_IDS.includes(id)));
+
+// Anything that can stand on the dungeon map as an enemy: a wild species or one of the Forgotten.
+export const FOE_BY_ID = Object.freeze({ ...SPECIES_BY_ID, ...FORGOTTEN_BY_ID });

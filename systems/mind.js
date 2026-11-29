@@ -113,6 +113,16 @@ function movePhantoms(run) {
   }
 }
 
+// One phantom conjured by a fear trap, near you.
+export function spawnFearPhantom(run) {
+  const rng = dice(run);
+  const tile = emptyTile(run, rng, 2);
+  if (!tile) return;
+  const weights = run.cfg.enemyWeights[run.floor] || run.cfg.enemyWeights[1];
+  const phantom = createWild('p' + run.phantoms.nextId++, pickWeighted(rng, weights), tile.x, tile.y, run.cfg);
+  run.phantoms.enemies.push({ ...phantom, fear: true });
+}
+
 // The minimap lies: some rows slide sideways and the stairs may be shown in the wrong room.
 function createWarp(run, rng) {
   const { map, player: p } = run;
@@ -149,9 +159,10 @@ export function updateHallucinations(run) {
     }
   }
 
-  if (!affects(sanity, 'enemies')) ph.enemies = [];
-  else {
-    movePhantoms(run);
+  const haunted = affects(sanity, 'enemies');
+  if (!haunted) ph.enemies = ph.enemies.filter((f) => f.fear);   // a fear trap's phantom stays
+  movePhantoms(run);
+  if (haunted) {
     if (run.turn % S.phantomEnemies.every === 0 && ph.enemies.length < S.phantomEnemies.max) {
       const rng = dice(run);
       const tile = emptyTile(run, rng, S.phantomEnemies.minDistance);

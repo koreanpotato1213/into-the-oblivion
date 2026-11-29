@@ -132,17 +132,15 @@ export const BALANCE = {
     warp: { rowShift: 3 }     // minimap distortion: rows slide up to this many minimap tiles
   },
 
-  // Job Board: floor and money reward (the valuable reward is set in jobs.js).
+  // Job Board: money reward (dungeon and valuable are set in jobs.js).
   jobs: {
-    lost_compass: { floor: 3, money: 200 },
-    stolen_lantern: { floor: 3, money: 300 },
-    moon_charm: { floor: 3, money: 450 }
+    lost_compass: { money: 200 },
+    stolen_lantern: { money: 300 },
+    moon_charm: { money: 450 }
   },
 
-  // Dungeon (one dungeon until the themed dungeons arrive).
+  // Rules shared by every dungeon.
   dungeon: {
-    floors: 3,
-    targetFloor: 3,           // the job target lies on this floor
     gridW: 40, gridH: 28,
     minRooms: 4, maxRooms: 6,
     roomMinW: 5, roomMaxW: 9, roomMinH: 4, roomMaxH: 6,
@@ -152,29 +150,65 @@ export const BALANCE = {
     enemySight: 8,            // enemies chase when the walking distance to the player is at most this
     throwRange: 5,            // range for thrown items that are not Sling Pebbles
 
-
     // Wild monsters use their species' own starting attack moves.
     wild: {
       hpMult: 0.4,            // wild HP = species HP x this
       damageMult: 0.4,        // wild final damage x this (rounded down, at least 1)
       focusMult: 1            // wild Focus per move = move's max Focus x this
-    },
-
-    // Spawn weights per floor (all six natives share this one dungeon until the themed dungeons)
-    enemyWeights: {
-      1: { murkglim: 5, sobwing: 5 },
-      2: { murkglim: 2, sobwing: 2, folioworm: 4, smearling: 4 },
-      3: { folioworm: 2, smearling: 2, clatterkey: 3, fraycoil: 3 }
-    },
-
-    // Floor loot weights (itemId: weight)
-    lootWeights: {
-      mending_paste: 14, keen_drop: 8, keen_flask: 3, ember_knot: 3, home_thread: 4,
-      flashpowder_twist: 8, nodding_powder: 5, sling_pebble: 10, faded_crownpiece: 5, starglass_shard: 2,
-      hearth_brew: 9, keepsake_locket: 2
     }
   },
 
+  // The three dungeons. The job target lies on the last floor. Weights are relative.
+  dungeons: {
+    blackwater_undercroft: {
+      floors: 3,
+      enemyWeights: { 1: { murkglim: 5, sobwing: 5 } },
+      lootWeights: {
+        firefly_jar: 10, mending_paste: 14, sling_pebble: 12, hearth_brew: 7, keen_drop: 6, keen_flask: 2,
+        ember_knot: 2, home_thread: 4, flashpowder_twist: 4, nodding_powder: 3, faded_crownpiece: 5, starglass_shard: 1
+      },
+      traps: { slick_tile: { min: 2, max: 4 } },
+      events: {
+        dark_rooms: { share: 0.5, sight: 1, lossEvery: 2, loss: 1 },   // share of rooms that are dark
+        fear_traps: { min: 1, max: 2 }
+      }
+    },
+    mutterstacks: {
+      floors: 4,
+      enemyWeights: { 1: { folioworm: 5, smearling: 5 } },
+      lootWeights: {
+        keen_drop: 14, keen_flask: 6, wax_stopples: 10, hearth_brew: 7, mending_paste: 8, ember_knot: 2,
+        home_thread: 4, flashpowder_twist: 4, nodding_powder: 5, sling_pebble: 6, faded_crownpiece: 5, starglass_shard: 2
+      },
+      traps: { paper_snare: { min: 1, max: 3 }, ink_puddle: { min: 1, max: 3 } },
+      events: { whispers: { minGap: 15, maxGap: 30, loss: 6 } }
+    },
+    gloaming_carnival: {
+      floors: 5,
+      enemyWeights: { 1: { clatterkey: 5, fraycoil: 5 } },
+      lootWeights: {
+        mending_paste: 14, ember_knot: 7, steadfast_pin: 9, flashpowder_twist: 11, hearth_brew: 7, keepsake_locket: 3,
+        keen_drop: 6, keen_flask: 3, home_thread: 4, nodding_powder: 4, sling_pebble: 5, faded_crownpiece: 5, starglass_shard: 3
+      },
+      traps: { snap_rope: { min: 1, max: 3 } },
+      events: { horror_enemies: { min: 1, max: 3 }, fear_traps: { min: 1, max: 3 } }
+    }
+  },
+
+  // What the traps do. A fear trap is a big Sanity loss plus one phantom. Each trap works once.
+  traps: {
+    fear_trap: { sanity: 20 },
+    slick_tile: { slide: 2 },
+    paper_snare: { hold: 2 },
+    ink_puddle: { focus: 5 },
+    snap_rope: { damage: 8 }
+  },
+
+  // The Forgotten: horror enemies that cannot be recruited. They attack only when next to you.
+  forgotten: {
+    smiling_steward: { hp: 40, damage: 6, sightLoss: 10, hitLoss: 6 },
+    unstrung: { hp: 28, damage: 4, sightLoss: 8, hitLoss: 4 }
+  },
   // Storage contents at the start of a new game (itemId: count)
   startStorage: {
     mending_paste: 2,

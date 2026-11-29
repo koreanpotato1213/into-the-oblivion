@@ -14,10 +14,12 @@ import { createRun, act } from '../systems/run.js';
 import * as inv from '../systems/inventory.js';
 import { lead, swapChoices, statOf } from '../systems/team.js';
 import { MOVES } from '../data/moves.js';
-import { SPECIES_BY_ID } from '../data/species.js';
+import { FOE_BY_ID } from '../data/species.js';
 import { moveTiles } from '../systems/targeting.js';
 import { hitDamage, targetAt } from '../systems/combat.js';
 import { BALANCE } from '../data/balance.js';
+import { dungeonConfig, DEFAULT_DUNGEON } from '../data/dungeons.js';
+import { isBlinded } from '../systems/fear.js';
 import { bfs, DIRS, DIR_LIST, isFloor } from '../systems/grid.js';
 import { Rng } from '../core/rng.js';
 
@@ -25,7 +27,9 @@ const Q = new URLSearchParams(location.search);
 const N = Number(Q.get('n') || 200);
 // What-if options (the game's own numbers are not changed): ?wd= wild damage multiplier, ?wh= wild HP
 // multiplier, ?emax= most enemies per floor, ?emin= fewest.
-const CFG = { ...BALANCE.dungeon, wild: { ...BALANCE.dungeon.wild } };
+// ?d= which dungeon (default the first)
+const PLACE = Q.get('d') || DEFAULT_DUNGEON;
+const CFG = { ...dungeonConfig(PLACE), wild: { ...BALANCE.dungeon.wild } };
 if (Q.has('wd')) CFG.wild.damageMult = Number(Q.get('wd'));
 if (Q.has('wh')) CFG.wild.hpMult = Number(Q.get('wh'));
 if (Q.has('emax')) CFG.enemiesMax = Number(Q.get('emax'));
@@ -43,12 +47,12 @@ function kit(ids) {
   return s;
 }
 
+// the kits DESIGN.md section 6.3 suggests for each dungeon, and nothing at all
 const KITS = {
   empty: [],
-  healing_only: ['mending_paste', 'mending_paste', 'mending_paste'],
-  storage_kit: ['mending_paste', 'mending_paste', 'keen_drop', 'keen_drop', 'ember_knot', 'home_thread'],
-  with_brews: ['mending_paste', 'mending_paste', 'keen_drop', 'ember_knot', 'home_thread', 'hearth_brew', 'hearth_brew'],
-  long_run: ['mending_paste', 'mending_paste', 'mending_paste', 'keen_drop', 'keen_drop', 'keen_flask', 'ember_knot', 'home_thread']
+  undercroft_kit: ['firefly_jar', 'firefly_jar', 'firefly_jar', 'mending_paste', 'mending_paste', 'hearth_brew', 'hearth_brew', 'home_thread'],
+  stacks_kit: ['wax_stopples', 'wax_stopples', 'wax_stopples', 'keen_drop', 'keen_drop', 'keen_flask', 'hearth_brew', 'hearth_brew', 'mending_paste'],
+  carnival_kit: ['steadfast_pin', 'steadfast_pin', 'steadfast_pin', 'mending_paste', 'mending_paste', 'mending_paste', 'ember_knot', 'ember_knot', 'flashpowder_twist', 'flashpowder_twist', 'keepsake_locket', 'home_thread']
 };
 let area = {};   // per category: how many enemies each use actually reached (N1 report)
 
@@ -62,7 +66,7 @@ function bestAttack(run) {
       const hit = moveTiles(run.map, run.player, dir, move.category, (x, y) => !!targetAt(run, x, y)).map((t) => targetAt(run, t.x, t.y)).filter((e) => e && run.visible[e.y * run.map.w + e.x]);
       if (!hit.length) continue;
       const times = move.category === 'multi' ? BALANCE.moveRules.multiAverage : 1;
-      const damage = hit.reduce((sum, e) => sum + Math.min(e.hp, hitDamage(move, statOf(m, 'power'), SPECIES_BY_ID[e.type].guard) * times), 0);
+      const damage = hit.reduce((sum, e) => sum + Math.min(e.hp, hitDamage(move, statOf(m, 'power'), FOE_BY_ID[e.type].guard) * times), 0);
       // spend as little Focus as possible: small bonus for moves with more left
       const score = damage + m.focus[id] / 100;
       if (!best || score > best.score) best = { index, dir, score, damage, targets: hit.length, category: move.category };
@@ -83,6 +87,17 @@ function step(run) {
   if (m.hp <= 14 && slot('home_thread') >= 0 && slot('ember_knot') < 0) return use('home_thread');
   if (m.hp <= 28 && slot('mending_paste') >= 0) return use('mending_paste');
   if (m.sanity <= 45 && slot('hearth_brew') >= 0) return use('hearth_brew');
+  if (m.sanity <= 35 && slot('keepsake_locket') >= 0) return use('keepsake_locket');
+  // protections, each used only where its event is actually happening
+  if (isBlinded(run) && slot('firefly_jar') >= 0) return use('firefly_jar');
+  if (run.cfg.events.whispers && run.wards.stopples <= 0 && slot('wax_stopples') >= 0) return use('wax_stopples');
+  if (run.wards.pinFloor !== run.floor && slot('steadfast_pin') >= 0 && run.enemies.some((e) => e.horror && run.visible[e.y * map.w + e.x])) return use('steadfast_pin');
+  // flashpowder against what is right in front
+  if (slot('flashpowder_twist') >= 0) {
+    const front = DIRS[p.facing];
+    const there = run.enemies.find((e) => e.x === p.x + front[0] && e.y === p.y + front[1]);
+    if (there && there.hp >= 18) return use('flashpowder_twist');
+  }
   const attacks = m.moves.filter((id) => MOVES[id].category !== 'status');
   const armed = (who) => who.moves.some((id) => MOVES[id].category !== 'status' && who.focus[id] > 0);
   const left = attacks.reduce((n, id) => n + m.focus[id], 0);
@@ -143,7 +158,7 @@ const PARTIES = {
 };
 
 function play(seed, ids, species) {
-  const run = createRun({ rng: new Rng('sim-' + seed).fork('dungeon'), inventory: kit(ids), party: species.map((s, i) => ({ memberId: i + 1, species: s })), job: null, cfg: CFG });
+  const run = createRun({ rng: new Rng('sim-' + seed).fork('dungeon'), inventory: kit(ids), party: species.map((s, i) => ({ memberId: i + 1, species: s })), job: null, dungeon: PLACE, cfg: CFG });
   rng = new Rng('bot-' + seed);
   let noFocusFloor = 0, lowest = 100;
   let guard = 0;
@@ -154,10 +169,18 @@ function play(seed, ids, species) {
   }
   return { run, noFocusFloor, lowest };
 }
+// ?compare=counters : the same healing kit every time, only the protection differs
+if (Q.get('compare') === 'counters') {
+  const base = ['mending_paste', 'mending_paste', 'mending_paste', 'mending_paste', 'ember_knot', 'home_thread'];
+  for (const k of Object.keys(KITS)) delete KITS[k];
+  KITS.base_only = base;
+  for (const counter of ['firefly_jar', 'wax_stopples', 'steadfast_pin']) KITS['base_plus_' + counter] = [...base, counter, counter, counter];
+}
+
 const out = {};
 for (const [who, species] of Object.entries(PARTIES)) for (const [kitName, ids] of Object.entries(KITS)) {
   const name = who + ' / ' + kitName;
-  const agg = { cleared: 0, defeat: 0, escaped: 0, stuck: 0, defeatFloor: { 1: 0, 2: 0, 3: 0 }, noFocusBy: { 1: 0, 2: 0, 3: 0 }, reached: {}, turns: 0, kills: 0 };
+  const agg = { cleared: 0, defeat: 0, escaped: 0, stuck: 0, defeatFloor: { 1: 0, 2: 0, 3: 0 }, noFocusBy: { 1: 0, 2: 0, 3: 0 }, reached: {}, by: {}, turns: 0, kills: 0 };
   for (let i = 1; i <= N; i++) {
     const { run, noFocusFloor, lowest } = play(i, ids, species);
     for (const [stage, at] of Object.entries(BALANCE.sanity.thresholds)) if (lowest <= at) agg.reached[stage] = (agg.reached[stage] || 0) + 1;
@@ -167,11 +190,12 @@ for (const [who, species] of Object.entries(PARTIES)) for (const [kitName, ids] 
     if (!run.outcome) agg.stuck++;
     else if (run.outcome === 'cleared') agg.cleared++;
     else if (run.outcome === 'escaped') agg.escaped++;
-    else { agg.defeat++; agg.defeatFloor[run.floor]++; }
+    else { agg.defeat++; agg.defeatFloor[run.floor] = (agg.defeatFloor[run.floor] || 0) + 1; }
+    if (run.outcome === 'defeat') { const by = run.cause ? (run.cause.type || run.cause.src) : '?'; agg.by[by] = (agg.by[by] || 0) + 1; }
   }
   out[name] = {
     clear: Math.round(100 * agg.cleared / N) + '%', defeat: Math.round(100 * agg.defeat / N) + '%', escaped: Math.round(100 * agg.escaped / N) + '%', stuck: agg.stuck,
-    defeatFloor: agg.defeatFloor, outOfFocusOnFloor: agg.noFocusBy,
+    defeatBy: agg.by, defeatFloor: agg.defeatFloor, outOfFocusOnFloor: agg.noFocusBy,
     sanityReached: Object.fromEntries(['items', 'enemies', 'minimap', 'fog', 'zero'].map((k) => [k, Math.round(100 * (agg.reached[k] || 0) / N) + '%'])),
     avgTurns: Math.round(agg.turns / N), avgKills: (agg.kills / N).toFixed(1)
   };

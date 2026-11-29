@@ -3,6 +3,7 @@ import { input } from './core/input.js';
 import { SceneManager } from './core/scenes.js';
 import { initMusic, playMusic } from './core/music.js';
 import { SCENE_MUSIC } from './data/music.js';
+import { DUNGEON_BY_ID } from './data/dungeons.js';
 import { toggleOptions, forgetOptions } from './ui/options-menu.js';
 import { titleScene } from './scenes/title.js';
 import { nameScene } from './scenes/name.js';
@@ -38,7 +39,8 @@ scenes.register('dungeon', dungeonScene);
 scenes.register('results', resultsScene);
 scenes.register('lost', lostScene);
 scenes.onChange(forgetOptions);
-scenes.onChange((name) => playMusic(SCENE_MUSIC[name]));
+// each dungeon has its own music cue
+scenes.onChange((name) => playMusic(name === 'dungeon' ? DUNGEON_BY_ID[scenes.scene.run.dungeon].music : SCENE_MUSIC[name]));
 
 applySettings();                                     // language, volume, controls panel, distortion
 initMusic();                                         // before input, so the first key unlocks sound

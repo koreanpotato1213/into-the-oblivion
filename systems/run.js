@@ -2,7 +2,7 @@
 // Every player action that spends a turn is followed by the enemy phase, then the death check.
 //   act(run, { type: 'move', dir } | 'face', dir | 'skill', index | 'wait' | 'swap', to | 'use' | 'drop' | 'throw')
 // run.outcome becomes 'defeat' | 'cleared' | 'escaped' when the run ends.
-// Sanity drains and hallucinations are in mind.js.
+// Sanity drains and hallucinations are in mind.js; fear events and traps are in fear.js.
 
 import { BALANCE } from '../data/balance.js';
 import { ITEM_BY_ID } from '../data/items.js';
@@ -14,6 +14,8 @@ import * as ai from './ai.js';
 import * as itemfx from './itemfx.js';
 import * as inv from './inventory.js';
 import * as mind from './mind.js';
+import * as fear from './fear.js';
+import { DEFAULT_DUNGEON, dungeonConfig } from '../data/dungeons.js';
 import { createTeam, lead, swapTo, benchRecovery, replaceFainted, tickBuffs } from './team.js';
 
 // The RNG for run number `runIndex` of a saved game: game seed + run number, and nothing else.
@@ -23,9 +25,10 @@ export function runRng(baseRng, runIndex) {
 }
 
 // party: the team to take down, first one on the field (see team.js partyFromRoster).
-export function createRun({ rng, inventory, party, job = null, cfg = BALANCE.dungeon }) {
+// A job only counts in its own dungeon.
+export function createRun({ rng, inventory, party, job = null, dungeon = DEFAULT_DUNGEON, cfg = dungeonConfig(dungeon) }) {
   const run = {
-    cfg, rng, inventory, job,
+    dungeon, cfg, rng, inventory, job: job && job.dungeon === dungeon ? job : null,
     team: createTeam(party), active: 0,
     floor: 0, turn: 0, kills: 0,
     rolls: 0,             // dice used so far (Multi-hit counts, hallucinations)
@@ -34,7 +37,8 @@ export function createRun({ rng, inventory, party, job = null, cfg = BALANCE.dun
     targetTaken: false, outcome: null, cause: null, lastDamage: null,
     log: [],
     events: [],           // feedback events for the UI (see log.js emit)
-    player: { x: 0, y: 0, facing: 'down' },
+    player: { x: 0, y: 0, facing: 'down', held: 0 },   // held: turns caught in a snare
+    dark: [], traps: [], whisperAt: 0,
     map: null, enemies: [], items: [], target: null, seen: null, visible: null
   };
   startFloor(run, 1);
@@ -54,6 +58,8 @@ export function startFloor(run, n) {
   run.warp = null;
   run.player.x = run.map.start.x;
   run.player.y = run.map.start.y;
+  run.player.held = 0;
+  fear.setupFloor(run, r.fork('fear'));
   run.seen = new Uint8Array(run.map.w * run.map.h);
   run.visible = new Uint8Array(run.map.w * run.map.h);
   reveal(run);
@@ -65,7 +71,11 @@ export function reveal(run) {
   const { map, player: p, seen, visible } = run;
   visible.fill(0);
   const mark = (x, y) => { if (inBounds(map, x, y)) { seen[y * map.w + x] = 1; visible[y * map.w + x] = 1; } };
-  for (let y = p.y - 2; y <= p.y + 2; y++) for (let x = p.x - 2; x <= p.x + 2; x++) mark(x, y);
+  // in a dark room (without a Firefly Jar) you only see your close surroundings
+  const blind = fear.isBlinded(run);
+  const radius = blind ? run.cfg.events.dark_rooms.sight : 2;
+  for (let y = p.y - radius; y <= p.y + radius; y++) for (let x = p.x - radius; x <= p.x + radius; x++) mark(x, y);
+  if (blind) return;
   const ri = roomIndexAt(map, p.x, p.y);
   if (ri >= 0) {
     const r = map.rooms[ri];
@@ -73,25 +83,21 @@ export function reveal(run) {
   }
 }
 
-function move(run, dir) {
-  const p = run.player;
-  p.facing = dir;
-  const [dx, dy] = DIRS[dir];
-  const nx = p.x + dx, ny = p.y + dy;
-  // just turns to face (a fake monster blocks exactly like a real one)
-  if (!isFloor(run.map, nx, ny) || combat.targetAt(run, nx, ny)) return { ok: true, turn: false };
-  p.x = nx; p.y = ny;
-  reveal(run);
-  emit(run, 'move');
+const onStairs = (run, x, y) => x === run.map.stairs.x && y === run.map.stairs.y;
 
-  if (run.target && run.target.x === nx && run.target.y === ny) {
+// Step onto a free tile: look around, pick things up, and set off whatever is there.
+function enterTile(run, x, y) {
+  run.player.x = x; run.player.y = y;
+  reveal(run);
+
+  if (run.target && run.target.x === x && run.target.y === y) {
     run.target = null;
     run.targetTaken = true;
     log(run, 'log.targetTaken');
     emit(run, 'target');
   }
 
-  const floorItem = run.items.find((i) => i.x === nx && i.y === ny);
+  const floorItem = run.items.find((i) => i.x === x && i.y === y);
   if (floorItem) {
     const r = inv.add(run.inventory, floorItem.id);
     if (r.ok) {
@@ -105,16 +111,32 @@ function move(run, dir) {
     }
   }
 
-  if (!floorItem) mind.touchPhantomItem(run, nx, ny);
+  if (!floorItem) mind.touchPhantomItem(run, x, y);
+  return fear.springTrap(run, x, y);
+}
 
-  if (nx === run.map.stairs.x && ny === run.map.stairs.y) {
+const canStep = (run, x, y) => isFloor(run.map, x, y) && !combat.targetAt(run, x, y);
+
+function move(run, dir) {
+  const p = run.player;
+  p.facing = dir;
+  const [dx, dy] = DIRS[dir];
+  // just turns to face (a fake monster blocks exactly like a real one)
+  if (!canStep(run, p.x + dx, p.y + dy)) return { ok: true, turn: false };
+  if (p.held > 0) { log(run, 'log.held'); emit(run, 'error'); return { ok: true, turn: true }; }
+  emit(run, 'move');
+  if (enterTile(run, p.x + dx, p.y + dy) === 'slick_tile') {
+    // slide on in the same direction until something is in the way (or the stairs)
+    for (let i = 0; i < BALANCE.traps.slick_tile.slide && !onStairs(run, p.x, p.y) && canStep(run, p.x + dx, p.y + dy); i++) enterTile(run, p.x + dx, p.y + dy);
+  }
+
+  if (onStairs(run, p.x, p.y)) {
     if (run.floor < run.cfg.floors) { startFloor(run, run.floor + 1); emit(run, 'stairs'); }
     else if (run.targetTaken) { run.outcome = 'cleared'; log(run, 'log.cleared'); emit(run, 'cleared'); }
     else log(run, 'log.needTarget');
   }
   return { ok: true, turn: true };
 }
-
 // An Ember Knot in the Satchel triggers BEFORE a faint: the same companion stays in at part of its HP.
 // Otherwise it faints and the next one steps in for free. The run fails when all have fainted.
 function checkDeath(run) {
@@ -139,11 +161,14 @@ function checkDeath(run) {
 function endTurn(run) {
   run.turn++;
   ai.enemyPhase(run);
+  reveal(run);            // sight may have changed (a Firefly Jar lit or burnt out)
+  fear.fearTurn(run);
   mind.sanityTurn(run);
   checkDeath(run);
   if (run.outcome) return;
   benchRecovery(run);
   tickBuffs(run);
+  if (run.player.held > 0) run.player.held--;
   if (run.wards.firefly > 0) run.wards.firefly--;
   if (run.wards.stopples > 0) run.wards.stopples--;
   mind.updateHallucinations(run);

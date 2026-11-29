@@ -19,9 +19,10 @@ export const currentTrack = () => wanted;
 export function playNote(c, out, track, music, event, start) {
   const voice = track.voices[event.voice];
   const length = event.len * music.stepSeconds;
-  const sound = event.hz === null
-    ? { type: 'noise', f: 5000, f2: 1200, d: Math.min(0.08, length), v: voice.vol }
-    : { type: voice.wave, f: event.hz, f2: event.hz, d: length * BALANCE.audio.noteLength, v: voice.vol };
+  const hz = event.hz === null ? null : event.hz * Math.pow(2, (voice.detune || 0) / 1200);   // detune in cents
+  const sound = hz !== null ? { type: voice.wave, f: hz, f2: hz, d: length * BALANCE.audio.noteLength, v: voice.vol }
+    : voice.swell ? { type: 'noise', f: 500, f2: 1600, d: length, v: voice.vol }      // a breath
+      : { type: 'noise', f: 5000, f2: 1200, d: Math.min(0.08, length), v: voice.vol };  // a tick
   playSound(c, out, sound, start, voice.attack);
 }
 

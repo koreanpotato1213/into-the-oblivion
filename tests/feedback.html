@@ -35,7 +35,7 @@ eq('unknown item has no style', styleOfItem('nope'), undefined);
 
 // ---- sounds ----
 const sources = {};
-for (const f of ['systems/run.js', 'systems/combat.js', 'systems/itemfx.js', 'systems/team.js', 'systems/mind.js']) sources[f] = await (await fetch('/' + f)).text();
+for (const f of ['systems/run.js', 'systems/combat.js', 'systems/itemfx.js', 'systems/team.js', 'systems/mind.js', 'systems/fear.js']) sources[f] = await (await fetch('/' + f)).text();
 const emitted = new Set();
 for (const t of Object.values(sources)) for (const m of t.matchAll(/emit\(run, '([a-z]+)'\)/g)) emitted.add(m[1]);
 ['strike', 'wave', 'dart', 'room', 'buff'].forEach((e) => emitted.add(e)); // move sounds are chosen by category

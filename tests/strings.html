@@ -16,6 +16,8 @@ import { ITEMS } from '../data/items.js';
 import { JOBS } from '../data/jobs.js';
 import { MOVE_LIST, CATEGORIES } from '../data/moves.js';
 import { SPECIES, STARTER_IDS } from '../data/species.js';
+import { DUNGEONS } from '../data/dungeons.js';
+import { FORGOTTEN } from '../data/forgotten.js';
 
 let pass = 0, failN = 0; const lines = [];
 const eq = (name, got, want) => {
@@ -53,7 +55,9 @@ eq('keys used in code but not defined', [...used].filter((k) => !(k in en)), [])
 
 const invReasons = [...texts['systems/inventory.js'].matchAll(/fail\('([a-z_]+)'\)/g)].map((m) => m[1]);
 const families = [
-  ...SPECIES.map((s) => 'species.' + s.id), ...STARTER_IDS.map((id) => 'starter.desc.' + id), ...CATEGORIES.map((c) => 'cat.' + c),
+  ...SPECIES.map((s) => 'species.' + s.id), ...FORGOTTEN.map((f) => 'species.' + f.id),
+  ...DUNGEONS.flatMap((d) => ['place.' + d.id, 'mood.' + d.id, ...Object.keys(d.events).map((e) => 'event.' + e)]),
+  ...['fear_trap', 'slick_tile', 'paper_snare', 'ink_puddle', 'snap_rope', 'ink_dry'].map((k) => 'log.trap.' + k), ...[1, 2, 3, 4].map((n) => 'log.whisper.' + n), ...['firefly', 'stopples', 'pin'].map((w) => 'dungeon.ward.' + w), ...STARTER_IDS.map((id) => 'starter.desc.' + id), ...CATEGORIES.map((c) => 'cat.' + c),
   ...MOVE_LIST.map((m) => 'move.' + m.id), 'log.buff.power', 'log.buff.guard',
   ...[1, 2, 3, 4, 5].flatMap((n) => ['sanity.state.' + n, 'log.sanityStage.' + n]), ...['firefly', 'stopples', 'pin'].map((w) => 'log.ward.' + w), ...['sanity', 'trap'].map((k) => 'results.cause.' + k), 'dungeon.buff.power', 'dungeon.buff.guard',
   ...['team_full', 'team_min', 'already_in_team', 'not_in_team', 'unknown_member'].map((r) => 'roster.err.' + r),

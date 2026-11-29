@@ -4,7 +4,7 @@ import { applySave, state } from '../core/state.js';
 import { readSave, writeSave } from '../core/save-slot.js';
 import { loadPlan, applyLostRun, consumeSuspend } from '../systems/save.js';
 import { deserializeRun } from '../systems/suspend.js';
-import { BALANCE } from '../data/balance.js';
+import { dungeonConfig } from '../data/dungeons.js';
 import { JOB_BY_ID } from '../data/jobs.js';
 import { toast } from './persist.js';
 import { t } from '../core/i18n.js';
@@ -16,7 +16,7 @@ export function continueGame(scenes) {
 
   if (plan === 'resume') {
     let run = null;
-    try { run = deserializeRun(data.suspend, { cfg: BALANCE.dungeon, jobById: JOB_BY_ID }); } catch (e) { run = null; }
+    try { run = deserializeRun(data.suspend, { cfgFor: dungeonConfig, jobById: JOB_BY_ID }); } catch (e) { run = null; }
     if (run) {
       applySave(data);
       if (!writeSave(consumeSuspend(data))) toast(t('save.failed'));   // used up as soon as it is loaded

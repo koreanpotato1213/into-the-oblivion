@@ -18,7 +18,7 @@ export function openJobBoardMenu(ctx, onClose) {
       left: t('job.' + job.id),
       right: state.job === job.id ? t('job.accepted') : undefined,
       job,
-      onConfirm: () => { state.job = job.id; shell.say(t('msg.jobAccepted', { job: t('job.' + job.id) })); }
+      onConfirm: () => { state.job = job.id; state.destination = job.dungeon; shell.say(t('msg.jobAccepted', { job: t('job.' + job.id) })); }
     }))
   }];
 
@@ -27,7 +27,7 @@ export function openJobBoardMenu(ctx, onClose) {
       if (!item) return;
       const j = item.job;
       detail.replaceChildren(
-        h('p', {}, t('job.floor', { n: j.floor })),
+        h('p', {}, t('job.where', { name: t('place.' + j.dungeon), n: j.floor })),
         h('p', {}, t('job.reward', { money: t('money.fmt', { n: j.rewardMoney }), item: t('item.' + j.rewardItem) })));
     },
     onCancel: () => { shell.remove(); onClose(); }

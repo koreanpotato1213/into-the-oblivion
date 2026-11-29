@@ -17,6 +17,8 @@ import * as inv from '../systems/inventory.js';
 import * as prep from '../systems/prep.js';
 import { persist } from '../ui/persist.js';
 import { TOWN } from '../data/town.js';
+import { DUNGEONS, DUNGEON_BY_ID } from '../data/dungeons.js';
+import { JOB_BY_ID } from '../data/jobs.js';
 
 const EDITABLE = ITEMS.filter((i) => i.category !== 'valuables');
 
@@ -69,6 +71,7 @@ export const prepScene = {
     money.col.classList.add('prep-money');
 
     const preview = h('p', { class: 'preview' });
+    const destEl = h('div', { class: 'destination' });
     const summaryEl = h('div', { class: 'summary' });
     const status = h('p', { class: 'status' });
     const say = (text, isError = false) => { status.textContent = text; if (isError) flash(status); };
@@ -80,7 +83,7 @@ export const prepScene = {
           left.col,
           h('div', { class: 'prep-right' },
             h('div', { class: 'prep-cols' }, satchel.col, storage.col, shop.col, money.col),
-            h('div', { class: 'prep-info' }, preview, summaryEl))),
+            h('div', { class: 'prep-info' }, destEl, preview, summaryEl))),
         status,
         null));
     setControls('prep.hint');
@@ -210,6 +213,12 @@ export const prepScene = {
       rows.push({ left: t('prep.edit'), onConfirm: doEdit });
       rows.push({ left: t('prep.rename'), onConfirm: doRename });
       rows.push({ skip: true, node: warningNode() });
+      const travel = (d) => () => {
+        const i = DUNGEONS.findIndex((x) => x.id === state.destination);
+        state.destination = DUNGEONS[(i + d + DUNGEONS.length) % DUNGEONS.length].id;
+        say('');
+      };
+      rows.push({ left: t('prep.destination', { name: t('place.' + state.destination) }), right: '◀▶', cls: 'dest-row', onLeft: travel(-1), onRight: travel(1), onConfirm: travel(1) });
       rows.push({ left: t('prep.enter'), cls: 'primary', onConfirm: doEnter });
       rows.push({ left: t('common.toTown'), onConfirm: toTown });
       return rows;
@@ -244,7 +253,22 @@ export const prepScene = {
       }
     ];
 
+    // what the chosen dungeon is like, what to bring, and where your job is
+    const renderDestination = () => {
+      const place = DUNGEON_BY_ID[state.destination];
+      const job = state.job ? JOB_BY_ID[state.job] : null;
+      const events = Object.keys(place.events).map((e) => t('event.' + e)).join(sep);
+      destEl.replaceChildren(...[
+        h('p', { class: 'dest-title' }, t('prep.destInfo', { name: t('place.' + place.id), floors: place.floors })),
+        h('p', { class: 'note' }, t('mood.' + place.id)),
+        h('p', { class: 'note' }, t('prep.dangers', { list: events })),
+        h('p', { class: 'note' }, t('prep.suggest', { list: place.suggest.map(name).join(sep) })),
+        job ? h('p', { class: job.dungeon === place.id ? 'note' : 'warn' }, job.dungeon === place.id ? t('prep.jobHere') : t('prep.jobElsewhere', { name: t('place.' + job.dungeon) })) : null
+      ].filter(Boolean));
+    };
+
     const renderInfo = () => {
+      renderDestination();
       const i = focusPreset !== null ? focusPreset : selected;
       preview.textContent = t('prep.preview', { name: presetName(i), list: describe(presetItems(i)) });
 

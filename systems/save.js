@@ -12,6 +12,7 @@ import { ITEM_BY_ID } from '../data/items.js';
 import { JOB_BY_ID } from '../data/jobs.js';
 import { loseAllOnDefeat } from './inventory.js';
 import { isValidRoster } from './roster.js';
+import { DUNGEON_BY_ID, DEFAULT_DUNGEON } from '../data/dungeons.js';
 import { SUSPEND_VERSION } from './suspend.js';
 
 export const SAVE_VERSION = 2;
@@ -23,6 +24,7 @@ export function snapshot(game, extra = {}) {
     seed: game.seed,
     runCount: game.runCount,
     roster: game.roster,
+    destination: game.destination,
     inventory: game.inventory,
     job: game.job,
     presets: game.presets,
@@ -63,6 +65,7 @@ export function parseSave(text) {
   return {
     ...d,
     job: d.job && JOB_BY_ID[d.job] ? d.job : null,
+    destination: DUNGEON_BY_ID[d.destination] ? d.destination : DEFAULT_DUNGEON,
     presets,
     lastRun: { items: cleanEntries(d.lastRun && d.lastRun.items) },
     runInProgress: !!d.runInProgress,
