@@ -8,7 +8,11 @@ const IN_NODE = typeof process !== 'undefined' && !!(process.versions && process
 import { Rng } from '../core/rng.js';
 import { BALANCE } from '../data/balance.js';
 import { ITEMS, ITEM_BY_ID } from '../data/items.js';
-import { JOBS, JOB_BY_ID } from '../data/jobs.js';
+import { createBoard, createJob, resolveJob, rewardFor, isValidBoard } from '../systems/jobs.js';
+import { KEEPSAKES } from '../data/jobs.js';
+import { addRecruit, release, openSpots, reservedSpots, saveLineup, useLineup, upgradeRoster } from '../systems/roster.js';
+import { TAKEN, takenScene } from '../data/story.js';
+import { damageEnemy } from '../systems/combat.js';
 import * as inv from '../systems/inventory.js';
 import * as prep from '../systems/prep.js';
 import { createRun, startFloor, act, applyOutcome, runRng, reveal } from '../systems/run.js';
@@ -81,6 +85,8 @@ function fullRoster(first = 'dolmoss') {
   return recordJobSuccess(r).roster;
 }
 const TRIO = () => partyFromRoster(fullRoster());
+const BOARD = createBoard('tests');
+const JOB_IN = (dungeon) => BOARD.jobs.find((j) => j.dungeon === dungeon);
 // a run with the enemies removed, so the test controls what happens
 function quiet(ids = [], seed = 'rules', opts = {}) {
   const run = createRun({ rng: new Rng(seed).fork('dungeon'), inventory: inventory({ satchel: ids, ...opts }), party: opts.party || SOLO, job: null });
@@ -449,9 +455,9 @@ test('dungeon: stairs, target and outcomes (job reward to wallet and Keeping Hou
   act(run, { type: 'move', dir: 'right' }); eq(run.outcome, null);
   for (const dir of ['left', 'left', 'right', 'right']) act(run, { type: 'move', dir });
   eq([run.targetTaken, run.outcome], [true, 'cleared']);
-  run = quiet(['mending_paste']); run.job = JOBS[0]; run.outcome = 'cleared';
+  run = quiet(['mending_paste']); run.job = JOB_IN('blackwater_undercroft'); run.outcome = 'cleared';
   const o = applyOutcome(run);
-  eq([o.inventory.wallet, o.inventory.storage.faded_crownpiece, o.inventory.satchel[0]], [300 + JOBS[0].rewardMoney, 1, 'mending_paste']);
+  eq([o.inventory.wallet, o.inventory.storage.faded_crownpiece, o.inventory.satchel[0]], [300 + rewardFor(run.job).money, 1, 'mending_paste']);
   run = quiet(['mending_paste'], 'x', { wallet: 80 }); run.outcome = 'defeat';
   const d = applyOutcome(run);
   eq([filled(d.inventory).length, d.inventory.wallet, d.result.lost.items], [0, 0, ['mending_paste']]);
@@ -475,6 +481,7 @@ test('determinism: same seed and entry number give the same dungeon; each entry 
 function randomAction(rng) {
   const k = rng.int(0, 9);
   if (k === 5 && rng.int(0, 1)) return { type: 'swap', to: rng.int(0, 2) };
+  if (k === 9 && rng.int(0, 1)) return { type: 'recruit', accept: rng.chance(0.5) };
   if (k < 6) return { type: 'move', dir: rng.pick(['up', 'down', 'left', 'right']) };
   if (k === 6) return { type: 'skill', index: rng.int(0, 2) };
   if (k === 7) return { type: 'skill', index: rng.int(0, 2) };
@@ -484,12 +491,12 @@ function randomAction(rng) {
 
 test('suspend save: a restored run behaves exactly like the original (30 runs, incl. later floors)', () => {
   for (let n = 0; n < 30; n++) {
-    const original = createRun({ rng: runRng(new Rng('suspend-' + n), 1), inventory: inventory({ satchel: ['mending_paste', 'keen_drop', 'ember_knot', 'nodding_powder', 'sling_pebble'] }), party: TRIO(), job: JOBS[n % 3], dungeon: JOBS[n % 3].dungeon });
+    const original = createRun({ rng: runRng(new Rng('suspend-' + n), 1), inventory: inventory({ satchel: ['mending_paste', 'keen_drop', 'ember_knot', 'nodding_powder', 'sling_pebble'] }), party: TRIO(), job: BOARD.jobs[n % 3], dungeon: BOARD.jobs[n % 3].dungeon, openSpots: 5 });
     if (n % 2) original.team.forEach((m) => { m.sanity = 35; });
     const rng = new Rng('actions-' + n);
     for (let i = 0; i < 40 && !original.outcome; i++) act(original, randomAction(rng));
     const text = JSON.stringify(serializeRun(original));
-    const restored = deserializeRun(JSON.parse(text), { cfgFor: dungeonConfig, jobById: JOB_BY_ID });
+    const restored = deserializeRun(JSON.parse(text), { cfgFor: dungeonConfig });
     eq(JSON.stringify(serializeRun(restored)), text, 'round trip');
     eq(restored.job && restored.job.id, original.job && original.job.id);
     const more = new Rng('more-' + n);
@@ -500,15 +507,15 @@ test('suspend save: a restored run behaves exactly like the original (30 runs, i
 });
 
 test('suspend save: damaged data is rejected', () => {
-  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 5 }, { v: 5, team: [] }]) {
+  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 6 }, { v: 6, team: [] }]) {
     let threw = false;
-    try { deserializeRun(bad, { cfgFor: dungeonConfig, jobById: JOB_BY_ID }); } catch (e) { threw = true; }
+    try { deserializeRun(bad, { cfgFor: dungeonConfig }); } catch (e) { threw = true; }
     ok(threw, 'should throw for ' + JSON.stringify(bad));
   }
 });
 
 // ======================================================= the save slot
-const game = () => ({ name: '지우', seed: 'abc', runCount: 4, destination: 'mutterstacks', roster: fullRoster('origale'), inventory: inventory({ satchel: ['keen_drop'], storage: { mending_paste: 2 }, wallet: 210, bank: 50 }), job: 'moon_charm', presets: [{ name: 'Long', items: preset(['mending_paste', 3]) }, null, null], lastRun: { items: preset(['keen_drop', 1]) } });
+const game = () => ({ name: '지우', seed: 'abc', runCount: 4, destination: 'mutterstacks', board: createBoard('abc', 20), roster: fullRoster('origale'), inventory: inventory({ satchel: ['keen_drop'], storage: { mending_paste: 2 }, wallet: 210, bank: 50 }), job: 3, presets: [{ name: 'Long', items: preset(['mending_paste', 3]) }, null, null], lastRun: { items: preset(['keen_drop', 1]) } });
 
 test('save: round trip keeps everything', () => {
   const g = game();
@@ -533,8 +540,8 @@ test('save: run in progress without a suspend save counts as a failed run; suspe
   eq(loadPlan(entered), 'lost');
   const lost = applyLostRun(entered);
   eq([filled(lost.save.inventory).length, lost.save.inventory.wallet, lost.save.inventory.bank, lost.save.inventory.storage, lost.lost, loadPlan(lost.save)],
-    [0, 0, 50, { mending_paste: 2 }, { items: ['keen_drop'], money: 210 }, 'town']);
-  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 5 } })));
+    [0, 0, 50, { mending_paste: 2 }, { items: ['keen_drop'], money: 210, failedJob: null, rankChange: 0 }, 'town']);
+  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 6 } })));
   const stale = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 2 } })));
   eq([stale.suspend, stale.runInProgress, loadPlan(stale)], [null, false, 'town'], 'a run suspended by an older version is dropped without penalty');
   eq(loadPlan(suspended), 'resume');
@@ -580,7 +587,7 @@ test('music: every track compiles (voices equal length) and every screen maps to
     ok(m.steps === 64 || m.steps === 48, `${name}: ${m.steps} steps`);   // 48 = the waltz
     ok(m.events.length >= 15 && m.events[0].step === 0, `${name}: events`);
   }
-  eq(Object.keys(SCENE_MUSIC), ['title', 'name', 'starter', 'town', 'prep', 'dungeon', 'results', 'lost']);
+  eq(Object.keys(SCENE_MUSIC), ['title', 'name', 'starter', 'town', 'prep', 'dungeon', 'results', 'lost', 'taken']);
   ok(Object.values(SCENE_MUSIC).every((n) => n === null || TRACKS[n]), 'unknown track');
   ok(DUNGEONS.every((d) => TRACKS[d.music]) && new Set(DUNGEONS.map((d) => d.music)).size === 3, 'each dungeon has its own cue');
 });
@@ -875,11 +882,10 @@ test('dungeons: 120 floors each are valid, with their own monsters, traps and ev
   }
 });
 
-test('jobs: each belongs to a dungeon and only counts there', () => {
-  eq(JOBS.map((j) => [j.dungeon, j.floor]), [['blackwater_undercroft', 3], ['mutterstacks', 4], ['gloaming_carnival', 5]]);
-  eq([enterDungeon('mutterstacks', 'j', JOB_BY_ID.stolen_lantern).job.id, enterDungeon('mutterstacks', 'j', JOB_BY_ID.moon_charm).job], ['stolen_lantern', null]);
+test('jobs: a job counts only in its own dungeon', () => {
+  const lantern = JOB_IN('mutterstacks');
+  eq([enterDungeon('mutterstacks', 'j', lantern).job.id, enterDungeon('gloaming_carnival', 'j', lantern).job], [lantern.id, null]);
 });
-
 test('dark rooms: short sight and Sanity loss inside; a Firefly Jar stops both', () => {
   const dark = C.events.dark_rooms;
   const stand = (jar) => {
@@ -958,6 +964,177 @@ test('traps: each works once and does what it says', () => {
   eq(lead(walk('snap_rope').run).hp, 70 - T2.snap_rope.damage);
   const again = walk('snap_rope'); act(again.run, { type: 'move', dir: 'left' }); act(again.run, { type: 'move', dir: 'right' });
   eq(lead(again.run).hp, 70 - T2.snap_rope.damage, 'spent');
+});
+
+// ======================================================= the Plea Post and rank
+test('board: one job per dungeon, rescues name a native, retrievals a keepsake, all from the seed', () => {
+  const kinds = new Set();
+  for (let n = 0; n < 200; n++) {
+    const b = createBoard('board-' + n);
+    eq(b.jobs.map((j) => j.dungeon), DUNGEONS.map((d) => d.id));
+    ok(isValidBoard(b), 'valid');
+    for (const j of b.jobs) {
+      kinds.add(j.type);
+      ok(DUNGEON_BY_ID[j.dungeon].enemyWeights[1][j.requester], 'requester is a native');
+      ok(j.type === 'rescue' ? j.keepsake === null : KEEPSAKES.includes(j.keepsake), 'keepsake');
+    }
+  }
+  eq([...kinds].sort(), ['rescue', 'retrieval']);
+  eq(createBoard('same'), createBoard('same'));
+  eq([rewardFor(BOARD.jobs[0]), rewardFor(BOARD.jobs[2])], [{ money: 200, item: 'faded_crownpiece' }, { money: 450, item: 'starglass_shard' }]);
+});
+
+test('rank: +10 for a success, -5 for a failure, never below 0; the finished job is replaced, escaping keeps it', () => {
+  let b = createBoard('rank');
+  const first = b.jobs[1];
+  eq(resolveJob(b, 'rank', first, null).board, b, 'escaping changes nothing');
+  eq(resolveJob(b, 'rank', null, 'failure').board, b, 'no job, nothing fails');
+  const fail = resolveJob(b, 'rank', first, 'failure');
+  eq([fail.board.rank, fail.rankChange], [0, 0]);
+  ok(!fail.board.jobs.some((j) => j.id === first.id) && fail.board.jobs[1].dungeon === first.dungeon, 'removed and refilled in place');
+  eq([fail.board.jobs[0], fail.board.jobs[2]], [b.jobs[0], b.jobs[2]]);
+  b = resolveJob(fail.board, 'rank', fail.board.jobs[0], 'success').board;
+  b = resolveJob(b, 'rank', b.jobs[0], 'success').board;
+  const down = resolveJob(b, 'rank', b.jobs[2], 'failure');
+  eq([b.rank, down.board.rank, down.rankChange], [20, 15, -5]);
+  eq(new Set(down.board.jobs.map((j) => j.id)).size, 3);
+});
+
+test('failed job: every job has an unsettling scene in both languages', () => {
+  for (const type of ['rescue', 'retrieval']) {
+    ok(TAKEN[type].length >= 3, type);
+    for (const scene of TAKEN[type]) {
+      ok(scene.length >= 3, 'lines');
+      ok(scene.every((l) => ['narrator', 'requester', 'voice'].includes(l.speaker) && l.en && /[가-힣]/.test(l.ko)), 'both languages');
+      ok(!/blood|corpse|gore|kill|died|dies|dead|death|피|시체|죽/i.test(scene.map((l) => l.en + ' ' + l.ko.replace(/피해|어슴푸레|피어/g, '')).join(' ')), 'nothing graphic');
+    }
+  }
+  eq(takenScene({ type: 'rescue', id: 4 }), TAKEN.rescue[1]);
+});
+
+test('save: an abandoned run in the job dungeon fails the job and costs rank', () => {
+  const g = game();
+  const job = g.board.jobs[2];                                     // the carnival job (id 3), accepted
+  const save = parseSave(JSON.stringify(snapshot({ ...g, destination: job.dungeon }, { runInProgress: true })));
+  const r = applyLostRun(save);
+  eq([r.lost.failedJob.id, r.lost.rankChange, r.save.board.rank, r.save.job], [job.id, -5, 15, null]);
+  ok(!r.save.board.jobs.some((j) => j.id === job.id), 'gone from the board');
+});
+
+// ======================================================= recruiting
+function askRate(setup, kills = 4000) {
+  let asked = 0;
+  const run = quiet([], 'ask', { party: SOLO });
+  run.openSpots = 10;
+  for (let i = 0; i < kills; i++) {
+    const e = enemy(run, 'sobwing', 5, 0, 1);
+    if (setup) setup(run, e);
+    damageEnemy(run, e, 999);
+    if (run.offer) { asked++; run.offer = null; }
+    run.log.length = 0; run.events.length = 0;
+  }
+  return asked / kills;
+}
+
+test('recruiting: about 5% of beaten wild monsters ask; never the Forgotten, never with no room', () => {
+  const rate = askRate();
+  ok(Math.abs(rate - BALANCE.recruit.recruitChanceDefeat) < 0.015, 'rate ' + rate);
+  eq(askRate((run, e) => { e.horror = true; }, 800), 0, 'the Forgotten');
+  eq(askRate((run) => { run.openSpots = 0; }, 800), 0, 'no room');
+  eq(askRate((run) => { run.recruits = Array(10).fill('sobwing'); }, 800), 0, 'room already promised');
+  const run = arena(); run.openSpots = 10; lead(run).sanity = 50;
+  const fake = createWild('p1', 'sobwing', run.player.x + 1, run.player.y, C); run.phantoms.enemies.push(fake);
+  for (let i = 0; i < 100; i++) { if (!run.phantoms.enemies.length) run.phantoms.enemies.push({ ...fake }); lead(run).focus.pebble_jab = 9; lead(run).sanity = 50; act(run, { type: 'skill', index: 0 }); }
+  eq(run.offer, null, 'illusions never ask');
+});
+
+test('recruiting: the question pauses the run; yes or no, no turn passes and no name is asked', () => {
+  const run = quiet([], 'offer'); run.offer = { species: 'murkglim' };
+  eq([act(run, { type: 'wait' }).reason, run.turn], ['offer_pending', 0]);
+  const r = act(run, { type: 'recruit', accept: true });
+  eq([r.turn, run.offer, run.recruits], [false, null, ['murkglim']]);
+  eq(act(run, { type: 'recruit', accept: true }).reason, 'no_offer');
+  run.offer = { species: 'sobwing' }; act(run, { type: 'recruit', accept: false });
+  eq(run.recruits, ['murkglim']);
+});
+
+test('recruiting: accepted monsters come home unless the run is a defeat', () => {
+  for (const outcome of ['cleared', 'escaped', 'defeat']) {
+    const run = quiet(); run.recruits = ['sobwing']; run.outcome = outcome;
+    eq(applyOutcome(run).result.recruits, outcome === 'defeat' ? [] : ['sobwing'], outcome);
+  }
+});
+
+test('rescue: the requester joins about 15% of the time INSTEAD of the reward; retrievals never', () => {
+  const finish = (type, i, openSpotsLeft = 5) => {
+    const run = quiet(); run.openSpots = openSpotsLeft; run.outcome = 'cleared';
+    run.job = { ...JOB_IN('blackwater_undercroft'), type, keepsake: type === 'rescue' ? null : 'ribbon' };
+    return applyOutcome(run, new Rng('rescue-' + i));
+  };
+  let joined = 0;
+  for (let i = 0; i < 4000; i++) {
+    const o = finish('rescue', i);
+    if (o.result.requesterJoins) { joined++; ok(o.result.reward === null && o.inventory.wallet === 300, 'instead of the reward'); }
+    else ok(o.result.reward !== null && o.inventory.wallet === 500, 'normal reward');
+  }
+  ok(Math.abs(joined / 4000 - BALANCE.recruit.recruitChanceRescue) < 0.02, 'rate ' + joined / 4000);
+  for (let i = 0; i < 300; i++) { eq(finish('retrieval', i).result.requesterJoins, false); eq(finish('rescue', i, 0).result.requesterJoins, false, 'full roster: normal reward'); }
+});
+
+// ======================================================= roster: room, release, line-ups
+const withRecruits = (n) => { let r = fullRoster(); for (let i = 0; i < n; i++) r = addRecruit(r, 'sobwing').roster; return r; };
+
+test('roster: limit 36 with spots kept for the two starters still to come', () => {
+  let r = createRoster('origale');
+  eq([reservedSpots(r), openSpots(r)], [2, 33]);
+  for (let i = 0; i < 33; i++) r = addRecruit(r, 'fraycoil').roster;
+  eq([r.members.length, openSpots(r), addRecruit(r, 'fraycoil').reason, r.team], [34, 0, 'roster_full', [1]]);
+  r = recordJobSuccess(recordJobSuccess(r).roster).roster;
+  eq([r.members.length, reservedSpots(r), isValidRoster(r)], [36, 0, true]);
+});
+
+test('roster: copies are numbered; recruits keep their species name', () => {
+  const r = withRecruits(3);
+  eq(r.members.slice(3).map((m) => [m.name, copyNumber(r, m.id)]), [['', 1], ['', 2], ['', 3]]);
+});
+
+test('release: your first companion is protected; others leave for Farlamp and are remembered', () => {
+  let r = withRecruits(1);
+  eq(release(r, r.starterId).reason, 'protected');
+  r = saveLineup(r, 0).roster;
+  const after = release(r, 2).roster;
+  eq([after.members.map((m) => m.id), after.team, after.lineups[0], after.departed.map((m) => m.species), isValidRoster(after)], [[1, 3, 4], [1, 3], [1, 3], ['origale'], true]);
+  const solo = { ...r, team: [4] };
+  eq(release(solo, 4).reason, 'team_min');
+  let many = fullRoster();
+  for (let i = 0; i < 50; i++) { const added = addRecruit(many, 'sobwing'); many = release(added.roster, added.id).roster; }
+  eq(many.departed.length, BALANCE.recruit.rememberDeparted);
+});
+
+test('release: a starter who left does not join a second time', () => {
+  let r = recordJobSuccess(createRoster('dolmoss')).roster;
+  r = release(r, 2).roster;
+  r = recordJobSuccess(r).roster;
+  eq(r.members.map((m) => m.species), ['dolmoss', 'patchmere']);
+});
+
+test('line-ups: save the team in order and send it out again; older saves gain empty slots', () => {
+  let r = makeLead(fullRoster(), 3).roster;
+  eq(useLineup(r, 1).reason, 'empty_lineup');
+  r = saveLineup(r, 1).roster;
+  r = makeLead(removeFromTeam(r, 1).roster, 2).roster;
+  eq(useLineup(r, 1).roster.team, [3, 1, 2]);
+  eq([r.lineups.length, saveLineup(r, 7).reason], [BALANCE.team.maxLineups, 'bad_slot']);
+  const old = { ...fullRoster() }; delete old.lineups; delete old.departed;
+  ok(isValidRoster(upgradeRoster(old)) && !isValidRoster(old), 'upgrade');
+});
+
+test('save: a version 2 save keeps its companions and gets a Plea Post; its old job is dropped without penalty', () => {
+  const old = { ...snapshot(game(), { runInProgress: true }), v: 2, job: 'moon_charm' };
+  delete old.board; delete old.roster.lineups; delete old.roster.departed;
+  const back = parseSave(JSON.stringify(old));
+  eq([back.v, back.roster.members.length, back.roster.lineups.length, back.job, back.board.rank, back.runInProgress, loadPlan(back)], [3, 3, 3, null, 0, false, 'town']);
+  ok(isValidBoard(back.board), 'board');
 });
 
 // ---------------------------------------------------------------- run everything

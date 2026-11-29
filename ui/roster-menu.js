@@ -1,5 +1,5 @@
-// The roster, in the Lantern House (your base): who is on the team, who starts on the field, and
-// renaming. This is the only place where companions can be renamed.
+// The roster, in the Lantern House (your base): who is on the team, who starts on the field, saved
+// team line-ups, releasing, and renaming. This is the only place where companions can be renamed.
 
 import { h } from './dom.js';
 import { t } from '../core/i18n.js';
@@ -7,8 +7,10 @@ import { input } from '../core/input.js';
 import { state } from '../core/state.js';
 import { ZoneMenu, createShell, column } from './zonemenu.js';
 import { setControls } from './controls.js';
-import { spriteElement } from './sprite.js';
+import { portrait } from './portrait.js';
 import { rosterLabel } from './member-label.js';
+import { openLineupMenu } from './lineup-menu.js';
+import { Menu } from './menu.js';
 import { SPECIES_BY_ID } from '../data/species.js';
 import { BALANCE } from '../data/balance.js';
 import * as roster from '../systems/roster.js';
@@ -50,6 +52,38 @@ export function openRosterMenu(ctx, onClose) {
     });
   };
 
+  // releasing is always confirmed
+  const startRelease = () => {
+    if (selected === state.roster.starterId) { shell.say(t('roster.err.protected'), true); return false; }
+    if (roster.inTeam(state.roster, selected) && state.roster.team.length <= 1) { shell.say(t('roster.err.team_min'), true); return false; }
+    const who = label(member());
+    const species = member().species;
+    const no = h('button', { class: 'wide primary' }, t('release.no'));
+    const yes = h('button', { class: 'wide' }, t('release.yes'));
+    const confirm = h('div', { class: 'screen dim release-confirm' },
+      h('div', { class: 'panel join-panel' },
+        portrait(species, 96), h('h2', {}, t('release.title', { who })), h('p', { class: 'note' }, t('release.note')), no, yes));
+    ctx.overlay.append(confirm);
+    setControls('menu.confirm.hint');
+    const done = (released) => {
+      confirm.remove();
+      setControls('roster.hint');
+      if (released) {
+        const result = roster.release(state.roster, selected);
+        if (result.ok) { state.roster = result.roster; selected = state.roster.starterId; shell.say(t('roster.msg.released', { who })); }
+      }
+      menu.activate();
+      menu.setFocus(0, state.roster.members.findIndex((m) => m.id === selected));
+      menu.render();
+    };
+    new Menu([{ el: no, onConfirm: () => done(false) }, { el: yes, onConfirm: () => done(true) }], { onCancel: () => done(false) });
+  };
+
+  const openLineups = () => {
+    shell.root.classList.add('hidden');
+    openLineupMenu(ctx, () => { shell.root.classList.remove('hidden'); setControls('roster.hint'); menu.activate(); menu.render(); });
+  };
+
   const position = (id) => {
     const i = state.roster.team.indexOf(id);
     return i < 0 ? '' : i === 0 ? t('roster.lead') : t('roster.bench');
@@ -59,7 +93,7 @@ export function openRosterMenu(ctx, onClose) {
     const m = member();
     const s = SPECIES_BY_ID[m.species];
     detail.replaceChildren(
-      spriteElement(m.species, 4),
+      portrait(m.species, 96),
       h('strong', {}, label(m)),
       h('span', { class: 'note' }, t('roster.species', { species: t('species.' + m.species) })),
       h('span', { class: 'note' }, t('starter.stats', { hp: s.hp })),
@@ -83,6 +117,8 @@ export function openRosterMenu(ctx, onClose) {
           : { left: t('roster.add'), onConfirm: () => apply(roster.addToTeam(state.roster, selected), 'roster.msg.added') },
         { left: t('roster.makeLead'), onConfirm: () => apply(roster.makeLead(state.roster, selected), 'roster.msg.lead') },
         { left: t('roster.rename'), onConfirm: startRename },
+        { left: t('roster.lineups'), onConfirm: openLineups },
+        { left: t('roster.release'), muted: selected === state.roster.starterId, onConfirm: startRelease },
         { left: t('common.back'), onConfirm: () => menu.setFocus(0, state.roster.members.findIndex((m) => m.id === selected)) }
       ]
     }

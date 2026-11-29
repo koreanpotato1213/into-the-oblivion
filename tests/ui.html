@@ -57,7 +57,7 @@ const text = (sel) => (doc.querySelector(sel) || { textContent: '' }).textConten
 const saved = () => G.slot.readSave();
 const setting = (label) => all('.row.setting').find((r) => r.querySelector('.label').textContent === label);
 const picture = (run) => JSON.stringify(G.suspend.serializeRun(run));
-const rawKeys = () => (doc.getElementById('stage').textContent.match(/[a-z]+\.[a-z][A-Za-z0-9_.]*/g) || []).filter((k) => k.split('.')[0] in { place: 1, mood: 1, event: 1, species: 1, move: 1, item: 1, sanity: 1, tip: 1, town: 1, roster: 1, log: 1, dungeon: 1, join: 1, swap: 1, starter: 1, species: 1, results: 1, prep: 1, err: 1, title: 1, options: 1 });
+const rawKeys = () => (doc.getElementById('stage').textContent.match(/[a-z]+\.[a-z][A-Za-z0-9_.]*/g) || []).filter((k) => k.split('.')[0] in { job: 1, keepsake: 1, release: 1, lineup: 1, recruit: 1, dialogue: 1, place: 1, mood: 1, event: 1, species: 1, move: 1, item: 1, sanity: 1, tip: 1, town: 1, roster: 1, log: 1, dungeon: 1, join: 1, swap: 1, starter: 1, species: 1, results: 1, prep: 1, err: 1, title: 1, options: 1 });
 
 async function steps() {
   wipe();
@@ -327,7 +327,12 @@ async function teamSteps() {
   const enterDungeon = async () => { G.main.scenes.go('prep'); click(T('prep.enter')); await waitFor(() => scene() === 'dungeon', 'the dungeon'); return dungeon().run; };
   // finish a run successfully: stand next to the stairs on the last floor with the target taken
   const finishRun = async (withJob) => {
-    G.state.job = withJob ? 'lost_compass' : null;
+    G.state.job = null;
+    if (withJob) {
+      const job = G.state.board.jobs.find((j) => j.dungeon === G.state.destination);
+      Object.assign(job, { type: 'retrieval', keepsake: 'ribbon' });
+      G.state.job = job.id;
+    }
     const run = await enterDungeon();
     run.floor = run.cfg.floors; run.targetTaken = true; run.target = null; run.enemies = []; run.items = [];
     const dirs = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
@@ -398,7 +403,7 @@ async function teamSteps() {
   press('Enter');
   eq('an older save asks for a starter, with no penalty', [scene(), G.state.inventory.wallet, G.state.name], ['starter', old.inventory.wallet, old.name]);
   press('Enter'); press('Enter');
-  eq('and then continues in the square', [scene(), saved().v, saved().roster.members.length], ['town', 2, 1]);
+  eq('and then continues in the square', [scene(), saved().v, saved().roster.members.length], ['town', 3, 1]);
 }
 
 async function sanitySteps() {
@@ -467,8 +472,11 @@ async function dungeonThemeSteps() {
 
   // accepting a job points the Threshold at its dungeon
   G.main.scenes.go('town', { pos: { x: 9, y: 8 } });
-  press('Enter'); click('Recover the stolen Lantern');
-  eq('the job board names the dungeon and floor', text('.detail').includes('The Mutterstacks, floor 4'), true);
+  press('Enter');
+  const stacksJob = G.state.board.jobs[1];
+  eq('three jobs, one per dungeon, with rank points', [all('.menu-panel .list button').length, text('.menu-panel').includes('Rank points: 0')], [3, true]);
+  all('.menu-panel .list button')[1].click();
+  eq('the job board names the dungeon and floor', [text('.detail').includes('The Mutterstacks, floor 4'), !!doc.querySelector('.job-detail canvas'), G.state.job], [true, true, stacksJob.id]);
   press('Backspace');
   G.main.scenes.go('prep');
   eq('Prep describes the destination', [text('.dest-title'), text('.destination').includes('whispers'), text('.destination').includes('Wax Stopples'), text('.destination').includes(T('prep.jobHere'))], ['The Mutterstacks · 4 floors', true, true, true]);
@@ -504,12 +512,121 @@ async function dungeonThemeSteps() {
   clearInterval(frames);
 }
 
+async function phaseSixSteps() {
+  const dungeon = () => G.main.scenes.scene;
+  const board = () => G.state.board;
+  localStorage.removeItem('oblivion.save');
+  await boot();
+  click('New Game'); press('Enter', 1, doc.querySelector('.name-input')); press('Enter'); press('Enter');
+  const settings = await win.eval("import('/core/settings.js')");
+  settings.updateSettings({ textSpeed: 'slow', lang: 'en' });
+
+  const enter = async (jobPatch) => {
+    G.state.destination = 'blackwater_undercroft';
+    G.state.job = null;
+    if (jobPatch) { Object.assign(board().jobs[0], jobPatch); G.state.job = board().jobs[0].id; }
+    G.main.scenes.go('prep'); click(T('prep.enter'));
+    await waitFor(() => scene() === 'dungeon', 'the dungeon');
+    const run = dungeon().run;
+    run.enemies = []; run.items = []; run.traps = []; run.dark = [];
+    return run;
+  };
+
+  // ---- a beaten monster asks to join ----
+  let run = await enter(null);
+  const kill = wild(run, 'sobwing', 1, 0); kill.hp = 1;
+  run.enemies = [kill]; run.openSpots = 5; run.player.facing = 'right';
+  run.map.tiles[run.player.y * run.map.w + run.player.x + 1] = 1;
+  const realFork = run.rng.fork.bind(run.rng);
+  run.rng.fork = (name) => (name.startsWith('recruit-') ? { chance: () => true } : realFork(name));   // force the 5% roll
+  press('Digit1');
+  run.rng.fork = realFork;
+  eq('a defeated monster asks to join', [text('.recruit-panel h2'), controls().textContent, !!doc.querySelector('.recruit-panel input')], ['Sobwing wants to come with you.', T('recruit.hint'), false]);
+  const turn = run.turn;
+  press('Backspace'); press('KeyI'); press('ArrowLeft');
+  eq('it waits for an answer', [!!doc.querySelector('.recruit-panel'), run.turn], [true, turn]);
+  press('Escape');
+  eq('Esc still opens the options', optionsOpen(), true);
+  press('Escape'); press('Enter');
+  eq('accepting: no turn, no name prompt, back to the dungeon', [!!doc.querySelector('.recruit-panel'), run.recruits, run.turn, controls().textContent], [false, ['sobwing'], turn, T('dungeon.controls')]);
+  run.outcome = null; run.floor = run.cfg.floors; run.targetTaken = true; run.target = null;
+  run.map.stairs = { x: run.player.x + 1, y: run.player.y };
+  run.enemies = [];
+  press('ArrowRight');
+  eq('it joins when the run ends well', [scene(), text('.results').includes('Sobwing has come home with you.'), G.state.roster.members.map((m) => m.species).includes('sobwing')], ['results', true, true]);
+  eq('saved at once', saved().roster.members.length, 2);
+  press('Enter');
+
+  // ---- a failed job ----
+  G.state.board = { ...board(), rank: 20 };   // at rank 0 a failure has nothing to take
+  run = await enter({ type: 'rescue', keepsake: null, requester: 'murkglim' });
+  const failed = G.state.job;
+  run.recruits = ['sobwing'];
+  run.inventory = { ...run.inventory, satchel: run.inventory.satchel.map(() => null), wallet: 90 };
+  run.team[0].hp = 1; run.enemies = [wild(run, 'fraycoil', 1, 0)]; run.map.tiles[run.player.y * run.map.w + run.player.x + 1] = 1;
+  press('Space');
+  eq('defeat with a job plays the failure scene first', [scene(), !!doc.querySelector('.dialogue'), controls().textContent, G.music.currentTrack()], ['taken', true, T('dialogue.hint'), null]);
+  eq('the run is already saved: job gone, nothing carried, recruits lost', [saved().job, saved().inventory.wallet, saved().board.jobs.some((j) => j.id === failed), saved().roster.members.length], [null, 0, false, 2]);
+  const full = () => text('.dialogue-text');
+  const first = full();
+  press('Enter');
+  eq('Enter first completes the line (slow text speed)', [full().length > first.length, scene()], [true, 'taken']);
+  let lines = 1, sawName = false, sawVoice = false, raw = false;
+  for (let i = 0; i < 20 && scene() === 'taken'; i++) {
+    if (text('.dialogue-name') === 'Murkglim') sawName = !!doc.querySelector('.dialogue-face canvas');
+    if (doc.querySelector('.dialogue.voice')) sawVoice = true;
+    if (/\{\w+\}/.test(full())) raw = true;
+    const before = full(); press('Enter');
+    if (scene() === 'taken' && full() !== before && full().length < before.length) lines++;
+    await sleep(5);
+  }
+  eq('the scene ends on Results, with placeholders filled', [scene(), raw], ['results', false]);
+  eq('Results: job failed, recruits gone, rank change', [text('.results').includes(T('results.jobFailed')), text('.results').includes(T('results.recruitsLost')), text('.results').includes('Rank points -5')], [true, true, true]);
+  press('Enter');
+
+  // ---- an abandoned run fails the job too ----
+  G.state.board = { ...board(), rank: 20 };
+  run = await enter({ type: 'retrieval', keepsake: 'ribbon' });
+  await boot();
+  press('Enter');
+  eq('reload with a job: the failure scene plays', scene(), 'taken');
+  for (let i = 0; i < 30 && scene() === 'taken'; i++) { press('Enter'); await sleep(5); }
+  eq('then the lost-run notice with the job and rank', [scene(), text('.lost-panel').includes(T('results.jobFailed')), text('.lost-panel').includes('Rank points -5'), saved().board.rank], ['lost', true, true, 15]);
+  press('Enter');
+
+  // ---- the Lantern House: line-ups and release ----
+  settings.updateSettings({ textSpeed: 'normal' });
+  G.main.scenes.go('town');
+  press('Enter');
+  click('Sobwing'); click(T('roster.add'));
+  click(T('roster.lineups'));
+  eq('line-ups open with three empty slots', [text('.screen:not(.hidden) .menu-panel h2'), all('.screen:not(.hidden) .list button').filter((b) => b.textContent.includes(T('lineup.empty'))).length], [T('lineup.title'), 3]);
+  click('Line-up 1'); click(T('lineup.save'));
+  eq('the team is saved as a line-up', G.state.roster.lineups[0], [1, 2]);
+  press('Backspace'); press('Backspace');
+  eq('back to the roster', [text('.menu-panel h2'), controls().textContent], [T('roster.title'), T('roster.hint')]);
+  click('Dolmoss'); click(T('roster.release'));
+  eq('your first companion cannot be released', [!!doc.querySelector('.release-confirm'), text('.menu-panel .status')], [false, T('roster.err.protected')]);
+  press('Backspace');
+  click('Sobwing'); click(T('roster.release'));
+  eq('releasing asks first, with the safe choice focused', [text('.release-confirm h2'), text('.release-confirm button.focused')], ['Let Sobwing go?', T('release.no')]);
+  press('Enter');
+  eq('staying keeps it', [G.state.roster.members.length, !!doc.querySelector('.release-confirm')], [2, false]);
+  click('Sobwing'); click(T('roster.release')); press('ArrowDown'); press('Enter');
+  eq('saying goodbye sends it to Farlamp', [G.state.roster.members.length, G.state.roster.departed.map((m) => m.species), G.state.roster.team, G.state.roster.lineups[0], text('.menu-panel .status')], [1, ['sobwing'], [1], [1], 'Sobwing leaves to make a life in Farlamp.']);
+  eq('no raw text keys', rawKeys(), []);
+  press('Backspace'); press('Backspace');
+  press('Escape'); click('Save and quit');
+  eq('all of it is saved', [saved().roster.departed.length, saved().board.rank], [1, 15]);
+}
+
 try {
   await steps();
   await dungeonSteps();
   await teamSteps();
   await sanitySteps();
   await dungeonThemeSteps();
+  await phaseSixSteps();
   eq('no script errors in the game', errors, []);
 } catch (e) {
   failN++; lines.push('ERROR ' + e.message + '\n' + (e.stack || ''));

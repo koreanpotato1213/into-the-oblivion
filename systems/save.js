@@ -9,13 +9,13 @@
 
 import { BALANCE } from '../data/balance.js';
 import { ITEM_BY_ID } from '../data/items.js';
-import { JOB_BY_ID } from '../data/jobs.js';
 import { loseAllOnDefeat } from './inventory.js';
-import { isValidRoster } from './roster.js';
+import { isValidRoster, upgradeRoster } from './roster.js';
+import { createBoard, isValidBoard, jobById, resolveJob } from './jobs.js';
 import { DUNGEON_BY_ID, DEFAULT_DUNGEON } from '../data/dungeons.js';
 import { SUSPEND_VERSION } from './suspend.js';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export function snapshot(game, extra = {}) {
   return {
@@ -26,7 +26,8 @@ export function snapshot(game, extra = {}) {
     roster: game.roster,
     destination: game.destination,
     inventory: game.inventory,
-    job: game.job,
+    job: game.job,                 // the accepted job's id, or null
+    board: game.board,             // the Plea Post (with your rank points)
     presets: game.presets,
     lastRun: game.lastRun,
     runInProgress: false,
@@ -51,12 +52,16 @@ export function parseSave(text) {
   if (!text) return null;
   let d;
   try { d = JSON.parse(text); } catch (e) { return null; }
-  // A version 1 save has no companions yet: keep everything, drop any unfinished run without
-  // penalty (it cannot be resumed without a team), and let the player choose a starter.
-  if (d && d.v === 1) d = { ...d, v: SAVE_VERSION, roster: null, runInProgress: false, suspend: null };
-  else if (d && d.roster !== null && !isValidRoster(d.roster)) return null;
+  // Older saves keep your name, items, money, presets and companions. A version 1 save has no
+  // companions yet (you choose a starter). Jobs from before the new Plea Post are dropped, and so is
+  // a run that cannot be rebuilt: no penalty for either.
+  if (d && (d.v === 1 || d.v === 2) && typeof d.seed === 'string') {
+    d = { ...d, v: SAVE_VERSION, roster: d.v === 1 ? null : upgradeRoster(d.roster), job: null, board: createBoard(d.seed), runInProgress: false, suspend: null };
+  }
   // A run suspended by an older version of the game cannot be rebuilt: drop it without penalty.
   if (d && d.suspend && d.suspend.v !== SUSPEND_VERSION) d = { ...d, suspend: null, runInProgress: false };
+  if (d && d.roster !== null && !isValidRoster(d.roster)) return null;
+  if (d && !isValidBoard(d.board)) return null;
   if (!d || d.v !== SAVE_VERSION || typeof d.name !== 'string' || typeof d.seed !== 'string' || !isCount(d.runCount) || !validInventory(d.inventory)) return null;
   const presets = Array.from({ length: BALANCE.prep.maxPresets }, (_, i) => {
     const p = Array.isArray(d.presets) ? d.presets[i] : null;
@@ -64,7 +69,7 @@ export function parseSave(text) {
   });
   return {
     ...d,
-    job: d.job && JOB_BY_ID[d.job] ? d.job : null,
+    job: jobById(d.board, d.job) ? d.job : null,
     destination: DUNGEON_BY_ID[d.destination] ? d.destination : DEFAULT_DUNGEON,
     presets,
     lastRun: { items: cleanEntries(d.lastRun && d.lastRun.items) },
@@ -82,12 +87,18 @@ export function loadPlan(save) {
   return save.runInProgress ? 'lost' : 'town';
 }
 
-// The save after an abandoned run: Satchel and wallet are gone, Storage and bank are safe.
+// The save after an abandoned run: Satchel and wallet are gone, Storage and bank are safe. It counts
+// as a failure, so a job in that dungeon fails too.
 export function applyLostRun(save) {
   const r = loseAllOnDefeat(save.inventory);
-  return { save: { ...save, inventory: r.state, runInProgress: false, suspend: null }, lost: r.lost };
+  const accepted = save.job === null ? null : jobById(save.board, save.job);
+  const failedJob = accepted && accepted.dungeon === save.destination ? accepted : null;
+  const resolved = resolveJob(save.board, save.seed, failedJob, 'failure');
+  return {
+    save: { ...save, inventory: r.state, board: resolved.board, job: failedJob ? null : save.job, runInProgress: false, suspend: null },
+    lost: { ...r.lost, failedJob, rankChange: resolved.rankChange }
+  };
 }
-
 // Resuming uses the suspend save up, but the run stays "in progress".
 export function consumeSuspend(save) {
   return { ...save, suspend: null, runInProgress: true };

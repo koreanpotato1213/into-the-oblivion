@@ -11,7 +11,7 @@
 import { h } from '../ui/dom.js';
 import { t } from '../core/i18n.js';
 import { input } from '../core/input.js';
-import { state } from '../core/state.js';
+import { state, acceptedJob } from '../core/state.js';
 import { Rng } from '../core/rng.js';
 import { persist } from '../ui/persist.js';
 import { serializeRun } from '../systems/suspend.js';
@@ -21,7 +21,10 @@ import { memberLabel } from '../ui/member-label.js';
 import { drawSprite } from '../ui/sprite.js';
 import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
 import { recordJobSuccess } from '../systems/roster.js';
-import { FOE_BY_ID } from '../data/species.js';
+import { drawFoeShape } from '../ui/foe-shape.js';
+import { openRecruitMenu } from '../ui/recruit-menu.js';
+import { addRecruit, openSpots } from '../systems/roster.js';
+import { resolveJob } from '../systems/jobs.js';
 import { DUNGEON_BY_ID } from '../data/dungeons.js';
 import { drawTile } from '../ui/tileset.js';
 import { inDarkRoom } from '../systems/fear.js';
@@ -32,7 +35,6 @@ import { cameraFor } from '../ui/camera.js';
 import { drawMinimap } from '../ui/minimap.js';
 import { glitchEpisode, fogText, drawFogEdges } from '../ui/mind-fog.js';
 import { ITEM_BY_ID } from '../data/items.js';
-import { JOB_BY_ID } from '../data/jobs.js';
 import { DIRS, FLOOR } from '../systems/grid.js';
 import { createRun, act, applyOutcome, runRng } from '../systems/run.js';
 import { MOVES } from '../data/moves.js';
@@ -84,30 +86,9 @@ function drawItem(g, category, x, y) {
 
 // A wild monster (or an illusion of one: they are drawn exactly alike).
 function drawEnemy(g, e) {
-  const { mark } = FOE_BY_ID[e.type];
   onTile(g, e.x, e.y, () => {
     g.globalAlpha = e.sleep > 0 ? 0.45 : 1;
-    g.fillStyle = mark.color;
-    g.strokeStyle = '#14111f';
-    g.lineWidth = 1;
-    g.beginPath();
-    if (mark.shape === 'circle') g.arc(0, 0, 7, 0, Math.PI * 2);
-    else if (mark.shape === 'wings') { g.moveTo(0, 0); g.lineTo(-9, -7); g.lineTo(-9, 7); g.closePath(); g.moveTo(0, 0); g.lineTo(9, -7); g.lineTo(9, 7); g.closePath(); }
-    else if (mark.shape === 'bar') g.rect(-9, -4, 18, 8);
-    else if (mark.shape === 'blot') { for (let i = 0; i < 10; i++) { const a = Math.PI / 5 * i, r = i % 2 ? 5 : 9; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); }
-    else if (mark.shape === 'square') g.rect(-7, -7, 14, 14);
-    else if (mark.shape === 'mask') g.ellipse(0, -1, 5, 8.5, 0.18, 0, Math.PI * 2);   // tall, tilted
-    else if (mark.shape === 'doll') { g.arc(-2, -4, 4, 0, Math.PI * 2); g.moveTo(-3, 0); g.lineTo(5, 1); g.lineTo(2, 8); g.lineTo(-6, 7); g.closePath(); }
-    else { g.moveTo(0, -8); g.lineTo(8, 6); g.lineTo(-8, 6); g.closePath(); }
-    g.fill();
-    g.stroke();
-    if (mark.shape === 'mask') {              // a painted smile that does not face you quite right
-      g.fillStyle = '#0b0a10'; g.fillRect(-3, -5, 2, 2); g.fillRect(2, -4, 2, 2);
-      g.strokeStyle = mark.trim; g.lineWidth = 1.5; g.beginPath(); g.arc(0.5, 0, 3.4, 0.25, Math.PI - 0.1); g.stroke();
-    } else if (mark.shape === 'doll') {       // button eyes and cut strings
-      g.strokeStyle = mark.trim; g.lineWidth = 1; g.beginPath(); g.arc(-3.5, -5, 1.2, 0, Math.PI * 2); g.moveTo(0.7, -4.5); g.arc(-0.5, -4.5, 1.2, 0, Math.PI * 2);
-      g.moveTo(5, 1); g.lineTo(8, -8); g.moveTo(-6, 7); g.lineTo(-9, 9); g.stroke();
-    }
+    drawFoeShape(g, e.type);
     g.globalAlpha = 1;
     if (e.hp < e.maxHp) {
       g.fillStyle = '#000'; g.fillRect(-8, -10, 16, 2);
@@ -131,8 +112,10 @@ export const dungeonScene = {
     if (!run) {
       // a new entry: its own layout (seed + entry number), and the save is marked "run in progress"
       state.runCount++;
-      const job = state.job ? JOB_BY_ID[state.job] : null;
-      run = createRun({ rng: runRng(new Rng(state.seed), state.runCount), inventory: state.inventory, party: partyFromRoster(state.roster), job, dungeon: state.destination });
+      run = createRun({
+        rng: runRng(new Rng(state.seed), state.runCount), inventory: state.inventory, party: partyFromRoster(state.roster),
+        job: acceptedJob(), dungeon: state.destination, openSpots: openSpots(state.roster)
+      });
       persist({ runInProgress: true });
     }
     this.run = run;
@@ -189,20 +172,40 @@ export const dungeonScene = {
 
     const finish = () => {
       this.finished = true;
-      const out = applyOutcome(run);
+      const out = applyOutcome(run, new Rng(state.seed).fork('rescue-' + (run.job ? run.job.id : 0)));
       state.inventory = out.inventory;
-      let joined = null;
-      if (out.result.outcome === 'cleared' && run.job) {
-        state.job = null;
-        const r = recordJobSuccess(state.roster);   // after the 1st and 2nd job another starter joins
-        state.roster = r.roster;
+      const success = out.result.outcome === 'cleared' && !!run.job;
+      const failure = out.result.outcome === 'defeat' && !!run.job;
+
+      let roster = state.roster, joined = null;
+      if (success) {
+        const r = recordJobSuccess(roster);   // after the 1st and 2nd job another starter joins
+        roster = r.roster;
         joined = r.joined;
       }
-      state.lastResult = { ...out.result, dungeon: run.dungeon, hadJob: !!run.job, joined };
-      persist();   // the run is over: clears "run in progress" before Results is shown
-      ctx.scenes.go('results');
-    };
+      // new companions: those you accepted, and a rescued requester who chose to stay
+      const newMembers = [];
+      const welcome = (species, how) => {
+        const r = addRecruit(roster, species);
+        if (r.ok) { roster = r.roster; newMembers.push({ species, how }); }
+      };
+      out.result.recruits.forEach((species) => welcome(species, 'asked'));
+      if (out.result.requesterJoins) welcome(run.job.requester, 'rescue');
+      state.roster = roster;
 
+      // the Plea Post: a finished or failed job is replaced, and your rank changes
+      const resolved = resolveJob(state.board, state.seed, run.job, success ? 'success' : failure ? 'failure' : null);
+      state.board = resolved.board;
+      if (success || failure) state.job = null;
+
+      state.lastResult = {
+        ...out.result, dungeon: run.dungeon, hadJob: !!run.job, job: run.job, joined, newMembers,
+        lostRecruits: out.result.outcome === 'defeat' ? run.recruits.length : 0, rankChange: resolved.rankChange
+      };
+      persist();   // the run is over: clears "run in progress" before anything else is shown
+      if (failure) ctx.scenes.go('taken', { job: run.job, next: 'results' });
+      else ctx.scenes.go('results');
+    };
     // Engine events -> sound, screen shake and flashes (no randomness: the shake is a sine wave).
     const feedback = (events) => {
       for (const ev of events) {
@@ -218,7 +221,16 @@ export const dungeonScene = {
       feedback(run.events.splice(0));
       refresh();
       if (run.outcome) finish();
+      // if a menu is still open, the question waits until it closes
+      else if (!ctx.overlay.querySelector('.menu-panel')) maybeOffer();
       return r;
+    };
+
+    // a beaten monster is asking to join
+    const maybeOffer = () => {
+      if (this.finished || !run.offer || ctx.overlay.querySelector('.recruit-panel')) return;
+      if (this.selected !== null) choose(null);
+      openRecruitMenu(ctx, run, { perform, onClose: () => { input.setHandler(handler); } });
     };
 
     // ---- using and choosing moves ----
@@ -269,7 +281,7 @@ export const dungeonScene = {
       } else if (action === 'satchel') {
         openSatchelMenu(ctx, run, {
           perform,
-          onClose: () => { if (this.finished) return; input.setHandler(handler); refresh(); }
+          onClose: () => { if (this.finished) return; input.setHandler(handler); refresh(); maybeOffer(); }
         });
       }
     };
@@ -278,6 +290,7 @@ export const dungeonScene = {
     refresh();
     setControls('dungeon.controls', { panel: true });
     showTip(ctx, 'dungeon');
+    maybeOffer();   // a resumed run may still be waiting for your answer
   },
 
   render(g) {

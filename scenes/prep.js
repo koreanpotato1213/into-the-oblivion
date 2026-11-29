@@ -9,7 +9,7 @@ import { setControls } from '../ui/controls.js';
 import { showTip } from '../ui/tips.js';
 import { t } from '../core/i18n.js';
 import { input } from '../core/input.js';
-import { state } from '../core/state.js';
+import { state, acceptedJob } from '../core/state.js';
 import { ZoneMenu, createShell, column } from '../ui/zonemenu.js';
 import { ITEMS, ITEM_BY_ID } from '../data/items.js';
 import { BALANCE } from '../data/balance.js';
@@ -18,7 +18,6 @@ import * as prep from '../systems/prep.js';
 import { persist } from '../ui/persist.js';
 import { TOWN } from '../data/town.js';
 import { DUNGEONS, DUNGEON_BY_ID } from '../data/dungeons.js';
-import { JOB_BY_ID } from '../data/jobs.js';
 
 const EDITABLE = ITEMS.filter((i) => i.category !== 'valuables');
 
@@ -256,7 +255,7 @@ export const prepScene = {
     // what the chosen dungeon is like, what to bring, and where your job is
     const renderDestination = () => {
       const place = DUNGEON_BY_ID[state.destination];
-      const job = state.job ? JOB_BY_ID[state.job] : null;
+      const job = acceptedJob();
       const events = Object.keys(place.events).map((e) => t('event.' + e)).join(sep);
       destEl.replaceChildren(...[
         h('p', { class: 'dest-title' }, t('prep.destInfo', { name: t('place.' + place.id), floors: place.floors })),

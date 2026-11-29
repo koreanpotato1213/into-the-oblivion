@@ -4,7 +4,7 @@
 import { h } from './dom.js';
 import { t } from '../core/i18n.js';
 import { BALANCE } from '../data/balance.js';
-import { spriteElement } from './sprite.js';
+import { portrait } from './portrait.js';
 import { memberLabel } from './member-label.js';
 import { stageLevel } from '../systems/mind.js';
 
@@ -21,7 +21,7 @@ export function teamPanel(run) {
     const hp = meter('hp');
     const sanity = meter('sanity');
     const focus = h('div', { class: 'focus' });
-    const el = h('div', { class: 'member' }, h('div', { class: 'member-top' }, spriteElement(m.species, 1), h('div', {}, name, tag)), hp.row, sanity.row, focus);
+    const el = h('div', { class: 'member' }, h('div', { class: 'member-top' }, portrait(m.species, 24), h('div', {}, name, tag)), hp.row, sanity.row, focus);
     return { el, name, tag, hp, sanity, focus };
   });
 

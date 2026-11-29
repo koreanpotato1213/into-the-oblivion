@@ -16,6 +16,8 @@ export const lostScene = {
         h('p', {}, t('lost.body')),
         h('p', {}, t('lost.items', { n: lost.items.length, money: t('money.fmt', { n: lost.money }) })),
         lost.items.length ? h('p', { class: 'note' }, lost.items.map((id) => t('item.' + id)).join(t('prep.listSep'))) : null,
+        lost.failedJob ? h('p', {}, t('results.jobFailed')) : null,
+        lost.rankChange ? h('p', { class: 'note' }, t('results.rank', { change: String(lost.rankChange), total: state.board.rank })) : null,
         h('p', { class: 'note' }, t('lost.safe')),
         ok)));
     setControls('lost.hint');

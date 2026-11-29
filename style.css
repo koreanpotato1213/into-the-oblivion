@@ -346,3 +346,21 @@ button.move-slot { display: flex; flex-direction: column; justify-content: cente
 .destination .dest-title { color: var(--accent); font-weight: 700; }
 .destination { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
 button.item.dest-row { border: 1px solid var(--accent); }
+
+/* Dialogue box */
+.dialogue { position: absolute; left: 80px; right: 80px; bottom: 56px; min-height: 140px; display: flex; gap: 18px; align-items: flex-start; padding: 18px 22px; background: #131526; border: 2px solid #5a4f86; border-radius: 10px; cursor: pointer; }
+.dialogue-face { width: 96px; height: 96px; flex: none; display: flex; align-items: center; justify-content: center; background: #0b0c16; border-radius: 6px; }
+.dialogue-body { flex: 1; position: relative; min-height: 100px; }
+.dialogue-name { color: var(--accent); font-weight: 700; margin-bottom: 6px; min-height: 1.2em; }
+.dialogue-text { margin: 0; font-size: 18px; line-height: 1.6; color: var(--text); }
+.dialogue-more { position: absolute; right: 0; bottom: 0; color: var(--muted); }
+.dialogue.narrator .dialogue-text { color: #c9cbe0; font-style: italic; }
+.dialogue.voice { border-color: #7a3b6e; }
+.dialogue.voice .dialogue-text { color: #d9c2f0; letter-spacing: 0.04em; }
+.dialogue-face.hidden { display: none; }
+
+/* Plea Post, release */
+.job-detail { display: flex; gap: 16px; align-items: flex-start; }
+.job-detail p { margin: 0 0 4px; }
+.release-confirm { z-index: 45; }
+.recruit-panel { width: 520px; }

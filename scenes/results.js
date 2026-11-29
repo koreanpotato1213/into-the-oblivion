@@ -18,10 +18,16 @@ export const resultsScene = {
       if (r.outcome === 'defeat' && r.cause) lines.push(r.cause.src === 'enemy' ? t('results.cause.enemy', { enemy: t('species.' + r.cause.type) }) : t('results.cause.' + r.cause.src));
       lines.push(t('place.' + r.dungeon), t('results.floor', { n: r.floor }), t('results.turns', { n: r.turns }), t('results.kills', { n: r.kills }));
       if (r.outcome === 'cleared') {
-        lines.push(r.reward
+        if (r.requesterJoins) lines.push(t('results.requesterJoins', { who: t('species.' + r.job.requester) }));
+        else lines.push(r.reward
           ? t('results.reward', { money: money(r.reward.money), item: t('item.' + r.reward.item) })
           : t('results.noReward'));
       }
+      if (r.outcome === 'defeat' && r.job) lines.push(t('results.jobFailed'));
+      for (const m of r.newMembers.filter((n) => n.how === 'asked')) lines.push(t('results.recruitJoined', { who: t('species.' + m.species) }));
+      if (r.newMembers.length) lines.push(t('results.atHome'));
+      if (r.lostRecruits) lines.push(t('results.recruitsLost'));
+      if (r.rankChange) lines.push(t('results.rank', { change: (r.rankChange > 0 ? '+' : '') + r.rankChange, total: state.board.rank }));
       if (r.outcome === 'defeat' && r.lost) lines.push(t('results.lost', { n: r.lost.items.length, money: money(r.lost.money) }));
       else lines.push(t('results.kept'));
       if (r.joined) lines.push(t('results.joined'));

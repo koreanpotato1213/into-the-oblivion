@@ -210,3 +210,8 @@ a script that builds the itch.io zip; telemetry timestamps.
   destination on Prep, one job per dungeon, five traps, four fear events, three music cues. `sim.html` takes `?d=<dungeon>` and
   `?compare=counters`; long runs need a longer time limit than the other test pages. **Waiting for "go"**: then commit
   "Phase 5: ...", push, rebuild `/dist` (still Phase 4), start Phase 6 (failure, rescue and recruitment).
+- **Phase 5 approved** ("go"): committed `58eb992`, pushed, `/dist` rebuilt and checked.
+- **Phase 6 built (D-092 to D-096):** generated Plea Post jobs and rank (`systems/jobs.js`), failure scenes (`data/story.js`,
+  `ui/dialogue.js`, `scenes/taken.js`), recruiting, releasing, team line-ups (user chose separate team presets). Save version 3,
+  suspend version 6. `ui.html` now needs a longer headless time limit. **Waiting for "go"**: then commit "Phase 6: ...", push,
+  rebuild `/dist` (still Phase 5), start Phase 7 (lore and story).

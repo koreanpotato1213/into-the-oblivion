@@ -1,6 +1,7 @@
 // The run: turn engine for one trip into the dungeon. No DOM.
 // Every player action that spends a turn is followed by the enemy phase, then the death check.
 //   act(run, { type: 'move', dir } | 'face', dir | 'skill', index | 'wait' | 'swap', to | 'use' | 'drop' | 'throw')
+//   While run.offer is set (a beaten monster asks to join), only { type: 'recruit', accept } works.
 // run.outcome becomes 'defeat' | 'cleared' | 'escaped' when the run ends.
 // Sanity drains and hallucinations are in mind.js; fear events and traps are in fear.js.
 
@@ -15,6 +16,7 @@ import * as itemfx from './itemfx.js';
 import * as inv from './inventory.js';
 import * as mind from './mind.js';
 import * as fear from './fear.js';
+import { rewardFor } from './jobs.js';
 import { DEFAULT_DUNGEON, dungeonConfig } from '../data/dungeons.js';
 import { createTeam, lead, swapTo, benchRecovery, replaceFainted, tickBuffs } from './team.js';
 
@@ -26,10 +28,13 @@ export function runRng(baseRng, runIndex) {
 
 // party: the team to take down, first one on the field (see team.js partyFromRoster).
 // A job only counts in its own dungeon.
-export function createRun({ rng, inventory, party, job = null, dungeon = DEFAULT_DUNGEON, cfg = dungeonConfig(dungeon) }) {
+export function createRun({ rng, inventory, party, job = null, openSpots = 0, dungeon = DEFAULT_DUNGEON, cfg = dungeonConfig(dungeon) }) {
   const run = {
     dungeon, cfg, rng, inventory, job: job && job.dungeon === dungeon ? job : null,
     team: createTeam(party), active: 0,
+    openSpots,            // how many new companions your roster can take
+    offer: null,          // { species } while a beaten monster asks to join
+    recruits: [],         // accepted this run; they join if the run does not fail
     floor: 0, turn: 0, kills: 0,
     rolls: 0,             // dice used so far (Multi-hit counts, hallucinations)
     wards: { firefly: 0, stopples: 0, pinFloor: 0 },   // protection from items
@@ -175,8 +180,20 @@ function endTurn(run) {
   mind.noticeSanity(run);
 }
 
+function answerOffer(run, accept) {
+  if (!run.offer) return { ok: false, turn: false, reason: 'no_offer' };
+  const key = 'species.' + run.offer.species;
+  if (accept) run.recruits.push(run.offer.species);
+  log(run, accept ? 'log.recruitYes' : 'log.recruitNo', { enemyKey: key });
+  emit(run, accept ? 'target' : 'drop');
+  run.offer = null;
+  return { ok: true, turn: false };
+}
+
 export function act(run, a) {
   if (run.outcome) return { ok: false, turn: false, reason: 'run_over' };
+  if (a.type === 'recruit') return answerOffer(run, a.accept);
+  if (run.offer) return { ok: false, turn: false, reason: 'offer_pending' };
   let r;
   switch (a.type) {
     case 'face': run.player.facing = a.dir; return { ok: true, turn: false };
@@ -194,20 +211,31 @@ export function act(run, a) {
 }
 
 // Turn a finished run into the new town inventory and a result summary.
-//  defeat  -> loseAllOnDefeat (Satchel and wallet gone; Storage and bank kept)
-//  cleared -> Satchel kept; with an accepted job: money to the wallet, the valuable to Storage
+//  defeat  -> loseAllOnDefeat (Satchel and wallet gone; Storage and bank kept); recruits are lost
+//  cleared -> Satchel kept; with a job: either the requester joins (rescue, 15%, if there is room)
+//             or the normal reward (money to the wallet, the valuable to Storage)
 //  escaped -> Satchel kept, no reward
-export function applyOutcome(run) {
+// `joinRng` decides a rescued requester; without it nobody joins that way.
+export function applyOutcome(run, joinRng = null) {
   let s = run.inventory;
-  const result = { outcome: run.outcome, floor: run.floor, turns: run.turn, kills: run.kills, cause: run.cause, reward: null, lost: null };
+  const result = { outcome: run.outcome, floor: run.floor, turns: run.turn, kills: run.kills, cause: run.cause, reward: null, lost: null, requesterJoins: false, recruits: [] };
   if (run.outcome === 'defeat') {
     const r = inv.loseAllOnDefeat(s);
     s = r.state;
     result.lost = r.lost;
-  } else if (run.outcome === 'cleared' && run.job) {
-    s = { ...s, wallet: s.wallet + run.job.rewardMoney };
-    s = inv.addToStorage(s, run.job.rewardItem).state;
-    result.reward = { money: run.job.rewardMoney, item: run.job.rewardItem };
+  } else {
+    result.recruits = run.recruits.slice();
+    if (run.outcome === 'cleared' && run.job) {
+      const room = run.openSpots - run.recruits.length > 0;
+      if (run.job.type === 'rescue' && room && joinRng && joinRng.chance(BALANCE.recruit.recruitChanceRescue)) {
+        result.requesterJoins = true;
+      } else {
+        const reward = rewardFor(run.job);
+        s = { ...s, wallet: s.wallet + reward.money };
+        s = inv.addToStorage(s, reward.item).state;
+        result.reward = reward;
+      }
+    }
   }
   return { inventory: s, result };
 }

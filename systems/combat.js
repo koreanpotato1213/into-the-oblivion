@@ -38,6 +38,15 @@ export function targetAt(run, x, y) {
 
 export const isPhantom = (run, target) => run.phantoms.enemies.includes(target);
 
+// A wild monster you beat may ask to come with you (never the Forgotten, and only while there is
+// room). One asks at a time.
+function mightJoin(run, enemy) {
+  if (enemy.horror || run.offer || run.openSpots - run.recruits.length <= 0) return;
+  const rng = run.rng.fork('recruit-' + run.rolls);
+  run.rolls++;
+  if (rng.chance(BALANCE.recruit.recruitChanceDefeat)) run.offer = { species: enemy.type };
+}
+
 export function damageEnemy(run, enemy, amount) {
   if (isPhantom(run, enemy)) { popPhantom(run, enemy); return; }
   enemy.hp -= amount;
@@ -48,6 +57,7 @@ export function damageEnemy(run, enemy, amount) {
     run.kills++;
     log(run, 'log.kill', { enemyKey: 'species.' + enemy.type });
     emit(run, 'kill');
+    mightJoin(run, enemy);
   }
 }
 

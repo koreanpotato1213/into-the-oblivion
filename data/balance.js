@@ -47,6 +47,7 @@ export const BALANCE = {
     rosterMax: 36,            // all companions you can keep
     nameMax: 10,              // a companion's name (empty = its species name)
     joinAfterJobs: [1, 2],    // the other two starters join after these successful jobs
+    maxLineups: 3,            // saved team line-ups at the Lantern House
     sanityMax: 100,
     bench: { hp: 1, hpEvery: 4, sanity: 1, sanityEvery: 5 }   // benched recovery: +hp every hpEvery turns
   },
@@ -132,13 +133,26 @@ export const BALANCE = {
     warp: { rowShift: 3 }     // minimap distortion: rows slide up to this many minimap tiles
   },
 
-  // Job Board: money reward (dungeon and valuable are set in jobs.js).
+  // The Plea Post: always one job per dungeon; a finished or failed one is replaced.
   jobs: {
-    lost_compass: { money: 200 },
-    stolen_lantern: { money: 300 },
-    moon_charm: { money: 450 }
+    rescueShare: 0.5,         // chance that a new job is a rescue (otherwise a retrieval)
+    reward: {                 // money by dungeon (the valuable is set in data/jobs.js)
+      blackwater_undercroft: 200,
+      mutterstacks: 300,
+      gloaming_carnival: 450
+    }
   },
 
+  rank: { success: 10, failure: 5 },          // rank points gained and lost (never below 0)
+
+  recruit: {
+    recruitChanceDefeat: 0.05,                // a wild monster you beat asks to join
+    recruitChanceRescue: 0.15,                // a rescued requester joins instead of the normal reward
+    rememberDeparted: 36                      // released companions remembered (they may visit later)
+  },
+
+  // Dialogue: milliseconds per character for each text speed setting
+  dialogue: { slow: 55, normal: 28, fast: 10 },
   // Rules shared by every dungeon.
   dungeon: {
     gridW: 40, gridH: 28,

@@ -756,6 +756,49 @@ Entries above belong to the "Pack & Delve" A/B prototype and are kept as history
   0%. Most failures end by escaping. A new player can currently walk into the Carnival with one companion (the story will gate it).
 - **AI recommendation:** keep the numbers for now and judge by playing; if the Pin feels useless, let it last the whole run.
 - **Status:** Open.
+### D-091: Phase 5 approved, committed and pushed
+- **Date:** 2026-11-30
+- **Decision:** "go": commit `58eb992` pushed to the private repository; `/dist` (81 files) rebuilt and checked on its own server.
+- **Decided by:** User (approval).
+
+### D-092: Phase 6: team line-ups are separate from item presets
+- **Date:** 2026-11-30
+- **Decision:** "Can be put in presets" means **separate team presets**: item presets stay as they were, and the Lantern House has
+  saved team line-ups. (AI details: 3 numbered slots, `maxLineups` in `balance.js`; each keeps the team in order; a released
+  companion is removed from them.)
+- **Alternatives:** Item presets also remember a team; items only (members just join the team of 3).
+- **Decided by:** User.
+
+### D-093: Phase 6: the Plea Post and rank
+- **Date:** 2026-11-30
+- **Decision:** Jobs are generated from the game seed: always one per dungeon, rescue or retrieval (50/50), a native as the asker,
+  six keepsakes. A finished or failed job is replaced in its slot; escaping keeps it. Money 200 / 300 / 450 by dungeon, valuables
+  as before. Rank +10 success, -5 failure, never below 0, shown on the Plea Post (passives use it in Phase 8). Saves from earlier
+  phases get a new board; their old accepted job is dropped without penalty.
+- **Decided by:** AI (rules from DESIGN.md section 10).
+
+### D-094: Phase 6: what counts as a failed job
+- **Date:** 2026-11-30
+- **Decision:** Defeat with the job active, or abandoning a run (reload or close) in the job's dungeon. Losing in another dungeon
+  does not touch the job. The save is written first, then a dialogue scene shows the asker being taken, then Results (or the
+  lost-run notice). Three scenes per job type in `data/story.js`, Korean and English, unsettling and not graphic; the user should
+  read and judge them. Text appears at the text-speed setting.
+- **Decided by:** AI (the rule of losing items and money was already in place).
+
+### D-095: Phase 6: recruiting
+- **Date:** 2026-11-30
+- **Decision:** A beaten wild monster asks with 5% chance; the run waits for yes or no (no turn, no name prompt), one question at a
+  time. Never the Forgotten or illusions, and never when there is no room (36, keeping spots for starters still to come). Accepted
+  ones join if the run ends by clearing or escaping, and are lost on defeat. A cleared rescue has a 15% chance that the requester
+  joins **instead of** the reward (rolled from the seed and the job, so retrying cannot change it). New members go to the roster,
+  not automatically into the team. Results lists them.
+- **Decided by:** AI for the details (chances and rules from the brief and DESIGN.md).
+
+### D-096: Phase 6: releasing
+- **Date:** 2026-11-30
+- **Decision:** From the roster, always confirmed with the safe choice focused. Your first companion is protected; the team cannot
+  be left empty. The 36 most recent departed are remembered for Phase 7's visits. A starter who was released does not join again.
+- **Decided by:** AI (rules approved in D-056).
 ## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
 
 These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.
