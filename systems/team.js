@@ -1,11 +1,12 @@
 // The team inside a dungeon: one companion on the field, the others on the bench. No DOM.
-// run.team = [{ memberId, species, name, number, hp, maxHp, sanity, focus, fainted }], run.active = index.
+// run.team = [{ memberId, species, name, number, hp, maxHp, sanity, moves, focus, buffs, fainted }],
+// run.active = index. Focus belongs to each companion's own moves.
 // run.player holds only the position and facing of whoever is on the field.
 // Everyone enters at full strength (the team is fully restored in the plaza).
 
 import { BALANCE } from '../data/balance.js';
 import { SPECIES_BY_ID } from '../data/species.js';
-import { MOVES, MOVE_IDS } from '../data/moves.js';
+import { MOVES, knownMoves } from '../data/moves.js';
 import { teamMembers, copyNumber } from './roster.js';
 import { log, emit } from './log.js';
 
@@ -21,12 +22,24 @@ export function createTeam(party) {
     memberId: m.memberId, species: m.species, name: m.name || '', number: m.number || 1,
     hp: SPECIES_BY_ID[m.species].hp, maxHp: SPECIES_BY_ID[m.species].hp,
     sanity: T.sanityMax,
-    focus: Object.fromEntries(MOVE_IDS.map((id) => [id, MOVES[id].maxFocus])),
+    moves: knownMoves(m.species),
+    focus: Object.fromEntries(knownMoves(m.species).map((id) => [id, MOVES[id].maxFocus])),
+    buffs: {},                // { power|guard: { amount, turns } }
     fainted: false
   }));
 }
 
 export const lead = (run) => run.team[run.active];
+
+// Power or Guard including any status move in effect.
+export const statOf = (member, stat) => SPECIES_BY_ID[member.species][stat] + (member.buffs[stat] ? member.buffs[stat].amount : 0);
+
+// Status move effects run out turn by turn, on the field or on the bench.
+export function tickBuffs(run) {
+  for (const m of run.team) {
+    for (const stat of Object.keys(m.buffs)) if (--m.buffs[stat].turns <= 0) delete m.buffs[stat];
+  }
+}
 
 // How a log line refers to a companion; the UI turns it into the shown name in the current language.
 export const who = (member) => ({ species: member.species, name: member.name, number: member.number });

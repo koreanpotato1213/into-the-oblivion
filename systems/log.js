@@ -1,6 +1,6 @@
 // Message log for a run. Entries are { key, params }: `key` is a strings.js key.
 // A param named fooKey holds a strings.js key and is translated by the UI into {foo}
-// (e.g. { enemyKey: 'enemy.crawler', n: 5 } -> t(key, { enemy: 'Crawler', n: 5 })).
+// (e.g. { enemyKey: 'species.sobwing', n: 5 } -> t(key, { enemy: 'Sobwing', n: 5 })).
 
 const MAX_ENTRIES = 60;
 

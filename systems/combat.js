@@ -1,53 +1,111 @@
-// Combat rules: the player's moves (Focus-limited, no free attack) and enemy attacks. No DOM.
-// "Adjacent" means the 4 orthogonal tiles.
+// Combat rules: your moves (Focus-limited, no free attack) and wild monsters' attacks. No DOM.
 
+import { BALANCE } from '../data/balance.js';
 import { MOVES } from '../data/moves.js';
-import { ENEMY_BY_ID } from '../data/enemies.js';
-import { DIRS, DIR_LIST } from './grid.js';
+import { SPECIES_BY_ID } from '../data/species.js';
+import { moveTiles } from './targeting.js';
 import { log, emit } from './log.js';
-import { lead } from './team.js';
+import { lead, who, statOf } from './team.js';
+
+const R = BALANCE.moveRules;
+const SOUND = { single: 'strike', multi: 'strike', surround: 'wave', line: 'dart', room: 'room' };
 
 export function enemyAt(run, x, y) {
   return run.enemies.find((e) => e.x === x && e.y === y) || null;
 }
 
+// Damage of one hit. Multi-hit adds only a third of (Power - Guard) to each hit.
+export function hitDamage(move, power, guard) {
+  if (move.category === 'multi') return Math.max(1, move.power + Math.floor((power - guard) / 3));
+  return Math.max(1, move.power + power - guard);
+}
+
+export const wildDamage = (full, cfg) => Math.max(1, Math.floor(full * cfg.wild.damageMult));
+
+// Dice come from the run's seed and a counter, so they survive saving and never depend on timing.
+function rollHits(run) {
+  const rng = run.rng.fork('roll-' + run.rolls);
+  run.rolls++;
+  return rng.int(R.multiHits.min, R.multiHits.max);
+}
+
 export function damageEnemy(run, enemy, amount) {
   enemy.hp -= amount;
-  log(run, 'log.hit', { enemyKey: 'enemy.' + enemy.type, n: amount });
+  log(run, 'log.hit', { enemyKey: 'species.' + enemy.type, n: amount });
   emit(run, 'hit');
   if (enemy.hp <= 0) {
     run.enemies = run.enemies.filter((e) => e !== enemy);
     run.kills++;
-    log(run, 'log.kill', { enemyKey: 'enemy.' + enemy.type });
+    log(run, 'log.kill', { enemyKey: 'species.' + enemy.type });
     emit(run, 'kill');
   }
 }
 
-export function enemyAttack(run, enemy) {
-  const dmg = ENEMY_BY_ID[enemy.type].damage;
-  lead(run).hp -= dmg;
-  run.lastDamage = { src: 'enemy', type: enemy.type };
-  log(run, 'log.enemyHit', { enemyKey: 'enemy.' + enemy.type, n: dmg });
-  emit(run, 'damage');
+// The tiles a move of the companion on the field would cover right now (also used for the preview).
+export function previewTiles(run, moveId) {
+  return moveTiles(run.map, run.player, run.player.facing, MOVES[moveId].category, (x, y) => !!enemyAt(run, x, y));
 }
 
-// Strike: front tile. Wave: every adjacent tile. Costs 1 Focus; with 0 Focus nothing happens and no turn is spent.
-export function useMove(run, moveId) {
-  const move = MOVES[moveId];
-  const p = run.player;
+function useStatus(run, member, moveId) {
+  const fx = BALANCE.statusMoves[moveId];
+  if (fx.guard || fx.power) {
+    const stat = fx.guard ? 'guard' : 'power';
+    // refreshes rather than stacks; +1 because this turn's end also counts down
+    member.buffs[stat] = { amount: fx[stat], turns: fx.turns + 1 };
+    log(run, 'log.buff.' + stat, { who: who(member), n: fx[stat], turns: fx.turns });
+  } else {
+    const max = BALANCE.team.sanityMax;
+    run.team.forEach((m) => {
+      if (!m.fainted) m.sanity = Math.min(max, m.sanity + (m === member ? fx.sanitySelf : fx.sanityBench));
+    });
+    log(run, 'log.lullaby', { who: who(member) });
+  }
+}
+
+// Move number `index` (0-3) of the companion on the field. Each use costs 1 Focus;
+// with 0 Focus nothing happens and no turn is spent.
+export function useMove(run, index) {
   const member = lead(run);
+  const moveId = member.moves[index];
+  if (!moveId) return { ok: false, reason: 'no_move', turn: false };
+  const move = MOVES[moveId];
   if (member.focus[moveId] <= 0) {
     log(run, 'log.noFocus', { moveKey: 'move.' + moveId });
     emit(run, 'error');
     return { ok: false, reason: 'no_focus', turn: false };
   }
   member.focus[moveId]--;
-  emit(run, moveId);
-  const spots = move.shape === 'front'
-    ? [DIRS[p.facing]]
-    : DIR_LIST;
-  const targets = spots.map(([dx, dy]) => enemyAt(run, p.x + dx, p.y + dy)).filter(Boolean);
+  log(run, 'log.use', { who: who(member), moveKey: 'move.' + moveId });
+
+  if (move.category === 'status') {
+    emit(run, 'buff');
+    useStatus(run, member, moveId);
+    return { ok: true, turn: true, tiles: [] };
+  }
+
+  emit(run, SOUND[move.category]);
+  const tiles = previewTiles(run, moveId);
+  const targets = tiles.map((t) => enemyAt(run, t.x, t.y)).filter(Boolean);
   if (!targets.length) log(run, 'log.whiff', { moveKey: 'move.' + moveId });
-  targets.forEach((e) => damageEnemy(run, e, move.damage));
-  return { ok: true, turn: true };
+  const power = statOf(member, 'power');
+  for (const enemy of targets) {
+    const dmg = hitDamage(move, power, SPECIES_BY_ID[enemy.type].guard);
+    const hits = move.category === 'multi' ? rollHits(run) : 1;
+    if (move.category === 'multi') log(run, 'log.hits', { n: hits });
+    for (let i = 0; i < hits && enemy.hp > 0; i++) damageEnemy(run, enemy, dmg);
+  }
+  return { ok: true, turn: true, tiles };
+}
+
+// A wild monster uses one of its moves on the companion on the field.
+export function enemyAttack(run, enemy, moveId) {
+  const move = MOVES[moveId];
+  const member = lead(run);
+  enemy.focus[moveId]--;
+  const each = wildDamage(hitDamage(move, SPECIES_BY_ID[enemy.type].power, statOf(member, 'guard')), run.cfg);
+  const total = each * (move.category === 'multi' ? rollHits(run) : 1);
+  member.hp -= total;
+  run.lastDamage = { src: 'enemy', type: enemy.type };
+  log(run, 'log.enemyHit', { enemyKey: 'species.' + enemy.type, moveKey: 'move.' + moveId, n: total });
+  emit(run, 'damage');
 }

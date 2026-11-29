@@ -11,7 +11,8 @@ import { spriteElement } from '../ui/sprite.js';
 import { Menu } from '../ui/menu.js';
 import { persist } from '../ui/persist.js';
 import { createTitleArt } from '../ui/title-art.js';
-import { SPECIES, SPECIES_BY_ID } from '../data/species.js';
+import { SPECIES_BY_ID, STARTER_IDS } from '../data/species.js';
+import { MOVES, CATEGORY_ICONS, knownMoves } from '../data/moves.js';
 import { createRoster } from '../systems/roster.js';
 
 export const starterScene = {
@@ -26,17 +27,16 @@ export const starterScene = {
       h('strong', {}, t('species.' + s.id)),
       h('span', { class: 'desc' }, t('starter.desc.' + s.id)),
       h('span', { class: 'stat' }, t('starter.stats', { hp: s.hp })),
-      h('ul', {}, s.moves.map((m) => h('li', {}, h('span', {}, t('smove.' + m.id)), h('em', {}, t('cat.' + m.category))))));
+      h('ul', {}, knownMoves(s.id).map((id) => h('li', {}, h('span', {}, t('move.' + id)), h('em', {}, CATEGORY_ICONS[MOVES[id].category] + ' ' + t('cat.' + MOVES[id].category))))));
 
     const choose = () => {
       root.replaceChildren(
         h('h2', {}, t('starter.title')),
-        h('div', { class: 'starter-cards' }, SPECIES.map(card)),
-        h('p', { class: 'note small' }, t('starter.movesNote')));
+        h('div', { class: 'starter-cards' }, STARTER_IDS.map((id, i) => card(SPECIES_BY_ID[id], i))));
       setControls('starter.hint');
       input.setHandler((action) => {
         if (action === 'left' || action === 'right') {
-          index = (index + (action === 'left' ? SPECIES.length - 1 : 1)) % SPECIES.length;
+          index = (index + (action === 'left' ? STARTER_IDS.length - 1 : 1)) % STARTER_IDS.length;
           sfx('tick');
           choose();
         } else if (action === 'confirm') { sfx('confirm'); confirm(); }
@@ -44,7 +44,7 @@ export const starterScene = {
     };
 
     const confirm = () => {
-      const s = SPECIES_BY_ID[SPECIES[index].id];
+      const s = SPECIES_BY_ID[STARTER_IDS[index]];
       const yes = h('button', { class: 'wide primary' }, t('starter.yes'));
       const no = h('button', { class: 'wide' }, t('starter.no'));
       root.replaceChildren(h('div', { class: 'panel starter-confirm' },

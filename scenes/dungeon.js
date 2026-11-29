@@ -2,8 +2,9 @@
 // (run.js turn engine, dungeon-gen.js, combat.js, ai.js, itemfx.js, inventory.js).
 //
 // Layout (960x640): map 40x28 tiles at 20px = 800x560, message log under it, status panel on the right.
-// Keys: arrows/WASD move or turn (turning toward a wall or enemy is free), 1 Strike, 2 Wave,
-// C swap companion, Space wait, I or Tab Satchel, Esc options. Moving into an enemy never attacks (no free attack).
+// Keys: arrows/WASD move or turn (turning toward a wall or enemy is free), Shift+arrows turn in place,
+// 1-4 use a move at once, Q choose a move first (arrows, Enter; Backspace/X cancels), C swap
+// companion, Space wait, I or Tab Satchel, Esc options. Moving into an enemy never attacks (no free attack).
 // Entering marks the save "run in progress"; "Save and quit" writes a suspend save.
 
 import { h } from '../ui/dom.js';
@@ -19,11 +20,14 @@ import { memberLabel } from '../ui/member-label.js';
 import { drawSprite } from '../ui/sprite.js';
 import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
 import { recordJobSuccess } from '../systems/roster.js';
-import { ENEMY_BY_ID } from '../data/enemies.js';
+import { SPECIES_BY_ID } from '../data/species.js';
+import { moveHud } from '../ui/move-hud.js';
+import { previewTiles, enemyAt } from '../systems/combat.js';
 import { ITEM_BY_ID } from '../data/items.js';
 import { JOB_BY_ID } from '../data/jobs.js';
 import { DIRS, FLOOR } from '../systems/grid.js';
 import { createRun, act, applyOutcome, runRng } from '../systems/run.js';
+import { MOVES } from '../data/moves.js';
 import * as inv from '../systems/inventory.js';
 import { openSatchelMenu } from '../ui/satchel-menu.js';
 import { sfx } from '../core/audio.js';
@@ -34,11 +38,11 @@ import { showTip } from '../ui/tips.js';
 import { flash, reducedMotion } from '../ui/feedback.js';
 
 const T = 20;                       // tile size in px
-const LOG_LINES = 4;
+const LOG_LINES = 3;
 
 const COLORS = {
   floorSeen: '#1f2431', floorVisible: '#2b3245', wall: '#3a4254',
-  light: 'rgba(255, 198, 92, 0.18)', facing: '#ffc65c', stairs: '#8a6ac0', target: '#f2d36b'
+  light: 'rgba(255, 198, 92, 0.18)', range: 'rgba(110, 190, 255, 0.28)', rangeHit: 'rgba(255, 92, 70, 0.55)', facing: '#ffc65c', stairs: '#8a6ac0', target: '#f2d36b'
 };
 
 // Item icon by category: the same colour and shape as in every menu (data/categories.js).
@@ -58,24 +62,29 @@ function drawItem(g, category, cx, cy) {
   g.fill();
 }
 
+// A wild monster: its species' placeholder shape and colour (pixel art comes later).
 function drawEnemy(g, e) {
-  const def = ENEMY_BY_ID[e.type];
+  const { mark } = SPECIES_BY_ID[e.type];
   const cx = e.x * T + T / 2, cy = e.y * T + T / 2;
   g.globalAlpha = e.sleep > 0 ? 0.45 : 1;
-  g.fillStyle = def.color;
+  g.fillStyle = mark.color;
+  g.strokeStyle = '#14111f';
+  g.lineWidth = 1.5;
   g.beginPath();
-  if (def.shape === 'square') g.rect(cx - 6, cy - 6, 12, 12);
-  else if (def.shape === 'triangle') { g.moveTo(cx, cy - 8); g.lineTo(cx + 8, cy + 6); g.lineTo(cx - 8, cy + 6); g.closePath(); }
-  else g.rect(cx - 9, cy - 9, 18, 18);
+  if (mark.shape === 'circle') g.arc(cx, cy, 7, 0, Math.PI * 2);
+  else if (mark.shape === 'wings') { g.moveTo(cx, cy); g.lineTo(cx - 9, cy - 7); g.lineTo(cx - 9, cy + 7); g.closePath(); g.moveTo(cx, cy); g.lineTo(cx + 9, cy - 7); g.lineTo(cx + 9, cy + 7); g.closePath(); }
+  else if (mark.shape === 'bar') g.rect(cx - 9, cy - 4, 18, 8);
+  else if (mark.shape === 'blot') { for (let i = 0; i < 10; i++) { const a = Math.PI / 5 * i, r = i % 2 ? 5 : 9; g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r, cy + Math.sin(a) * r); } g.closePath(); }
+  else if (mark.shape === 'square') g.rect(cx - 7, cy - 7, 14, 14);
+  else { g.moveTo(cx, cy - 8); g.lineTo(cx + 8, cy + 6); g.lineTo(cx - 8, cy + 6); g.closePath(); }
   g.fill();
-  if (def.shape === 'bigsquare') { g.strokeStyle = '#2b1a40'; g.lineWidth = 2; g.strokeRect(cx - 8, cy - 8, 16, 16); }
+  g.stroke();
   g.globalAlpha = 1;
   if (e.hp < e.maxHp) {
     g.fillStyle = '#000'; g.fillRect(cx - 8, e.y * T, 16, 3);
     g.fillStyle = '#7bd88f'; g.fillRect(cx - 8, e.y * T, 16 * (e.hp / e.maxHp), 3);
   }
 }
-
 export const dungeonScene = {
   pause() {
     return {
@@ -98,9 +107,12 @@ export const dungeonScene = {
     }
     this.run = run;
     this.finished = false;
+    this.selected = null;     // move slot highlighted while choosing (Q)
+    this.rangeFlash = null;   // { tiles, hits, until } shown briefly after a quick use
 
     // ---- DOM: status panel (right) and message log (below the map) ----
     const team = teamPanel(run);
+    const hud = moveHud(run, { onUse: (i) => { if (!this.finished && !ctx.overlay.querySelector('.menu-panel')) useSlot(i); } });
     const floorEl = h('div', { class: 'floorline' });
     const satchelEl = h('div', {});
     const targetEl = h('div', { class: 'note' });
@@ -110,7 +122,7 @@ export const dungeonScene = {
         h('h2', { i18n: 'dungeon.title' }),
         floorEl, team.el,
         satchelEl, targetEl),
-      logEl);
+      hud.el, logEl);
     this.shakeUntil = 0;   // screen shake end time (ms)
     this.fullUntil = 0;    // "Satchel full" flash end time (ms)
 
@@ -126,6 +138,7 @@ export const dungeonScene = {
     const refresh = () => {
       floorEl.textContent = t('dungeon.floor', { n: run.floor, max: run.cfg.floors });
       team.update();
+      hud.update(this.selected);
       const i = run.inventory;
       satchelEl.textContent = t('dungeon.satchel', { used: i.satchel.length - inv.freeSlots(i), total: i.satchel.length });
       satchelEl.classList.toggle('full', inv.isFull(i));
@@ -168,24 +181,58 @@ export const dungeonScene = {
       return r;
     };
 
-    const handler = (action) => {
+    // ---- using and choosing moves ----
+    const choose = (index) => {
+      this.selected = index;
+      setControls(index === null ? 'dungeon.controls' : 'dungeon.controls.moves', { panel: true });
+      refresh();
+    };
+
+    // Use move slot i at once, with a short flash of the tiles it covers.
+    const useSlot = (i) => {
+      const id = lead(run).moves[i];
+      if (!id) return;
+      if (this.selected !== null) choose(null);
+      const range = lead(run).focus[id] > 0 ? tilesOf(id) : null;
+      const r = perform({ type: 'skill', index: i });
+      if (r.ok && range) this.rangeFlash = { ...range, until: performance.now() + BALANCE.moveRules.previewFlashMs };
+    };
+
+    const tilesOf = (id) => {
+      const tiles = MOVES[id].category === 'status' ? [{ x: run.player.x, y: run.player.y }] : previewTiles(run, id);
+      return { tiles, hits: tiles.filter((tile) => enemyAt(run, tile.x, tile.y)) };
+    };
+    this.tilesOf = tilesOf;
+
+    const handler = (action, event) => {
+      const slot = /^move([1-4])$/.exec(action);
+      if (slot) { useSlot(Number(slot[1]) - 1); return; }
+      // Shift + arrows: turn in place, free; a shown range follows
+      if (DIRS[action] && event && event.shiftKey) { perform({ type: 'face', dir: action }); return; }
+
+      if (this.selected !== null) {   // choosing: arrows move the highlight, not the companion
+        const n = lead(run).moves.length;
+        if (action === 'left' || action === 'up') { sfx('tick'); choose((this.selected + n - 1) % n); }
+        else if (action === 'right' || action === 'down') { sfx('tick'); choose((this.selected + 1) % n); }
+        else if (action === 'confirm') useSlot(this.selected);
+        else if (action === 'cancel' || action === 'movepanel') { sfx('cancel'); choose(null); }
+        return;
+      }
+
       if (DIRS[action]) perform({ type: 'move', dir: action });
-      else if (action === 'move1') perform({ type: 'strike' });
-      else if (action === 'move2') perform({ type: 'wave' });
+      else if (action === 'movepanel') { sfx('confirm'); choose(0); }
       else if (action === 'wait') perform({ type: 'wait' });
       else if (action === 'swap') {
         const choices = swapChoices(run);
         if (choices.length < 2) perform({ type: 'swap', to: choices.length ? choices[0] : -1 });
         else openSwapMenu(ctx, run, choices, { perform, onClose: () => { input.setHandler(handler); refresh(); } });
-      }
-      else if (action === 'satchel') {
+      } else if (action === 'satchel') {
         openSatchelMenu(ctx, run, {
           perform,
           onClose: () => { if (this.finished) return; input.setHandler(handler); refresh(); }
         });
       }
     };
-
     input.setHandler(handler);
     refresh();
     setControls('dungeon.controls', { panel: true });
@@ -246,6 +293,23 @@ export const dungeonScene = {
         else if (near(x, y)) g.fillStyle = COLORS.wall;
         else continue;
         g.fillRect(x * T, y * T, T, T);
+      }
+    }
+
+    // range of the highlighted move (follows your facing), or the flash after a quick use
+    let range = null;
+    if (this.selected !== null && !this.finished) range = this.tilesOf(lead(run).moves[this.selected]);
+    else if (this.rangeFlash && performance.now() < this.rangeFlash.until) range = this.rangeFlash;
+    if (range) {
+      for (const tile of range.tiles) {
+        if (!seen[at(tile.x, tile.y)]) continue;
+        const hit = visible[at(tile.x, tile.y)] && range.hits.some((e) => e.x === tile.x && e.y === tile.y);
+        g.fillStyle = hit ? COLORS.rangeHit : COLORS.range;
+        g.fillRect(tile.x * T, tile.y * T, T, T);
+        // an outline as well, so a tile with a monster is not told apart by colour alone
+        g.strokeStyle = hit ? '#fff' : 'rgba(150, 210, 255, 0.55)';
+        g.lineWidth = hit ? 2 : 1;
+        g.strokeRect(tile.x * T + 1, tile.y * T + 1, T - 2, T - 2);
       }
     }
 

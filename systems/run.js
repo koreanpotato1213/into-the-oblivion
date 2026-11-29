@@ -1,6 +1,6 @@
 // The run: turn engine for one trip into the dungeon. No DOM.
 // Every player action that spends a turn is followed by the enemy phase, then the death check.
-//   act(run, { type: 'move', dir } | 'face' | 'strike' | 'wave' | 'wait' | 'swap', to | 'use' | 'drop' | 'throw')
+//   act(run, { type: 'move', dir } | 'face', dir | 'skill', index | 'wait' | 'swap', to | 'use' | 'drop' | 'throw')
 // run.outcome becomes 'defeat' | 'cleared' | 'escaped' when the run ends.
 // (Hunger was removed; Sanity arrives in its own phase.)
 
@@ -13,7 +13,7 @@ import * as combat from './combat.js';
 import * as ai from './ai.js';
 import * as itemfx from './itemfx.js';
 import * as inv from './inventory.js';
-import { createTeam, lead, swapTo, benchRecovery, replaceFainted } from './team.js';
+import { createTeam, lead, swapTo, benchRecovery, replaceFainted, tickBuffs } from './team.js';
 
 // The RNG for run number `runIndex` of a saved game: game seed + run number, and nothing else.
 // Every entry therefore gets a new layout.
@@ -27,6 +27,7 @@ export function createRun({ rng, inventory, party, job = null, cfg = BALANCE.dun
     cfg, rng, inventory, job,
     team: createTeam(party), active: 0,
     floor: 0, turn: 0, kills: 0,
+    rolls: 0,             // dice used so far (Multi-hit counts)
     targetTaken: false, outcome: null, cause: null, lastDamage: null,
     log: [],
     events: [],           // feedback events for the UI (see log.js emit)
@@ -131,7 +132,7 @@ function endTurn(run) {
   run.turn++;
   ai.enemyPhase(run);
   checkDeath(run);
-  if (!run.outcome) benchRecovery(run);
+  if (!run.outcome) { benchRecovery(run); tickBuffs(run); }
 }
 
 export function act(run, a) {
@@ -140,8 +141,7 @@ export function act(run, a) {
   switch (a.type) {
     case 'face': run.player.facing = a.dir; return { ok: true, turn: false };
     case 'move': r = move(run, a.dir); break;
-    case 'strike':
-    case 'wave': r = combat.useMove(run, a.type); break;
+    case 'skill': r = combat.useMove(run, a.index); break;
     case 'wait': r = { ok: true, turn: true }; break;
     case 'swap': r = swapTo(run, a.to); break;
     case 'use': r = itemfx.useItem(run, a.slot, a); break;

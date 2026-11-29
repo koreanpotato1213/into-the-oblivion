@@ -1,12 +1,34 @@
-// Enemy AI: simple chase. After every player turn each enemy acts once:
+// Wild monster AI. After every player turn each one acts once:
 //  - asleep (Nodding Powder): skip and count down
-//  - walking distance to the player > sight: stand still
-//  - next to the player: attack
-//  - otherwise: step to a free neighbouring tile that is closer to the player
-// No randomness, so a run is fully determined by the seed and the player's inputs.
+//  - if one of its attack moves can reach you on the actual map (and has Focus): attack at once,
+//    picking the highest average damage
+//  - otherwise, if it has noticed you (walking distance <= sight): step closer
+// Attacks never hit other wild monsters. Choosing needs no dice, so a run is decided by the seed
+// and your inputs.
 
+import { BALANCE } from '../data/balance.js';
+import { MOVES, attackMoves } from '../data/moves.js';
+import { SPECIES_BY_ID } from '../data/species.js';
 import { bfs, DIR_LIST, isFloor } from './grid.js';
-import { enemyAttack } from './combat.js';
+import { reaches } from './targeting.js';
+import { enemyAttack, hitDamage, wildDamage } from './combat.js';
+import { lead, statOf } from './team.js';
+
+// The move this monster would use right now, or null.
+export function chooseAttack(run, enemy) {
+  const species = SPECIES_BY_ID[enemy.type];
+  const guard = statOf(lead(run), 'guard');
+  const occupied = (x, y) => (x === run.player.x && y === run.player.y) || run.enemies.some((o) => o !== enemy && o.x === x && o.y === y);
+  let best = null, bestValue = 0;
+  for (const id of attackMoves(enemy.type)) {
+    if (enemy.focus[id] <= 0) continue;
+    const move = MOVES[id];
+    if (!reaches(run.map, enemy, run.player, move.category, occupied)) continue;
+    const value = wildDamage(hitDamage(move, species.power, guard), run.cfg) * (move.category === 'multi' ? BALANCE.moveRules.multiAverage : 1);
+    if (value > bestValue) { best = id; bestValue = value; }
+  }
+  return best;
+}
 
 export function enemyPhase(run) {
   const { map, player: p } = run;
@@ -14,10 +36,12 @@ export function enemyPhase(run) {
   const occupied = (x, y) => (x === p.x && y === p.y) || run.enemies.some((e) => e.x === x && e.y === y);
 
   for (const e of run.enemies) {
+    if (lead(run).hp <= 0) break;   // the companion has fallen; the next one steps in after this phase
     if (e.sleep > 0) { e.sleep--; continue; }
+    const attack = chooseAttack(run, e);
+    if (attack) { enemyAttack(run, e, attack); continue; }
     const d = dist[e.y * map.w + e.x];
-    if (d < 0 || d > run.cfg.enemySight) continue;
-    if (d === 1) { enemyAttack(run, e); continue; }
+    if (d <= 1 || d > run.cfg.enemySight) continue;
     for (const [dx, dy] of DIR_LIST) {
       const nx = e.x + dx, ny = e.y + dy;
       if (!isFloor(map, nx, ny) || dist[ny * map.w + nx] !== d - 1 || occupied(nx, ny)) continue;

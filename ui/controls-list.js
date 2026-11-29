@@ -8,8 +8,9 @@ const ROWS = [
   ['Enter', 'controls.confirm'],
   ['Backspace / X', 'controls.back'],
   ['Esc', 'controls.options'],
-  ['1', 'controls.move1'],
-  ['2', 'controls.move2'],
+  ['Shift + ↑↓←→', 'controls.turn'],
+  ['1 - 4', 'controls.useMove'],
+  ['Q', 'controls.chooseMove'],
   ['C', 'controls.swap'],
   ['Space', 'controls.wait'],
   ['I / Tab', 'controls.satchel']

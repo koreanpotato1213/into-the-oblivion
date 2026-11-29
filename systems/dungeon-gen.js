@@ -1,6 +1,9 @@
 // Dungeon generation: rooms + corridors on a grid, then enemies, items and the target.
 // Everything is driven by the Rng passed in (same seed -> same floor). No DOM.
 
+import { MOVES, attackMoves } from '../data/moves.js';
+import { SPECIES_BY_ID } from '../data/species.js';
+
 import { FLOOR, bfs } from './grid.js';
 
 const overlaps = (a, b, gap) =>
@@ -65,6 +68,13 @@ function weightedPick(rng, weights) {
   return entries[entries.length - 1][0];
 }
 
+// A wild monster: a native species with less HP and limited Focus for its own attack moves.
+export function createWild(id, type, x, y, cfg) {
+  const hp = Math.max(1, Math.floor(SPECIES_BY_ID[type].hp * cfg.wild.hpMult));
+  const focus = Object.fromEntries(attackMoves(type).map((m) => [m, Math.max(1, Math.floor(MOVES[m].maxFocus * cfg.wild.focusMult))]));
+  return { id, type, x, y, hp, maxHp: hp, focus, sleep: 0 };
+}
+
 // Enemies (4-8, never in the start room), floor items, and the target (only when withTarget).
 export function populateFloor(map, rng, cfg, floorNo, withTarget) {
   const taken = new Set([`${map.start.x},${map.start.y}`, `${map.stairs.x},${map.stairs.y}`]);
@@ -86,7 +96,7 @@ export function populateFloor(map, rng, cfg, floorNo, withTarget) {
     const pos = freeTile(notStart);
     if (!pos) break;
     const type = weightedPick(rng, weights);
-    enemies.push({ id: i, type, x: pos.x, y: pos.y, hp: cfg.enemies[type].hp, maxHp: cfg.enemies[type].hp, sleep: 0 });
+    enemies.push(createWild(i, type, pos.x, pos.y, cfg));
   }
 
   const items = [];

@@ -28,11 +28,18 @@ export const BALANCE = {
   },
   textSpeeds: ['slow', 'normal', 'fast'],
 
-  // Your companions. HP is used now; Power and Guard arrive with their own moves, Nerve with Sanity.
+  // Monster stats. Nerve is used once Sanity drains.
   species: {
     dolmoss:   { hp: 70, power: 4, guard: 3, nerve: 10 },
     origale:   { hp: 52, power: 5, guard: 1, nerve: 5 },
-    patchmere: { hp: 62, power: 3, guard: 2, nerve: 25 }
+    patchmere: { hp: 62, power: 3, guard: 2, nerve: 25 },
+    // the dungeon natives (wild ones are weaker: see dungeon.wild)
+    murkglim:   { hp: 50, power: 3, guard: 2, nerve: 20 },
+    sobwing:    { hp: 42, power: 4, guard: 0, nerve: 10 },
+    folioworm:  { hp: 60, power: 3, guard: 3, nerve: 15 },
+    smearling:  { hp: 48, power: 5, guard: 1, nerve: 5 },
+    clatterkey: { hp: 66, power: 4, guard: 4, nerve: 20 },
+    fraycoil:   { hp: 54, power: 6, guard: 1, nerve: 10 }
   },
 
   team: {
@@ -44,6 +51,74 @@ export const BALANCE = {
     bench: { hp: 1, hpEvery: 4, sanity: 1, sanityEvery: 5 }   // benched recovery: +hp every hpEvery turns
   },
 
+  // Moves. Power x max Focus stays about focusBudget (Multi-hit: power is per hit, x the average
+  // number of hits). Status moves have hand-set Focus and their own numbers below.
+  moveRules: {
+    focusBudget: 144,
+    budgetTolerance: 0.03,    // whole numbers may be this far off (3%)
+    multiHits: { min: 2, max: 5 },
+    multiAverage: 3.5,
+    lineRange: 4,             // Line: tiles ahead
+    corridorRadius: 2,        // Room move used in a corridor: walking steps
+    previewFlashMs: 260,      // range flash after using a move with its number key
+    learnLevel: 6             // the 4th move (levels arrive with growth)
+  },
+
+  moves: {
+    // dolmoss
+    pebble_jab: { power: 9, maxFocus: 16 },
+    tumbledown: { power: 12, maxFocus: 12 },
+    brace: { maxFocus: 6 },
+    topple: { power: 24, maxFocus: 6 },
+    // origale
+    paper_dart: { power: 9, maxFocus: 16 },
+    crease_peck: { power: 4, maxFocus: 10 },
+    sharpen_folds: { maxFocus: 6 },
+    scrap_flurry: { power: 8, maxFocus: 18 },
+    // patchmere
+    patch_bump: { power: 9, maxFocus: 16 },
+    heavy_quiet: { power: 9, maxFocus: 16 },
+    lullaby_hum: { maxFocus: 4 },
+    blanket_roll: { power: 12, maxFocus: 12 },
+    // murkglim
+    frill_swat: { power: 12, maxFocus: 12 },
+    cold_slide: { power: 9, maxFocus: 16 },
+    spot_shine: { maxFocus: 4 },
+    cave_glimmer: { power: 9, maxFocus: 16 },
+    // sobwing
+    wet_flutter: { power: 8, maxFocus: 18 },
+    droplet_spatter: { power: 3, maxFocus: 14 },
+    rinse: { maxFocus: 3 },
+    droplet_shot: { power: 12, maxFocus: 12 },
+    // folioworm
+    page_lash: { power: 12, maxFocus: 12 },
+    loose_pages: { power: 9, maxFocus: 16 },
+    hush: { maxFocus: 3 },
+    binding_coil: { power: 18, maxFocus: 8 },
+    // smearling
+    ink_spit: { power: 9, maxFocus: 16 },
+    smudge: { power: 16, maxFocus: 9 },
+    spatter_fit: { power: 4, maxFocus: 10 },
+    blot_out: { power: 8, maxFocus: 18 },
+    // clatterkey
+    drum_rap: { power: 12, maxFocus: 12 },
+    marching_beat: { power: 9, maxFocus: 16 },
+    wind_up: { maxFocus: 4 },
+    drumroll: { power: 3, maxFocus: 14 },
+    // fraycoil
+    fabric_snap: { power: 16, maxFocus: 9 },
+    streamer_whip: { power: 9, maxFocus: 16 },
+    carousel_spin: { power: 12, maxFocus: 12 },
+    tangle: { power: 18, maxFocus: 8 },
+  },
+
+  // What the status moves of your starters do
+  statusMoves: {
+    brace: { guard: 3, turns: 5 },
+    sharpen_folds: { power: 3, turns: 5 },
+    lullaby_hum: { sanitySelf: 15, sanityBench: 8 }
+  },
+
   // Job Board: floor and money reward (the valuable reward is set in jobs.js).
   jobs: {
     lost_compass: { floor: 3, money: 200 },
@@ -51,7 +126,7 @@ export const BALANCE = {
     moon_charm: { floor: 3, money: 450 }
   },
 
-  // Dungeon (one placeholder dungeon until the themed dungeons arrive).
+  // Dungeon (one dungeon until the themed dungeons arrive).
   dungeon: {
     floors: 3,
     targetFloor: 3,           // the job target lies on this floor
@@ -59,28 +134,24 @@ export const BALANCE = {
     minRooms: 4, maxRooms: 6,
     roomMinW: 5, roomMaxW: 9, roomMinH: 4, roomMaxH: 6,
     roomGap: 2,               // minimum empty tiles between rooms
-    enemiesMin: 4, enemiesMax: 8,
+    enemiesMin: 3, enemiesMax: 6,
     itemsMin: 3, itemsMax: 6,
     enemySight: 8,            // enemies chase when the walking distance to the player is at most this
     throwRange: 5,            // range for thrown items that are not Sling Pebbles
 
 
-    moves: {
-      strike: { damage: 15, maxFocus: 15 },   // front tile (replaced by the monsters' moves later)
-      wave: { damage: 10, maxFocus: 8 }       // all adjacent tiles
+    // Wild monsters use their species' own starting attack moves.
+    wild: {
+      hpMult: 0.4,            // wild HP = species HP x this
+      damageMult: 0.4,        // wild final damage x this (rounded down, at least 1)
+      focusMult: 1            // wild Focus per move = move's max Focus x this
     },
 
-    enemies: {
-      crawler: { hp: 20, damage: 3 },
-      stalker: { hp: 30, damage: 5 },
-      brute: { hp: 45, damage: 8 }
-    },
-
-    // Spawn weights per floor
+    // Spawn weights per floor (all six natives share this one dungeon until the themed dungeons)
     enemyWeights: {
-      1: { crawler: 6, stalker: 3, brute: 0 },
-      2: { crawler: 4, stalker: 4, brute: 1 },
-      3: { crawler: 2, stalker: 4, brute: 3 }
+      1: { murkglim: 5, sobwing: 5 },
+      2: { murkglim: 2, sobwing: 2, folioworm: 4, smearling: 4 },
+      3: { folioworm: 2, smearling: 2, clatterkey: 3, fraycoil: 3 }
     },
 
     // Floor loot weights (itemId: weight)

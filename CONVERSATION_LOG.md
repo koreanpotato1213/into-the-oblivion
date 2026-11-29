@@ -196,3 +196,8 @@ a script that builds the itch.io zip; telemetry timestamps.
   the Lantern House, join scenes, tag team in the dungeon (`systems/roster.js`, `systems/team.js`), save version 2. Tests: rules 36/36,
   screens 101/101, audio 29/29, feedback and strings pass. A screenshot caught a missing `tip.home` string (fixed; tests now check).
   **Waiting for "go"**: then commit "Phase 2: ...", push, rebuild `/dist`, start Phase 3. `/dist` still holds Phase 1.
+- **Phase 2 approved** ("go"): committed `4faac50`, pushed, `/dist` rebuilt and checked.
+- **Phase 3 built (D-073 to D-078):** 36 moves (`data/moves.js`), five categories plus status (`systems/targeting.js`), move bar and
+  range preview, Shift+arrows, wild monsters use their own moves with limited Focus (the six natives replace the placeholders).
+  **Open for the user:** difficulty rose sharply (D-078); AI recommends option D (3-6 enemies, wild HP and damage x0.4).
+  `tests/sim.html` takes `?wd= &wh= &emin= &emax=` for what-if runs. **Waiting for "go"** (and the balance choice).

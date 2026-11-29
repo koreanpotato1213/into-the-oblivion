@@ -12,6 +12,7 @@ import { ITEM_BY_ID } from '../data/items.js';
 import { JOB_BY_ID } from '../data/jobs.js';
 import { loseAllOnDefeat } from './inventory.js';
 import { isValidRoster } from './roster.js';
+import { SUSPEND_VERSION } from './suspend.js';
 
 export const SAVE_VERSION = 2;
 
@@ -52,6 +53,8 @@ export function parseSave(text) {
   // penalty (it cannot be resumed without a team), and let the player choose a starter.
   if (d && d.v === 1) d = { ...d, v: SAVE_VERSION, roster: null, runInProgress: false, suspend: null };
   else if (d && d.roster !== null && !isValidRoster(d.roster)) return null;
+  // A run suspended by an older version of the game cannot be rebuilt: drop it without penalty.
+  if (d && d.suspend && d.suspend.v !== SUSPEND_VERSION) d = { ...d, suspend: null, runInProgress: false };
   if (!d || d.v !== SAVE_VERSION || typeof d.name !== 'string' || typeof d.seed !== 'string' || !isCount(d.runCount) || !validInventory(d.inventory)) return null;
   const presets = Array.from({ length: BALANCE.prep.maxPresets }, (_, i) => {
     const p = Array.isArray(d.presets) ? d.presets[i] : null;

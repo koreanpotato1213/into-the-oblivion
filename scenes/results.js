@@ -15,7 +15,7 @@ export const resultsScene = {
     const lines = [];
 
     if (r) {
-      if (r.outcome === 'defeat' && r.cause) lines.push(t('results.cause.enemy', { enemy: t('enemy.' + r.cause.type) }));
+      if (r.outcome === 'defeat' && r.cause) lines.push(t('results.cause.enemy', { enemy: t('species.' + r.cause.type) }));
       lines.push(t('results.floor', { n: r.floor }), t('results.turns', { n: r.turns }), t('results.kills', { n: r.kills }));
       if (r.outcome === 'cleared') {
         lines.push(r.reward

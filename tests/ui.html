@@ -36,15 +36,17 @@ async function boot() {
   G = {
     main: await load('/main.js'), state: (await load('/core/state.js')).state, slot: await load('/core/save-slot.js'),
     strings: (await load('/data/strings.js')).STRINGS, suspend: await load('/systems/suspend.js'),
-    music: await load('/core/music.js'), audio: await load('/core/audio.js')
+    music: await load('/core/music.js'), audio: await load('/core/audio.js'), gen: await load('/systems/dungeon-gen.js')
   };
   await waitFor(() => G.main.scenes.name === 'title', 'the title screen');
 }
 
 const scene = () => G.main.scenes.name;
-const press = (code, times = 1, target = null) => {
-  for (let i = 0; i < times; i++) (target || win).dispatchEvent(new win.KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }));
+const press = (code, times = 1, target = null, shiftKey = false) => {
+  for (let i = 0; i < times; i++) (target || win).dispatchEvent(new win.KeyboardEvent('keydown', { code, shiftKey, bubbles: true, cancelable: true }));
 };
+const wild = (run, type, dx, dy) => G.gen.createWild(900, type, run.player.x + dx, run.player.y + dy, run.cfg);
+const slots = () => all('.move-slot').map((s) => s.textContent);
 const T = (key, lang = 'en') => G.strings[lang][key];
 const all = (sel) => Array.from(doc.querySelectorAll(sel));
 const button = (text) => all('#overlay button').filter((b) => b.textContent.startsWith(text)).pop();
@@ -167,7 +169,7 @@ async function steps() {
   // ---- options in Prep ----
   press('Escape');
   click('Controls');
-  eq('the controls page lists every key', all('table.keys tr').length, 9);
+  eq('the controls page lists every key', all('table.keys tr').length, 10);
   press('Backspace'); press('Backspace');
   eq('back, back: resumed', [optionsOpen(), scene(), controls().textContent], [false, 'prep', T('prep.hint')]);
   press('Backspace');
@@ -194,7 +196,7 @@ async function dungeonSteps() {
   eq('the music volume setting changes the music level', G.audio.audioLevels().music < levelNow, true);
   press('ArrowRight'); press('Escape');
   eq('no hunger or seed on the dungeon panel', /hunger|seed/i.test(text('.dpanel')), false);
-  eq('the team panel shows the renamed companion with HP, Sanity and Focus', [all('.member').length, text('.member.active .who'), text('.member.active').includes('HP 52/52'), text('.member.active').includes('Sanity 100'), text('.member.active').includes('Focus 15/15')], [1, '종이', true, true, true]);
+  eq('the team panel shows the renamed companion with HP, Sanity and Focus', [all('.member').length, text('.member.active .who'), text('.member.active').includes('HP 52/52'), text('.member.active').includes('Sanity 100'), text('.member.active').includes('Focus 16 · 10 · 6')], [1, '종이', true, true, true]);
   press('KeyC');
   eq('alone, C says nobody else can come out', [dungeon().run.turn, text('.dlog').includes(T('log.noSwap'))], [0, true]);
 
@@ -211,8 +213,47 @@ async function dungeonSteps() {
 
   let run = dungeon().run;
   run.enemies = [];
-  press('Digit1'); press('Digit2');
-  eq('1 and 2 use the moves', [run.team[0].focus.strike, run.team[0].focus.wave], [14, 7]);
+  eq('the move bar shows 4 slots: key, name, category, power and Focus', [slots().length, slots()[0].startsWith('1'), slots()[0].includes('Paper Dart'), slots()[0].includes('Line'), slots()[0].includes('Pow 9'), slots()[0].includes('16/16'), slots()[1].includes('Pow 4 ×2-5'), slots()[2].includes('No damage')], [4, true, true, true, true, true, true, true]);
+  eq('the 4th slot waits for a level', [slots()[3].includes('Lv 6'), all('.move-slot.locked').length], [true, 1]);
+  press('Digit1'); press('Digit2'); press('Digit4');
+  eq('1 and 2 use moves at once; the locked 4th does nothing', [run.team[0].focus.paper_dart, run.team[0].focus.crease_peck, run.turn, slots()[0].includes('15/16')], [15, 9, 2, true]);
+
+  // ---- shift + arrows: turn in place ----
+  const at = () => `${run.player.x},${run.player.y}`;
+  const stood = at();
+  for (const [key, dir] of [['ArrowLeft', 'left'], ['ArrowUp', 'up'], ['ArrowRight', 'right'], ['ArrowDown', 'down']]) {
+    press(key, 1, null, true);
+    if (run.player.facing !== dir || at() !== stood || run.turn !== 2) { eq('Shift+arrows turn without moving or using a turn (' + dir + ')', [run.player.facing, at(), run.turn], [dir, stood, 2]); }
+  }
+  eq('Shift+arrows turn in place for free', [run.player.facing, at(), run.turn], ['down', stood, 2]);
+
+  // ---- choosing a move first ----
+  press('KeyQ');
+  eq('Q highlights move 1 and shows its range', [dungeon().selected, text('.move-slot.selected .mname'), controls().textContent], [0, 'Paper Dart', T('dungeon.controls.moves')]);
+  const rangeNow = () => dungeon().tilesOf(run.team[0].moves[dungeon().selected]).tiles.map((tile) => `${tile.x - run.player.x},${tile.y - run.player.y}`);
+  press('ArrowRight', 1, null, true);
+  eq('the preview follows a Shift turn', [dungeon().selected, run.player.facing, rangeNow().every((s) => s.endsWith(',0') && !s.startsWith('-'))], [0, 'right', true]);
+  press('ArrowRight');
+  eq('arrows move the highlight, not the companion', [dungeon().selected, text('.move-slot.selected .mname'), at(), run.player.facing, run.turn], [1, 'Crease Peck', stood, 'right', 2]);
+  press('ArrowLeft'); press('ArrowLeft');
+  eq('the highlight wraps around', dungeon().selected, 2);
+  eq('a status move highlights only yourself', rangeNow(), ['0,0']);
+  press('Space'); press('KeyI'); press('KeyC');
+  eq('other dungeon keys wait while choosing', [run.turn, !!doc.querySelector('.menu-panel'), dungeon().selected], [2, false, 2]);
+  press('Backspace');
+  eq('Backspace cancels', [dungeon().selected, !!doc.querySelector('.move-slot.selected'), controls().textContent], [null, false, T('dungeon.controls')]);
+  press('KeyQ'); press('KeyX');
+  eq('X cancels too', dungeon().selected, null);
+  press('KeyQ'); press('Escape');
+  eq('Esc still opens the options while choosing', optionsOpen(), true);
+  press('Escape');
+  eq('and returns to choosing', [optionsOpen(), dungeon().selected, controls().textContent], [false, 0, T('dungeon.controls.moves')]);
+  press('ArrowRight'); press('ArrowRight'); press('Enter');
+  eq('Enter uses the highlighted move', [dungeon().selected, run.turn, run.team[0].focus.sharpen_folds, text('.member.active .tag').includes('Power +3')], [null, 3, 5, true]);
+
+  run.team[0].focus.paper_dart = 0;
+  press('Digit1');
+  eq('0 Focus: greyed out, no turn', [run.turn, all('.move-slot')[0].classList.contains('empty'), text('.dlog').includes('No Focus left')], [3, true, true]);
 
   press('Escape');
   eq('options pause the dungeon and warn about leaving', [optionsOpen(), text('.options-layer').includes(T('options.dungeonWarning'))], [true, true]);
@@ -259,7 +300,7 @@ async function dungeonSteps() {
   run = dungeon().run;
   eq('a new entry counts up (new layout)', saved().runCount, 2);
   run.items = []; run.inventory = { ...run.inventory, wallet: 55 };
-  run.enemies = [{ id: 900, type: 'brute', x: run.player.x + 1, y: run.player.y, hp: 50, maxHp: 50, sleep: 0 }];
+  run.enemies = [wild(run, 'fraycoil', 1, 0)];
   run.team[0].hp = 1;
   press('Space');
   eq('defeat shows Results and the save is already written', [scene(), saved().runInProgress, saved().inventory.wallet], ['results', false, 0]);
@@ -326,9 +367,10 @@ async function teamSteps() {
   eq('Backspace cancels without using a turn', [!!doc.querySelector('.menu-panel'), run.turn, controls().textContent], [false, 0, T('dungeon.controls')]);
   press('KeyC'); press('ArrowDown'); press('Enter');
   eq('swapping costs one turn and moves the highlight', [run.turn, run.active, text('.member.active .who')], [1, 2, 'Origale']);
+  eq('the move bar updates on a swap', [slots()[0].includes('Paper Dart'), slots()[1].includes('Crease Peck')], [true, true]);
 
   // a faint: the next one steps in for free
-  run.enemies = [{ id: 900, type: 'brute', x: run.player.x + 1, y: run.player.y, hp: 50, maxHp: 50, sleep: 0 }];
+  run.enemies = [wild(run, 'fraycoil', 1, 0)];
   run.inventory = { ...run.inventory, satchel: run.inventory.satchel.map(() => null) };
   run.team[2].hp = 1;
   press('Space');

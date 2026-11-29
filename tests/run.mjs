@@ -22,6 +22,13 @@ import { createRoster, addToTeam, removeFromTeam, makeLead, rename, recordJobSuc
 import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
 import { SPECIES, SPECIES_BY_ID, STARTER_IDS } from '../data/species.js';
 import { SPRITES } from '../data/sprites.js';
+import { MOVES, MOVE_LIST, CATEGORIES, knownMoves, attackMoves } from '../data/moves.js';
+import { NATIVE_IDS } from '../data/species.js';
+import { moveTiles, reaches } from '../systems/targeting.js';
+import { hitDamage } from '../systems/combat.js';
+import { chooseAttack } from '../systems/ai.js';
+import { createWild } from '../systems/dungeon-gen.js';
+import { statOf } from '../systems/team.js';
 import { compileTrack, noteHz } from '../systems/music.js';
 import { TRACKS, SCENE_MUSIC } from '../data/music.js';
 import { SFX } from '../data/sounds.js';
@@ -73,7 +80,8 @@ function quiet(ids = [], seed = 'rules', opts = {}) {
   return run;
 }
 const enemy = (run, type, dx, dy, hp) => {
-  const e = { id: 100 + run.enemies.length, type, x: run.player.x + dx, y: run.player.y + dy, hp: hp || C.enemies[type].hp, maxHp: C.enemies[type].hp, sleep: 0 };
+  const e = createWild(100 + run.enemies.length, type, run.player.x + dx, run.player.y + dy, C);
+  if (hp) { e.hp = hp; e.maxHp = Math.max(hp, e.maxHp); }
   run.enemies.push(e); return e;
 };
 
@@ -214,7 +222,7 @@ test('dungeon: 600 generated floors are valid (rooms, reachability, stairs, spaw
       ok(map.rooms.length >= 4 && map.rooms.length <= 6, 'rooms');
       ok(map.rooms.every((rm) => dist[(rm.y + (rm.h >> 1)) * map.w + rm.x + (rm.w >> 1)] >= 0), 'connected');
       ok(dist[map.stairs.y * map.w + map.stairs.x] >= 1 && map.stairsRoom !== map.startRoom, 'stairs');
-      ok(sp.enemies.length >= 4 && sp.enemies.length <= 8 && sp.items.length >= 3 && sp.items.length <= 6, 'spawns');
+      ok(sp.enemies.length >= C.enemiesMin && sp.enemies.length <= C.enemiesMax && sp.items.length >= C.itemsMin && sp.items.length <= C.itemsMax, 'spawns');
       ok(sp.enemies.every((e) => roomIndexAt(map, e.x, e.y) !== map.startRoom), 'start room clear');
       ok(sp.items.every((i) => ITEM_BY_ID[i.id]), 'loot ids');
       ok((floor === C.targetFloor) === (sp.target !== null), 'target');
@@ -222,41 +230,196 @@ test('dungeon: 600 generated floors are valid (rooms, reachability, stairs, spaw
   }
 });
 
-test('dungeon: no hunger; turns, Strike, Wave, Focus and no free attack', () => {
-  let run = quiet();
+// a run standing in the middle of an open hall, so every shape has room
+function arena(species = 'dolmoss', seed = 'arena') {
+  const run = quiet([], seed, { party: [{ memberId: 1, species }] });
+  const w = 21, h = 15, tiles = new Uint8Array(w * h);
+  const room = { x: 3, y: 2, w: 15, h: 11 };
+  for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) tiles[y * w + x] = 1;
+  for (let x = 18; x < 21; x++) tiles[7 * w + x] = 1;                    // a corridor to the east
+  run.map = { ...run.map, w, h, tiles, rooms: [room], stairs: { x: 4, y: 3 } };
+  run.seen = new Uint8Array(w * h); run.visible = new Uint8Array(w * h).fill(1);
+  Object.assign(run.player, { x: 10, y: 7, facing: 'right' });
+  return run;
+}
+const spots = (tiles) => tiles.map((t) => `${t.x},${t.y}`).sort();
+const skill = (run, id) => act(run, { type: 'skill', index: lead(run).moves.indexOf(id) });
+const dealt = (list) => list.map((e) => e.maxHp - e.hp);
+const sturdy = (run, type, dx, dy) => enemy(run, type, dx, dy, 500);
+
+test('dungeon: no hunger; turns, Focus and no free attack', () => {
+  const run = quiet();
   ok(!('hunger' in run.player), 'hunger is gone');
-  eq([lead(run).hp, lead(run).focus.strike, lead(run).focus.wave], [70, 15, 8]);
+  eq([lead(run).hp, lead(run).moves, lead(run).moves.map((m) => lead(run).focus[m])], [70, ['pebble_jab', 'tumbledown', 'brace'], [16, 12, 6]]);
   for (let i = 0; i < 300; i++) act(run, { type: 'wait' });
   eq([lead(run).hp, run.outcome], [70, null], 'waiting never hurts');
-  run = quiet(); let e = enemy(run, 'stalker', 0, 1); run.player.facing = 'down';
-  act(run, { type: 'strike' });
-  eq([e.hp, lead(run).focus.strike], [C.enemies.stalker.hp - 15, 14]);
-  lead(run).focus.strike = 0;
-  const r = act(run, { type: 'strike' });
+  lead(run).focus.pebble_jab = 0;
+  const r = skill(run, 'pebble_jab');
   eq([r.ok, r.turn, r.reason], [false, false, 'no_focus']);
-  run = quiet(); e = enemy(run, 'crawler', 1, 0);
-  const m = act(run, { type: 'move', dir: 'right' });
-  eq([m.turn, e.hp], [false, C.enemies.crawler.hp], 'moving into an enemy never attacks');
-  run = quiet(); const ws = [enemy(run, 'brute', 1, 0), enemy(run, 'brute', -1, 0), enemy(run, 'brute', 0, -1)];
-  act(run, { type: 'wave' });
-  eq([ws.map((x) => x.hp), lead(run).focus.wave], [[35, 35, 35], 7]);
-  run = quiet(); enemy(run, 'stalker', 0, 1);
-  act(run, { type: 'wait' });
-  eq(lead(run).hp, 70 - C.enemies.stalker.damage);
+  eq(act(run, { type: 'skill', index: 3 }).reason, 'no_move', 'the 4th move is not learned yet');
+  const near = arena(); const e = sturdy(near, 'clatterkey', 1, 0);
+  const m = act(near, { type: 'move', dir: 'right' });
+  eq([m.turn, e.hp], [false, 500], 'moving into an enemy never attacks');
+  const turn = near.turn; act(near, { type: 'face', dir: 'up' });
+  eq([near.player.facing, near.turn], ['up', turn], 'turning in place is free');
 });
 
+test('moves: 36 moves, the approved categories, and power x max Focus keeps to one budget', () => {
+  const rules = BALANCE.moveRules;
+  eq(MOVE_LIST.length, 36);
+  ok(MOVE_LIST.every((m) => CATEGORIES.includes(m.category) && m.maxFocus > 0 && m.types.length === 0), 'shape');
+  for (const m of MOVE_LIST.filter((x) => x.category !== 'status')) {
+    const power = m.category === 'multi' ? m.power * rules.multiAverage : m.power;
+    ok(Math.abs(power * m.maxFocus - rules.focusBudget) <= rules.focusBudget * rules.budgetTolerance + 1e-9, `${m.id}: ${power * m.maxFocus}`);
+  }
+  for (const s of SPECIES) {
+    eq(MOVE_LIST.filter((m) => m.species === s.id).length, 4, s.id);
+    eq(knownMoves(s.id).length, 3, s.id + ' knows 3 now');
+    ok(attackMoves(s.id).length >= 2, s.id + ' can attack');
+  }
+});
+
+test('damage: Power adds, Guard subtracts; Multi-hit adds a third per hit; never below 1', () => {
+  eq([hitDamage(MOVES.pebble_jab, 4, 2), hitDamage(MOVES.pebble_jab, 0, 50), hitDamage(MOVES.crease_peck, 5, 1), hitDamage(MOVES.crease_peck, 5, 3), hitDamage(MOVES.droplet_spatter, 0, 4)], [11, 1, 5, 4, 1]);
+});
+
+test('targeting: Single and Multi-hit cover only the facing tile', () => {
+  const run = arena();
+  for (const cat of ['single', 'multi']) {
+    eq(spots(moveTiles(run.map, run.player, 'right', cat)), ['11,7'], cat);
+    eq(spots(moveTiles(run.map, run.player, 'up', cat)), ['10,6'], cat);
+    eq(moveTiles(run.map, { x: 3, y: 2 }, 'left', cat), [], 'a wall');
+  }
+  const front = sturdy(run, 'folioworm', 1, 0), back = sturdy(run, 'folioworm', -1, 0);
+  skill(run, 'pebble_jab');
+  eq(dealt([front, back]), [9 + 4 - 3, 0]);
+});
+
+test('targeting: Surround covers all 8 tiles, walls excluded, each enemy once', () => {
+  const run = arena();
+  eq(spots(moveTiles(run.map, run.player, 'right', 'surround')), spots([[9, 6], [10, 6], [11, 6], [9, 7], [11, 7], [9, 8], [10, 8], [11, 8]].map(([x, y]) => ({ x, y }))));
+  eq(moveTiles(run.map, { x: 3, y: 2 }, 'right', 'surround').length, 3, 'corner');
+  const list = [sturdy(run, 'sobwing', 1, 1), sturdy(run, 'sobwing', -1, -1), sturdy(run, 'sobwing', 0, 1), sturdy(run, 'sobwing', 2, 0)];
+  skill(run, 'tumbledown');
+  eq(dealt(list), [16, 16, 16, 0]);
+});
+
+test('targeting: Line reaches 4 tiles, hits only the first enemy, and walls stop it', () => {
+  const run = arena('origale');
+  eq(spots(moveTiles(run.map, run.player, 'right', 'line')), ['11,7', '12,7', '13,7', '14,7']);
+  eq(spots(moveTiles(run.map, { x: 10, y: 3 }, 'up', 'line')), ['10,2'], 'stops at the wall');
+  const first = sturdy(run, 'sobwing', 3, 0), behind = sturdy(run, 'sobwing', 4, 0);
+  skill(run, 'paper_dart');
+  eq(dealt([first, behind]), [14, 0]);
+  run.enemies = []; const far = sturdy(run, 'sobwing', 5, 0);
+  skill(run, 'paper_dart');
+  eq(dealt([far]), [0], 'out of range');
+});
+
+test('targeting: Room hits the whole room; in a corridor, floor within 2 walking steps', () => {
+  const run = arena('patchmere');
+  eq(moveTiles(run.map, run.player, 'right', 'room').length, 15 * 11 - 1);
+  const list = [sturdy(run, 'sobwing', 7, 5), sturdy(run, 'sobwing', -7, -5)];
+  Object.assign(list[0], { x: 17, y: 12 }); Object.assign(list[1], { x: 3, y: 2 });
+  const outside = sturdy(run, 'sobwing', 9, 0);                       // x = 19, in the corridor
+  skill(run, 'heavy_quiet');
+  eq(dealt([...list, outside]), [12, 12, 0]);
+  eq(spots(moveTiles(run.map, { x: 20, y: 7 }, 'left', 'room')), ['18,7', '19,7']);
+});
+
+test('Multi-hit: 2 to 5 hits from the seed, every count happens, the same seed repeats it', () => {
+  const counts = new Set();
+  const play = (seed) => {
+    const run = arena('origale', seed); const e = sturdy(run, 'sobwing', 1, 0);
+    const out = [];
+    for (let i = 0; i < 8; i++) { const before = e.hp; lead(run).focus.crease_peck = 10; lead(run).hp = 999; skill(run, 'crease_peck'); out.push((before - e.hp) / hitDamage(MOVES.crease_peck, 5, 0)); }
+    return out;
+  };
+  for (let i = 0; i < 30; i++) play('multi-' + i).forEach((n) => counts.add(n));
+  eq([...counts].sort(), [2, 3, 4, 5]);
+  eq(play('same'), play('same'));
+});
+
+test('status moves: Brace and Sharpen Folds last 5 turns without stacking; Lullaby restores Sanity', () => {
+  const run = arena('dolmoss');
+  skill(run, 'brace');
+  eq(statOf(lead(run), 'guard'), 6);
+  skill(run, 'brace');
+  eq(statOf(lead(run), 'guard'), 6, 'no stacking');
+  for (let i = 0; i < 4; i++) act(run, { type: 'wait' });
+  eq(statOf(lead(run), 'guard'), 6, 'still active for the 5th turn');
+  act(run, { type: 'wait' });
+  eq(statOf(lead(run), 'guard'), 3);
+  const bird = arena('origale'); skill(bird, 'sharpen_folds'); eq(statOf(lead(bird), 'power'), 8);
+  const trio = quiet([], 'hum', { party: partyFromRoster(fullRoster('patchmere')) });
+  trio.team.forEach((m) => { m.sanity = 50; });
+  trio.team[2].fainted = true;
+  skill(trio, 'lullaby_hum');
+  eq([trio.team.map((m) => m.sanity), lead(trio).focus.lullaby_hum], [[65, 58, 50], 3]);
+});
+
+// ======================================================= wild monsters (their own moves)
+test('wild: weaker HP, limited Focus for starting attack moves only', () => {
+  for (const id of NATIVE_IDS) {
+    const w = createWild(1, id, 0, 0, C);
+    eq(w.hp, Math.floor(SPECIES_BY_ID[id].hp * C.wild.hpMult), id);
+    eq(Object.keys(w.focus), attackMoves(id), id);
+    ok(Object.entries(w.focus).every(([m, n]) => n === MOVES[m].maxFocus && MOVES[m].category !== 'status' && MOVES[m].level === 1), id);
+  }
+});
+
+test('wild: attacks only when its move really reaches you on the map', () => {
+  const pick = (type, dx, dy, setup) => { const run = arena(); const e = enemy(run, type, dx, dy); if (setup) setup(run, e); return chooseAttack(run, e); };
+  // Smearling: Ink Spit (line), Smudge (single), Spatter Fit (multi)
+  eq(pick('smearling', 4, 0), 'ink_spit', 'straight, 4 away');
+  eq(pick('smearling', 0, -3), 'ink_spit', 'straight up too');
+  eq(pick('smearling', 5, 0), null, 'too far');
+  eq(pick('smearling', 2, 1), null, 'not in a straight line');
+  eq(pick('smearling', 3, 0, (run) => enemy(run, 'sobwing', 1, 0)), null, 'another monster is in the way');
+  eq(pick('smearling', 3, 0, (run) => { run.map.tiles[run.player.y * run.map.w + run.player.x + 2] = 0; }), null, 'a wall is in the way');
+  eq(pick('smearling', 1, 1), null, 'diagonal: none of these reach');
+  eq(pick('sobwing', 1, 1), 'wet_flutter', 'Surround reaches diagonally');
+  eq(pick('sobwing', 2, 0), null, 'but not 2 away');
+  // Folioworm: Page Lash (line), Loose Pages (room)
+  eq(pick('folioworm', 6, 4), 'loose_pages', 'same room');
+  eq(pick('folioworm', 9, 0), null, 'in the corridor, outside the room');
+  eq(reaches(arena().map, { x: 20, y: 7 }, { x: 18, y: 7 }, 'room', () => false) !== null, true, 'corridor: 2 steps');
+  eq(reaches(arena().map, { x: 20, y: 7 }, { x: 17, y: 7 }, 'room', () => false), null, 'corridor: 3 steps is too far');
+});
+
+test('wild: picks the best move with Focus left, spends it, and with none left can only follow', () => {
+  const run = arena(); const e = enemy(run, 'smearling', 1, 0);
+  eq(chooseAttack(run, e), 'smudge', 'highest average damage next to you');
+  const before = lead(run).hp;
+  act(run, { type: 'wait' });
+  const expected = Math.floor(Math.max(1, 16 + 5 - 3) * C.wild.damageMult);
+  eq([before - lead(run).hp, e.focus.smudge], [expected, 8]);
+  Object.keys(e.focus).forEach((m) => { e.focus[m] = 0; });
+  Object.assign(e, { x: run.player.x + 5 });
+  const hp = lead(run).hp;
+  for (let i = 0; i < 8; i++) act(run, { type: 'wait' });
+  eq([lead(run).hp, Math.abs(e.x - run.player.x), chooseAttack(run, e)], [hp, 1, null], 'walks up and stays harmless');
+});
+
+test('wild: Brace lowers the damage taken; sleeping monsters do not attack', () => {
+  const hit = (brace) => { const run = arena(); if (brace) lead(run).buffs.guard = { amount: 3, turns: 9 }; enemy(run, 'smearling', 1, 0); const h = lead(run).hp; act(run, { type: 'wait' }); return h - lead(run).hp; };
+  ok(hit(true) < hit(false), 'guard');
+  const run = arena(); const e = enemy(run, 'folioworm', 3, 3); e.sleep = 2;
+  act(run, { type: 'wait' }); act(run, { type: 'wait' });
+  eq(lead(run).hp, 70);
+});
 test('dungeon: item effects', () => {
   const run = quiet(['mending_paste', 'keen_drop', 'keen_flask', 'flashpowder_twist', 'nodding_powder', 'sling_pebble', 'faded_crownpiece']);
   lead(run).hp = 20; act(run, { type: 'use', slot: 0 }); eq(lead(run).hp, 50);
-  lead(run).focus.strike = 2;
+  lead(run).focus.pebble_jab = 2;
   eq(act(run, { type: 'use', slot: 1 }).needs, 'move');
-  act(run, { type: 'use', slot: 1, move: 'strike' }); eq(lead(run).focus.strike, 12);
-  lead(run).focus = { strike: 1, wave: 1 }; act(run, { type: 'use', slot: 2 }); eq(lead(run).focus, { strike: 15, wave: 8 });
-  let e = enemy(run, 'brute', 0, 1); run.player.facing = 'down';
-  act(run, { type: 'use', slot: 3 }); eq(e.hp, C.enemies.brute.hp - 30);
-  run.enemies = []; e = enemy(run, 'crawler', 1, 0); act(run, { type: 'use', slot: 4 }); eq(e.sleep, 4);
-  run.enemies = []; e = enemy(run, 'crawler', 2, 0); run.player.facing = 'right';
-  act(run, { type: 'throw', slot: 5 }); eq([e.hp, run.inventory.satchel.includes('sling_pebble')], [C.enemies.crawler.hp - 10, false]);
+  act(run, { type: 'use', slot: 1, move: 'pebble_jab' }); eq(lead(run).focus.pebble_jab, 12);
+  lead(run).focus = { pebble_jab: 1, tumbledown: 1, brace: 0 }; act(run, { type: 'use', slot: 2 }); eq(lead(run).focus, { pebble_jab: 16, tumbledown: 12, brace: 6 });
+  let e = enemy(run, 'clatterkey', 0, 1, 80); run.player.facing = 'down';
+  act(run, { type: 'use', slot: 3 }); eq(e.hp, 50);
+  run.enemies = []; e = enemy(run, 'sobwing', 1, 0); act(run, { type: 'use', slot: 4 }); eq(e.sleep, 4);
+  run.enemies = []; e = enemy(run, 'sobwing', 2, 0); run.player.facing = 'right';
+  act(run, { type: 'throw', slot: 5 }); eq([e.hp, run.inventory.satchel.includes('sling_pebble')], [e.maxHp - 10, false]);
   eq(act(run, { type: 'use', slot: 6 }).ok, false);
   const out = quiet(['home_thread', 'mending_paste']); act(out, { type: 'use', slot: 0 });
   eq([out.outcome, out.inventory.satchel.includes('mending_paste')], ['escaped', true]);
@@ -264,11 +427,11 @@ test('dungeon: item effects', () => {
 
 test('dungeon: the Ember Knot triggers before you fall (stay in at 50% HP), once', () => {
   const run = quiet(['ember_knot']);
-  lead(run).hp = 1; enemy(run, 'brute', 1, 0);
+  lead(run).hp = 1; enemy(run, 'fraycoil', 1, 0);
   act(run, { type: 'wait' });
   eq([run.outcome, lead(run).hp, run.inventory.satchel.includes('ember_knot')], [null, 35, false]);
   lead(run).hp = 1; act(run, { type: 'wait' });
-  eq([run.outcome, run.cause], ['defeat', { src: 'enemy', type: 'brute' }]);
+  eq([run.outcome, run.cause], ['defeat', { src: 'enemy', type: 'fraycoil' }]);
 });
 
 test('dungeon: stairs, target and outcomes (job reward to wallet and Keeping House)', () => {
@@ -304,9 +467,9 @@ function randomAction(rng) {
   const k = rng.int(0, 9);
   if (k === 5 && rng.int(0, 1)) return { type: 'swap', to: rng.int(0, 2) };
   if (k < 6) return { type: 'move', dir: rng.pick(['up', 'down', 'left', 'right']) };
-  if (k === 6) return { type: 'strike' };
-  if (k === 7) return { type: 'wave' };
-  if (k === 8) return { type: 'use', slot: rng.int(0, 4), move: 'strike' };
+  if (k === 6) return { type: 'skill', index: rng.int(0, 2) };
+  if (k === 7) return { type: 'skill', index: rng.int(0, 2) };
+  if (k === 8) return { type: 'use', slot: rng.int(0, 4), move: 'pebble_jab' };
   return { type: 'wait' };
 }
 
@@ -327,7 +490,7 @@ test('suspend save: a restored run behaves exactly like the original (30 runs, i
 });
 
 test('suspend save: damaged data is rejected', () => {
-  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 2, team: [] }]) {
+  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 3 }, { v: 3, team: [] }]) {
     let threw = false;
     try { deserializeRun(bad, { cfg: C, jobById: JOB_BY_ID }); } catch (e) { threw = true; }
     ok(threw, 'should throw for ' + JSON.stringify(bad));
@@ -361,7 +524,9 @@ test('save: run in progress without a suspend save counts as a failed run; suspe
   const lost = applyLostRun(entered);
   eq([filled(lost.save.inventory).length, lost.save.inventory.wallet, lost.save.inventory.bank, lost.save.inventory.storage, lost.lost, loadPlan(lost.save)],
     [0, 0, 50, { mending_paste: 2 }, { items: ['keen_drop'], money: 210 }, 'town']);
-  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 1 } })));
+  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 3 } })));
+  const stale = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 2 } })));
+  eq([stale.suspend, stale.runInProgress, loadPlan(stale)], [null, false, 'town'], 'a run suspended by an older version is dropped without penalty');
   eq(loadPlan(suspended), 'resume');
   const used = consumeSuspend(suspended);
   eq([used.suspend, used.runInProgress, loadPlan(used)], [null, true, 'lost'], 'after loading, only "Save and quit" can keep the run');
@@ -416,19 +581,21 @@ test('sounds: every effect is short and well formed', () => {
 });
 
 // ======================================================= companions
-test('species: three starters, numbers from balance.js, three starting moves each, no types yet', () => {
+test('species: three starters and six natives, numbers from balance.js, no types yet', () => {
   eq(STARTER_IDS, ['dolmoss', 'origale', 'patchmere']);
-  eq(SPECIES.map((s) => [s.hp, s.moves.length, s.types.length]), [[70, 3, 0], [52, 3, 0], [62, 3, 0]]);
+  eq(SPECIES.map((s) => s.hp), [70, 52, 62, 50, 42, 60, 48, 66, 54]);
+  ok(SPECIES.every((s) => s.types.length === 0), 'types');
+  ok(NATIVE_IDS.length === 6 && NATIVE_IDS.every((id) => SPECIES_BY_ID[id].mark), 'natives have a map shape');
+  eq(new Set(NATIVE_IDS.map((id) => SPECIES_BY_ID[id].mark.shape)).size, 6, 'shapes differ (not colour only)');
 });
 
-test('sprites: every companion has a 24x24 picture using only its palette', () => {
-  for (const s of SPECIES) {
-    const sp = SPRITES[s.id];
-    ok(sp.rows.length === 24, `${s.id}: ${sp.rows.length} rows`);
-    sp.rows.forEach((row, y) => ok(row.length === 24 && [...row].every((ch) => ch === '.' || sp.palette[ch]), `${s.id} row ${y}: "${row}"`));
+test('sprites: every starter has a 24x24 picture using only its palette', () => {
+  for (const id of STARTER_IDS) {
+    const sp = SPRITES[id];
+    ok(sp.rows.length === 24, `${id}: ${sp.rows.length} rows`);
+    sp.rows.forEach((row, y) => ok(row.length === 24 && [...row].every((ch) => ch === '.' || sp.palette[ch]), `${id} row ${y}: "${row}"`));
   }
 });
-
 test('roster: the other two join after the 1st and 2nd successful jobs, in order, without a name', () => {
   for (const [first, others] of [['dolmoss', ['origale', 'patchmere']], ['origale', ['dolmoss', 'patchmere']], ['patchmere', ['dolmoss', 'origale']]]) {
     let r = createRoster(first);
@@ -461,27 +628,27 @@ test('roster: team of 1 to 3, who goes first, and renaming rules', () => {
 // ======================================================= the tag team in the dungeon
 test('team: everyone enters at full strength in team order', () => {
   const run = quiet([], 'team', { party: partyFromRoster(makeLead(fullRoster(), 3).roster) });
-  eq(run.team.map((m) => [m.species, m.hp, m.sanity, m.focus.strike, m.fainted]), [['patchmere', 62, 100, 15, false], ['dolmoss', 70, 100, 15, false], ['origale', 52, 100, 15, false]]);
+  eq(run.team.map((m) => [m.species, m.hp, m.sanity, m.focus[m.moves[0]], m.fainted]), [['patchmere', 62, 100, 16, false], ['dolmoss', 70, 100, 16, false], ['origale', 52, 100, 16, false]]);
   eq(run.active, 0);
 });
 
 test('team: swapping costs one turn, Focus and HP belong to each companion', () => {
   const run = quiet([], 'swap', { party: TRIO() });
-  act(run, { type: 'strike' });
+  act(run, { type: 'skill', index: 0 });
   const turn = run.turn;
   const r = act(run, { type: 'swap', to: 2 });
-  eq([r.turn, run.turn, run.active, lead(run).focus.strike, run.team[0].focus.strike], [true, turn + 1, 2, 15, 14]);
-  const e = enemy(run, 'stalker', 1, 0);
+  eq([r.turn, run.turn, run.active, lead(run).moves[0], lead(run).focus.patch_bump, run.team[0].focus.pebble_jab], [true, turn + 1, 2, 'patch_bump', 16, 15]);
+  const e = enemy(run, 'smearling', 1, 0);
   const before = lead(run).hp;
   act(run, { type: 'swap', to: 1 });
-  eq([e.type, lead(run).hp, run.team[2].hp], ['stalker', lead(run).maxHp - C.enemies.stalker.damage, before], 'the newcomer takes the hit');
+  ok(lead(run).hp < lead(run).maxHp && run.team[2].hp === before, 'the newcomer takes the hit');
   const bad = act(run, { type: 'swap', to: 1 });
   eq([bad.ok, bad.turn, act(run, { type: 'swap', to: 7 }).ok], [false, false, false]);
 });
 
 test('team: a fainted companion is replaced for free; all fainted = the run fails', () => {
   const run = quiet([], 'faint', { party: TRIO() });
-  enemy(run, 'brute', 1, 0);
+  enemy(run, 'fraycoil', 1, 0);
   lead(run).hp = 1;
   act(run, { type: 'wait' });
   eq([run.outcome, run.active, run.team[0].fainted, run.team[0].hp, lead(run).hp, run.turn], [null, 1, true, 0, 52, 1]);
@@ -495,7 +662,7 @@ test('team: a fainted companion is replaced for free; all fainted = the run fail
 
 test('team: an Ember Knot works before the faint, so there is no swap', () => {
   const run = quiet(['ember_knot'], 'knot', { party: TRIO() });
-  enemy(run, 'brute', 1, 0);
+  enemy(run, 'fraycoil', 1, 0);
   lead(run).hp = 1;
   act(run, { type: 'wait' });
   eq([run.active, lead(run).fainted, lead(run).hp], [0, false, 35]);

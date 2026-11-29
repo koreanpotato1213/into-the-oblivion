@@ -1,13 +1,62 @@
-// The player's two moves. Each has its own Focus pool; every use costs 1 Focus. There is no free attack.
-// Names are strings.js keys 'move.<id>'. Numbers come from balance.js.
+// Every monster's moves (DESIGN.md sections 3 and 4). Numbers come from balance.js. Names (ko/en)
+// live here and are exposed to the UI as strings.js keys 'move.<id>'.
+// category: single | multi | surround | line | room | status. level: 1 = known from the start.
+// types stays empty: monster types are not part of this build.
 
 import { BALANCE } from './balance.js';
 
-const M = BALANCE.dungeon.moves;
+function def(id, category, level, species, en, ko) {
+  const n = BALANCE.moves[id];
+  return Object.freeze({
+    id, category, level, species, name: Object.freeze({ en, ko }),
+    power: n.power || 0, maxFocus: n.maxFocus, types: Object.freeze([])
+  });
+}
 
-export const MOVE_IDS = Object.freeze(['strike', 'wave']);
+export const MOVE_LIST = Object.freeze([
+  def('pebble_jab', 'single', 1, 'dolmoss', 'Pebble Jab', '조약돌 치기'),
+  def('tumbledown', 'surround', 1, 'dolmoss', 'Tumbledown', '와르르'),
+  def('brace', 'status', 1, 'dolmoss', 'Brace', '버티기'),
+  def('topple', 'single', 6, 'dolmoss', 'Topple', '무너뜨리기'),
+  def('paper_dart', 'line', 1, 'origale', 'Paper Dart', '종이 화살'),
+  def('crease_peck', 'multi', 1, 'origale', 'Crease Peck', '접선 쪼기'),
+  def('sharpen_folds', 'status', 1, 'origale', 'Sharpen Folds', '주름 세우기'),
+  def('scrap_flurry', 'surround', 6, 'origale', 'Scrap Flurry', '종이 눈보라'),
+  def('patch_bump', 'single', 1, 'patchmere', 'Patch Bump', '천 박치기'),
+  def('heavy_quiet', 'room', 1, 'patchmere', 'Heavy Quiet', '묵직한 고요'),
+  def('lullaby_hum', 'status', 1, 'patchmere', 'Lullaby Hum', '자장가'),
+  def('blanket_roll', 'surround', 6, 'patchmere', 'Blanket Roll', '이불 구르기'),
+  def('frill_swat', 'single', 1, 'murkglim', 'Frill Swat', '아가미 후려치기'),
+  def('cold_slide', 'line', 1, 'murkglim', 'Cold Slide', '차가운 미끄럼'),
+  def('spot_shine', 'status', 1, 'murkglim', 'Spot Shine', '빛점'),
+  def('cave_glimmer', 'room', 6, 'murkglim', 'Cave Glimmer', '동굴 반짝임'),
+  def('wet_flutter', 'surround', 1, 'sobwing', 'Wet Flutter', '젖은 날갯짓'),
+  def('droplet_spatter', 'multi', 1, 'sobwing', 'Droplet Spatter', '물방울 흩뿌리기'),
+  def('rinse', 'status', 1, 'sobwing', 'Rinse', '헹구기'),
+  def('droplet_shot', 'line', 6, 'sobwing', 'Droplet Shot', '물방울 쏘기'),
+  def('page_lash', 'line', 1, 'folioworm', 'Page Lash', '책장 채찍'),
+  def('loose_pages', 'room', 1, 'folioworm', 'Loose Pages', '흩날리는 낱장'),
+  def('hush', 'status', 1, 'folioworm', 'Hush', '정숙'),
+  def('binding_coil', 'single', 6, 'folioworm', 'Binding Coil', '제본 감기'),
+  def('ink_spit', 'line', 1, 'smearling', 'Ink Spit', '먹물 뱉기'),
+  def('smudge', 'single', 1, 'smearling', 'Smudge', '번지기'),
+  def('spatter_fit', 'multi', 1, 'smearling', 'Spatter Fit', '먹물 발작'),
+  def('blot_out', 'room', 6, 'smearling', 'Blot Out', '덮어칠하기'),
+  def('drum_rap', 'single', 1, 'clatterkey', 'Drum Rap', '북채 치기'),
+  def('marching_beat', 'surround', 1, 'clatterkey', 'Marching Beat', '행진 박자'),
+  def('wind_up', 'status', 1, 'clatterkey', 'Wind Up', '태엽 감기'),
+  def('drumroll', 'multi', 6, 'clatterkey', 'Drumroll', '북 두드리기'),
+  def('fabric_snap', 'single', 1, 'fraycoil', 'Fabric Snap', '천 물기'),
+  def('streamer_whip', 'line', 1, 'fraycoil', 'Streamer Whip', '장식끈 휘두르기'),
+  def('carousel_spin', 'surround', 1, 'fraycoil', 'Carousel Spin', '회전목마 돌기'),
+  def('tangle', 'single', 6, 'fraycoil', 'Tangle', '휘감기')
+]);
 
-export const MOVES = Object.freeze({
-  strike: Object.freeze({ id: 'strike', damage: M.strike.damage, maxFocus: M.strike.maxFocus, shape: 'front' }),
-  wave: Object.freeze({ id: 'wave', damage: M.wave.damage, maxFocus: M.wave.maxFocus, shape: 'adjacent' })
-});
+export const MOVES = Object.freeze(Object.fromEntries(MOVE_LIST.map((m) => [m.id, m])));
+
+export const CATEGORIES = Object.freeze(['single', 'multi', 'surround', 'line', 'room', 'status']);
+export const CATEGORY_ICONS = Object.freeze({ single: '●', multi: '⠿', surround: '✳', line: '➤', room: '▣', status: '◇' });
+
+// The moves a monster knows now (the 4th arrives with levels), in slot order 1-4.
+export const knownMoves = (species) => MOVE_LIST.filter((m) => m.species === species && m.level === 1).map((m) => m.id);
+export const attackMoves = (species) => knownMoves(species).filter((id) => MOVES[id].category !== 'status');

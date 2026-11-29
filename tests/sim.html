@@ -12,12 +12,24 @@ window.addEventListener('error', (e) => { document.getElementById('out').textCon
 // tactical items, so real players can do a little better.
 import { createRun, act } from '../systems/run.js';
 import * as inv from '../systems/inventory.js';
-import { lead, swapChoices } from '../systems/team.js';
+import { lead, swapChoices, statOf } from '../systems/team.js';
+import { MOVES } from '../data/moves.js';
+import { SPECIES_BY_ID } from '../data/species.js';
+import { moveTiles } from '../systems/targeting.js';
+import { hitDamage, enemyAt } from '../systems/combat.js';
+import { BALANCE } from '../data/balance.js';
 import { bfs, DIRS, DIR_LIST, isFloor } from '../systems/grid.js';
 import { Rng } from '../core/rng.js';
 
 const Q = new URLSearchParams(location.search);
 const N = Number(Q.get('n') || 200);
+// What-if options (the game's own numbers are not changed): ?wd= wild damage multiplier, ?wh= wild HP
+// multiplier, ?emax= most enemies per floor, ?emin= fewest.
+const CFG = { ...BALANCE.dungeon, wild: { ...BALANCE.dungeon.wild } };
+if (Q.has('wd')) CFG.wild.damageMult = Number(Q.get('wd'));
+if (Q.has('wh')) CFG.wild.hpMult = Number(Q.get('wh'));
+if (Q.has('emax')) CFG.enemiesMax = Number(Q.get('emax'));
+if (Q.has('emin')) CFG.enemiesMin = Number(Q.get('emin'));
 const DAWDLE = Number(Q.get('dawdle') || 0);   // chance per turn that the bot wastes the turn (0..1)
 let rng = new Rng('bot');
 const DIRNAME = Object.fromEntries(Object.entries(DIRS).map(([k, v]) => [v.join(','), k]));
@@ -37,6 +49,27 @@ const KITS = {
   storage_kit: ['mending_paste', 'mending_paste', 'keen_drop', 'keen_drop', 'ember_knot', 'home_thread'],
   long_run: ['mending_paste', 'mending_paste', 'mending_paste', 'keen_drop', 'keen_drop', 'keen_flask', 'ember_knot', 'home_thread']
 };
+let area = {};   // per category: how many enemies each use actually reached (N1 report)
+
+function bestAttack(run) {
+  const m = lead(run);
+  let best = null;
+  m.moves.forEach((id, index) => {
+    const move = MOVES[id];
+    if (move.category === 'status' || m.focus[id] <= 0) return;
+    for (const dir of Object.keys(DIRS)) {
+      const hit = moveTiles(run.map, run.player, dir, move.category, (x, y) => !!enemyAt(run, x, y)).map((t) => enemyAt(run, t.x, t.y)).filter((e) => e && run.visible[e.y * run.map.w + e.x]);
+      if (!hit.length) continue;
+      const times = move.category === 'multi' ? BALANCE.moveRules.multiAverage : 1;
+      const damage = hit.reduce((sum, e) => sum + Math.min(e.hp, hitDamage(move, statOf(m, 'power'), SPECIES_BY_ID[e.type].guard) * times), 0);
+      // spend as little Focus as possible: small bonus for moves with more left
+      const score = damage + m.focus[id] / 100;
+      if (!best || score > best.score) best = { index, dir, score, damage, targets: hit.length, category: move.category };
+    }
+  });
+  return best;
+}
+
 function step(run) {
   const p = run.player, m = lead(run), bag = run.inventory.satchel, map = run.map;
   const slot = (id) => bag.indexOf(id);
@@ -48,18 +81,24 @@ function step(run) {
   // Leave only when there is no Ember Knot left to fall back on
   if (m.hp <= 14 && slot('home_thread') >= 0 && slot('ember_knot') < 0) return use('home_thread');
   if (m.hp <= 28 && slot('mending_paste') >= 0) return use('mending_paste');
-  if (m.focus.strike <= 1 && slot('keen_flask') >= 0) return use('keen_flask');
-  if (m.focus.strike <= 2 && slot('keen_drop') >= 0) return use('keen_drop', { move: 'strike' });
+  const attacks = m.moves.filter((id) => MOVES[id].category !== 'status');
+  const armed = (who) => who.moves.some((id) => MOVES[id].category !== 'status' && who.focus[id] > 0);
+  const left = attacks.reduce((n, id) => n + m.focus[id], 0);
+  if (left <= 1 && slot('keen_flask') >= 0) return use('keen_flask');
+  const empty = attacks.find((id) => m.focus[id] <= 1);
+  if (left <= 4 && empty && slot('keen_drop') >= 0) return use('keen_drop', { move: empty });
+
   // pass the light to a clearly healthier (or still armed) companion
-  const better = swapChoices(run).find((i) => { const o = run.team[i]; return (m.hp <= 18 && o.hp > m.hp + 15) || (m.focus.strike + m.focus.wave === 0 && o.focus.strike + o.focus.wave > 0); });
+  const better = swapChoices(run).find((i) => { const o = run.team[i]; return (m.hp <= 18 && o.hp > m.hp + 15) || (!armed(m) && armed(o)); });
   if (better !== undefined) return act(run, { type: 'swap', to: better });
 
-  // fight whatever is adjacent
-  const adj = DIR_LIST.map(([dx, dy]) => ({ e: run.enemies.find((e) => e.x === p.x + dx && e.y === p.y + dy), d: DIRNAME[dx + ',' + dy] })).filter((a) => a.e);
-  if (adj.length) {
-    if (adj.length >= 2 && m.focus.wave > 0) return act(run, { type: 'wave' });
-    if (m.focus.strike > 0) { act(run, { type: 'face', dir: adj[0].d }); return act(run, { type: 'strike' }); }
-    if (m.focus.wave > 0) return act(run, { type: 'wave' });
+  // the best attack available from here, over every facing
+  const best = bestAttack(run);
+  if (best) {
+    act(run, { type: 'face', dir: best.dir });
+    const stat = (area[best.category] = area[best.category] || { uses: 0, targets: 0, damage: 0, multi: 0 });
+    stat.uses++; stat.targets += best.targets; stat.damage += best.damage; if (best.targets > 1) stat.multi++;
+    return act(run, { type: 'skill', index: best.index });
   }
   // navigate
   // Enemies do not block planning: if one is in the way it becomes adjacent and the fight branch handles it.
@@ -102,13 +141,13 @@ const PARTIES = {
 };
 
 function play(seed, ids, species) {
-  const run = createRun({ rng: new Rng('sim-' + seed).fork('dungeon'), inventory: kit(ids), party: species.map((s, i) => ({ memberId: i + 1, species: s })), job: null });
+  const run = createRun({ rng: new Rng('sim-' + seed).fork('dungeon'), inventory: kit(ids), party: species.map((s, i) => ({ memberId: i + 1, species: s })), job: null, cfg: CFG });
   rng = new Rng('bot-' + seed);
   let noFocusFloor = 0;
   let guard = 0;
   while (!run.outcome && run.turn < 3000 && guard++ < 20000) {
     step(run);
-    if (!noFocusFloor && run.team.every((t) => t.fainted || (t.focus.strike === 0 && t.focus.wave === 0))) noFocusFloor = run.floor;
+    if (!noFocusFloor && run.team.some((t) => !t.fainted) && run.team.every((t) => t.fainted || t.moves.every((id) => MOVES[id].category === 'status' || t.focus[id] === 0))) noFocusFloor = run.floor;
   }
   return { run, noFocusFloor };
 }
@@ -131,5 +170,7 @@ for (const [who, species] of Object.entries(PARTIES)) for (const [kitName, ids] 
     avgTurns: Math.round(agg.turns / N), avgKills: (agg.kills / N).toFixed(1)
   };
 }
+const report = Object.fromEntries(Object.entries(area).map(([cat, s]) => [cat, { uses: s.uses, enemiesPerUse: (s.targets / s.uses).toFixed(2), usesHittingTwoOrMore: Math.round(100 * s.multi / s.uses) + '%', damagePerUse: (s.damage / s.uses).toFixed(1) }]));
+out.areaMoves_N1 = report;
 document.getElementById('out').textContent = 'RESULT ' + JSON.stringify(out, null, 1);
 </script></body></html>

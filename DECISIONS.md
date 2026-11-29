@@ -605,6 +605,68 @@ Entries above belong to the "Pack & Delve" A/B prototype and are kept as history
   the starting-storage items: 93-97%. **Full team with no items: 92% cleared, no defeats.** Three companions triple HP and Focus
   while the placeholder enemies are unchanged. The themed enemies and their moves (Phases 3 and 5) will change this.
 - **Status:** Open; the user decides whether to adjust anything now.
+### D-072: Phase 2 approved, committed and pushed
+- **Date:** 2026-11-30
+- **Decision:** "go": commit `4faac50` pushed to the private repository; `/dist` (72 files) rebuilt and checked on its own server.
+- **Decided by:** User (approval).
+
+### D-073: Phase 3: the six natives replace the placeholder enemies
+- **Date:** 2026-11-30
+- **Decision:** Wild monsters must use their species' moves (N3), so the one dungeon now spawns the six natives: floor 1 Murkglim and
+  Sobwing; floor 2 adds Folioworm and Smearling; floor 3 Folioworm, Smearling, Clatterkey and Fraycoil. Weights are in
+  `balance.js`. They are drawn as distinct shapes and colours until the art pass. Phase 5 moves them to their own dungeons.
+  All 36 moves are in data; only each monster's 3 starting moves are known (the 4th needs levels, Phase 8). Native status moves
+  have no effect yet because no one can use them until recruiting (Phase 6).
+- **Alternatives:** Keep the placeholders with made-up moves.
+- **Decided by:** AI.
+
+### D-074: Phase 3: how the move rules were read
+- **Date:** 2026-11-30
+- **Decision:** Room in a corridor = floor within 2 walking steps (never through walls). In a room it covers the whole room.
+  Surround includes diagonals even past a wall corner. A wild monster attacks whenever a move really reaches you; the notice
+  distance only controls chasing. It picks the highest average damage, first move on a tie. Wild damage and HP round down (at
+  least 1). Multi-hit rolls its count for each target from the run seed. When your companion falls, the remaining monsters do not
+  attack that turn. Brace and Sharpen Folds last the 5 turns after use and refresh instead of stacking. Lullaby Hum skips fainted
+  companions.
+- **Decided by:** AI (the rules themselves are in DESIGN.md).
+
+### D-075: Phase 3: move controls and display
+- **Date:** 2026-11-30
+- **Decision:** 1-4 use at once with a short range flash. Q enters choosing: arrows change the highlight (and do not move you),
+  Enter uses it, Backspace, X or Q cancels, digits still use at once, Space, C and the Satchel wait. Shift+arrows turn for free in
+  both states. A move bar under the map shows the 4 slots; the log below it is smaller (3 short lines). Tiles with a monster get a
+  white outline as well as a different tint. Only explored tiles are tinted. Team cards show a short Focus summary.
+- **Decided by:** AI (keys Q/C/Space were approved in D-057).
+
+### D-076: Phase 3: suspended runs from Phase 2
+- **Date:** 2026-11-30
+- **Decision:** A run suspended before this update cannot be rebuilt; it is dropped without penalty.
+- **Decided by:** AI.
+
+### D-077: Phase 3 report for N1: area moves
+- **Date:** 2026-11-30
+- **Finding** (`tests/sim.html?n=200`, all setups together): Surround hit 2 or more enemies in **14%** of uses (1.15 per use, 15.1
+  damage per use); Room in **18%** (1.21 per use, 10.2). Compare Single 8.2, Line 9.3, Multi-hit 14.5 damage per use. The bot only
+  fights when something is in reach and does not herd enemies, so a player can get more from area moves.
+- **Decision:** none; the one Focus budget stays (N1: no change without the user's approval).
+
+### D-078: Phase 3 balance: much harder (no numbers changed; the user decides)
+- **Date:** 2026-11-30
+- **Finding:** With the approved numbers, a lone starter with no items now clears 1-3% (was 38-54%), and with the starting-storage
+  items 4-17% (was 93-97%); most other runs end by escaping. The full team clears 34% with no items and 63% with those items.
+  Running out of Focus is rare; damage taken ends the runs. Causes: wild monsters now attack from range and hit for more, and
+  your starters' moves hit for less than the old Strike (15). DESIGN.md requires the first job to be fair for one monster.
+- **Options measured** (no items / healing only / starting items, lone starter, clear rate):
+  A current: 1-3% / 3-14% / 4-17%. B 3-5 enemies per floor: 8-17% / 29-54% / 33-62%.
+  C wild HP x0.4 and damage x0.4: 9-16% / 30-51% / 37-57%.
+  D 3-6 enemies and wild x0.4: 27-43% / 61-83% / 67-85% (full team 90-100%).
+- **AI recommendation:** D, closest to Phase 2 for a lone starter. **Status:** Open. The bot is simple; a player should do better.
+### D-079: Phase 3 balance: option D
+- **Date:** 2026-11-30
+- **Decision:** 3-6 enemies per floor; wild HP and damage x0.4 (answers D-078).
+- **Alternatives:** A keep the design's starting numbers; B fewer enemies only; C weaker wild monsters only.
+- **Decided by:** User ("go with D"), on the AI's recommendation. Phase 3 is approved with this change.
+
 ## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
 
 These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.
