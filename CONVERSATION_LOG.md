@@ -172,3 +172,11 @@ a script that builds the itch.io zip; telemetry timestamps.
   at base only. `DESIGN.md`, `CLAUDE.md`, `DECISIONS.md` (D-050 to D-052) updated; still no code changes. The user also shared their GitHub
   account: the old public repo `koreanpotato1213/RTDX_AI_Portfolio` (with a live Pages site) differs from the local folder (6 files, plus
   `ui/art.js`) and uses reference-series item names. Nothing on GitHub was changed. **Waiting** for answers to `DESIGN.md` 12.1 (Q1-Q7) and "go".
+- **New brief (Step R + Phases 0-9) and Step R done (D-053, D-054):** private repo `into-the-oblivion` created and pushed (baseline `69bc5e6`);
+  old public repo made private and its Pages site turned off.
+- **Phase 0 work (D-055):** `CLAUDE.md` rewritten; `DESIGN.md` now has story, starter flow, categories, rebuilt moves, controls proposal,
+  Korean name table and open questions. Documents only; not committed yet. **Now:** walking the user through D1, D3, D4, D5, D9-D12 one
+  at a time, then N1-N4, the Korean names and approval of the whole doc. Commit "Phase 0: ..." and push only after "go".
+- **Phase 0 review done (D-056):** all former defaults, new questions and Korean names answered and applied to `DESIGN.md` and `CLAUDE.md`.
+  **Waiting** for approval of the whole design document; "go" then means: commit "Phase 0: ...", push, start Phase 1.
+- **Phase 0 approved (D-057).** Committed and pushed; Phase 1 started.

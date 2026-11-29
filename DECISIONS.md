@@ -450,6 +450,46 @@ Entries above belong to the "Pack & Delve" A/B prototype and are kept as history
 - **AI proposals (DESIGN.md 1a):** 1-10 characters; default Keeper / 지기; clearing a monster's name restores the species name; renaming on a roster screen in the Lantern House; the player's own name is chosen once; Korean particles chosen from the name's last letter.
 - **Open:** how one chosen starter becomes a team of 3 (Q1), and which phase each feature belongs to (Q7).
 - **Decided by:** User (features); AI (details, awaiting approval)
+### D-053: Step R, repositories (run 2026-11-30, approved by the user)
+- **Date:** 2026-11-30
+- **Done:** Git initialised in the local folder (`main`; line endings left as they are). Baseline commit `69bc5e6` "Baseline: A/B prototype + Phase 0 docs" (118 files, notes and old build outputs included); a search before committing found no private data. Old repository `RTDX_AI_Portfolio`: GitHub Pages turned off (its address returned 404) and visibility changed to private (it had no stars, forks or watchers). New **private** repository `into-the-oblivion` created and pushed; local and remote `main` matched; no Pages.
+- **User's choices:** run all batches at once; commit author `koreanpotato1213` with the user's personal email (chosen over the noreply address); **no** Claude co-author line; keep the folder in OneDrive; if ever published, keep this repository private and publish from a new repository with clean history (cleaning files alone would not clean Git history).
+- **Standing rules:** one commit per approved phase ("Phase N: summary"), pushed after "go". Never make the repository public, never enable GitHub Pages, never publish unless asked. Playable link for now: Netlify Drop, uploaded by the user from `/dist`.
+- **Decided by:** User
+### D-054: New phase brief and the user's answers
+- **Date:** 2026-11-30
+- **Decision (user):** A new brief (Step R, Phases 0-9) replaces the earlier Phases 0-7. Answers: the two unchosen starters join after the 1st and 2nd successful jobs; base on the local folder; the English names are approved; rename folder, zip and scripts in Phase 1; private repository with Git, never GitHub Pages, Netlify Drop uploaded by the user from `/dist`, itch.io later; name entry in Phase 1, starter choice and rename screen in Phase 2; renaming only at the Lantern House; PP becomes Focus (집중력), the bag becomes Satchel (봇짐); the extended IP rule is confirmed; commit everything, with name clean-up only before going public; **the former section 12 defaults are not applied by "go"**; no monster types in this build (keep the data model ready). New scope: options menu on Esc (Satchel moves to I/Tab), controls HUD, five move range categories with a move HUD and range preview, a story phase, and a separate 2.5D/pixel-art phase.
+- **Supersedes:** D-047 to D-052 where they differ.
+- **Decided by:** User
+
+### D-055: Phase 0 design document (PROPOSED unless listed as approved at the top of DESIGN.md)
+- **Date:** 2026-11-30
+- **Added:** world and story (forgotten places explain changing layouts; the Oblivion takes memories, hence Sanity; one lantern flame, hence tag team; requesters, wild monsters and the Forgotten), cast with antagonist Vesper, opening before name entry, three acts, an ending with no boss battle, story jobs; starter choice screen and join scenes; places; proposed controls; a Korean name table; all moves rebuilt for the five categories plus Status.
+- **AI choices to confirm:**
+  - 4 moves per monster, 3 from the start, 1 at Lv 6. `focusBudget` 144 (power x max Focus 140-147; Multi-hit uses power per hit x 3.5).
+  - The starters' opening moves cover all five categories, so every category can be tried from Phase 3 on (the old starter set had no Room move until much later). Patchmere's healing move was dropped to keep four moves.
+  - A separate Multi-hit damage rule, because adding attacker Power on each of 2-5 hits would make it dominate.
+  - Multi-hit count uniform from the seeded RNG; Surround includes diagonals; corridor Room radius 2; types fields present but empty.
+  - Dungeons are unlocked by story jobs, not by rank points (replaces the earlier rank thresholds, since the brief now says story jobs unlock them).
+  - Key proposals: Q move panel, C swap, Space wait (X is now cancel), Backspace closes menus.
+- **Open:** former defaults D1, D3, D4, D5, D9-D12; new N1 (one Focus budget), N2 (Multi-hit rule), N3 (wild attacks), N4 (failed story job); Korean names; approval of the whole document.
+- **Alternatives:** Listed per question in DESIGN.md section 12.
+- **Decided by:** AI (proposal). Waiting for the user.
+### D-056: Phase 0 review: every open question answered
+- **Date:** 2026-11-30
+- **Decided by:** User, one question at a time. Alternatives were the other options offered for each (see DESIGN.md section 12 for the record).
+- **D1** the Keeper is not a dungeon unit. **D3** duplicates allowed: **roster 36** (the user changed the offered 24), release at the Lantern House with confirmation, chosen starter protected; copies may share a team; automatic numbering. **User addition:** released members move to another town (named Farlamp / 먼등 마을, proposed by the AI and approved) and sometimes visit, where the player can talk to them.
+- **Visitors:** no rejoining; 20% chance with **up to 3 at once** (user change), three separate rolls per return, roaming **anywhere in Waylight Square** (the AI had recommended the yard of the Lantern House); species-specific lines; release built in Phase 6, visits in Phase 7.
+- **D4** suspend save, other exits fail the run (the AI had recommended saving every turn; the user chose suspend save). **D5** following camera and minimap from Phase 4. **D9** passives by rank milestone, no new currency. **D10** brief lies plus a "Reduce distortion" setting. **D11** Ember Knot before a faint. **D12** nothing carries over.
+- **N1** one Focus budget, report in Phase 3. **N2** Multi-hit adds a third of Power minus Guard per hit. **N3** wild monsters use their own moves (the AI had recommended a basic attack). **N3-1** limited Focus (AI had recommended unlimited). **N3-2** no advance warning (AI had recommended a warning). **User addition:** wild monsters attack only when the player is in the move's range on the actual map (the AI's reading of that rule is in DESIGN.md 2.3b). **N4** failed story jobs stay available.
+- **Names:** all Korean names approved, using 새살 고약, 귀환의 실 and 올풀림뱀 instead of the first proposals; 또렷물 한 방울 / 한 병 kept.
+- **Still PROPOSED:** everything in DESIGN.md that is not in its approved list, until the user approves the whole document.
+- **Risk to watch (AI note):** wild monsters with Room moves and no warning may hit hard; check in the Phase 3 simulation.
+### D-057: Phase 0 approved
+- **Date:** 2026-11-30
+- **Decision:** The whole of `DESIGN.md` is approved, including everything that was still labelled PROPOSED (the user was shown the list of what that covered). No `/dist` build for Phase 0, because the code is still the old prototype. Next: Phase 1.
+- **Decided by:** User
+- **Alternatives:** Request changes first; build `/dist` now.
 ## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
 
 These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.
