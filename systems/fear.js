@@ -10,7 +10,7 @@ import { BALANCE } from '../data/balance.js';
 import { FORGOTTEN, FORGOTTEN_BY_ID } from '../data/forgotten.js';
 import { roomIndexAt } from './grid.js';
 import { log, emit } from './log.js';
-import { lead, who } from './team.js';
+import { lead, who, hasPassive } from './team.js';
 import { loseSanity, spawnFearPhantom } from './mind.js';
 
 export const WHISPER_LINES = 4;     // strings log.whisper.1 .. log.whisper.N
@@ -101,7 +101,7 @@ export function fearTurn(run) {
     const rng = run.rng.fork('whisper-' + run.rolls);
     run.rolls++;
     run.whisperAt = run.turn + rng.int(whispers.minGap, whispers.maxGap);
-    if (run.wards.stopples <= 0) {
+    if (run.wards.stopples <= 0 && !member.buffs.hush) {
       loseSanity(member, whispers.loss);
       log(run, 'log.whisper.' + rng.int(1, WHISPER_LINES));
       emit(run, 'whisper');
@@ -117,7 +117,10 @@ export function springTrap(run, x, y) {
   const fx = BALANCE.traps[trap.type];
   const member = lead(run);
   if (trap.type === 'fear_trap') {
-    const lost = loseSanity(member, fx.sanity);
+    // Light Sleeper: the first fear trap of a floor frightens half as much
+    const light = hasPassive(run, 'light_sleeper') && !run.sleeperUsed;
+    run.sleeperUsed = true;
+    const lost = loseSanity(member, light ? fx.sanity * BALANCE.growth.passives.light_sleeper.fearTrapMult : fx.sanity);
     log(run, 'log.trap.fear_trap', { who: who(member), n: lost });
     emit(run, 'dread');
     spawnFearPhantom(run);

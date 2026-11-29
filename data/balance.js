@@ -117,7 +117,11 @@ export const BALANCE = {
   statusMoves: {
     brace: { guard: 3, turns: 5 },
     sharpen_folds: { power: 3, turns: 5 },
-    lullaby_hum: { sanitySelf: 15, sanityBench: 8 }
+    lullaby_hum: { sanitySelf: 15, sanityBench: 8 },
+    spot_shine: { darkSight: 3, turns: 15 },   // how far you see in dark rooms
+    rinse: { sanitySelf: 20 },
+    hush: { turns: 10 },                      // whispers do nothing
+    wind_up: { multiplier: 2 }                // the next damaging move
   },
 
   // Sanity: the one on the field slowly loses it; low Sanity makes the dungeon lie to you.
@@ -150,6 +154,48 @@ export const BALANCE = {
     recruitChanceRescue: 0.15,                // a rescued requester joins instead of the normal reward
     rememberDeparted: 36                      // released companions remembered (they may visit later)
   },
+
+  // Growth (levels, skill trees, team passives). No new currency: passives come from rank milestones.
+  growth: {
+    maxLevel: 10,
+    // total XP needed for levels 2..10
+    xpForLevel: [30, 70, 120, 180, 250, 330, 420, 520, 630],
+    xpPerEnemy: 10,           // a defeated wild monster: full to the one on the field...
+    xpPerForgotten: 20,
+    benchShare: 0.5,          // ...and this share to each companion on the bench
+    hpPerLevel: 4,
+    powerLevels: [3, 6, 9],   // +1 Power on reaching each of these
+    guardLevels: [5, 10],     // +1 Guard
+    skillPoints: 1,           // to each team member after a successful run
+    skillPointsLong: 2,       // ...in a dungeon with at least this many floors:
+    longFloors: 5,
+    nodeCosts: [1, 1, 2],     // skill points for the 1st, 2nd and 3rd node of a branch
+    tree: {
+      firstMovePower: 2, secondMoveFocus: 3,
+      hp: 8, power: 1, guard: 1,
+      nerve: 10, thresholdShift: 5, zeroLossMult: 0.5
+    },
+    passiveEvery: 20,         // one free passive the first time you reach each multiple of this rank
+    passives: {
+      steady_lantern: { drainEvery: 5 },
+      warm_bench: { recoveryMult: 1.5 },
+      shared_courage: { faintLossMult: 0.5 },
+      cartographer: {},
+      kind_words: { recruitBonus: 0.05 },
+      light_sleeper: { fearTrapMult: 0.5 }
+    }
+  },
+
+  // What the 4th moves do besides damage
+  moveRiders: {
+    blanket_roll: { stun: 1 },
+    binding_coil: { stun: 1 },
+    tangle: { stun: 1 },
+    blot_out: { weaken: 2, turns: 5 }
+  },
+
+  // Signature upgrades (the third node of the Moves branch) that need a number
+  signatures: { smudgeBonus: 4, spotShineTurns: 30 },
 
   // Released companions visiting from Farlamp when you come home
   visitors: {

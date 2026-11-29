@@ -844,6 +844,49 @@ Entries above belong to the "Pack & Delve" A/B prototype and are kept as history
   withdrew it because it would change the user's own rule on when starters join).
 - **Decided by:** User ("go with wild x0.35"), on the AI's revised recommendation.
 
+### D-103: Phase 7 committed and pushed
+- **Date:** 2026-11-30
+- **Decision:** Commit `dfe31d0` pushed to the private repository; `/dist` (93 files) rebuilt and checked on its own server.
+
+### D-104: Phase 8: XP, levels and skill points
+- **Date:** 2026-11-30
+- **Decision:** Level totals 30, 70, 120, 180, 250, 330, 420, 520, 630 XP (level 10). A wild monster gives 10 XP, one of the
+  Forgotten 20: all to the one on the field, half to each resting companion, none to fainted ones. XP and level-ups are applied
+  when the run ends (kept even on defeat; a run abandoned by reloading is lost with its XP, because it was never saved). A
+  successful run (cleared with a job) gives each team member 1 skill point, 2 in the 5-floor Carnival. Older saves start at level 1.
+- **Alternatives:** Level up in the middle of a run.
+- **Decided by:** AI (XP numbers); the rest is DESIGN.md section 9.
+
+### D-105: Phase 8: the 4th moves, signatures and native status moves
+- **Date:** 2026-11-30
+- **Decision:** A stun is one skipped turn (the same effect as sleep). Blot Out's weakening lasts 5 turns. A line signature passes
+  exactly one monster. Dolmoss's stun lasts the turn it hits. Streamer Whip pulls only into a free tile. Wind Up waits until the
+  next damaging move, hit or miss. Spot Shine lets you see 3 tiles in dark rooms (the Sanity cost of darkness stays; only a Firefly
+  Jar removes it). Hush blocks whispers. Wild monsters still use only their three starting attacks.
+- **Decided by:** AI (effects from DESIGN.md sections 3, 4 and 9.1).
+
+### D-106: Phase 8: the Kindling Yard and team passives
+- **Date:** 2026-11-30
+- **Decision:** A new place in the square, with Corwen: skill trees for any companion and the six passives. A passive is claimed
+  only after a confirmation (safe choice focused). Your best rank ever counts, so losing rank takes nothing away and an old save's
+  current rank counts. Light Sleeper halves the Sanity of the first fear trap on a floor (the phantom still appears).
+  Cartographer: once the stairs have been seen while the minimap was clear, they stay truthfully marked on that floor. Warm Bench
+  makes both recoveries 1.5 times as frequent. No new currency (D9).
+- **Decided by:** AI (passives and milestones from DESIGN.md section 9.2).
+
+### D-107: Phase 8: Results screen layout
+- **Date:** 2026-11-30
+- **Decision:** A screenshot showed the new growth lines pushing the Results title and buttons off the screen. Each companion's news
+  is now one line and long results use two columns; the screen test checks that the fullest version fits in both languages.
+- **Decided by:** AI.
+
+### D-108: Phase 8 balance as measured (no numbers changed)
+- **Date:** 2026-11-30
+- **Finding** (`sim.html?n=60&compare=counters&lv=..&tree=..`, same healing kit): act 1 alone 73% at level 1 and 3; act 2 with two
+  companions 72% (lv 1), 85% (lv 3), 90% (lv 4, first tree nodes); act 3 with three 67% (lv 1), about 88-92% (lv 4-5), 100% (lv 6,
+  first nodes); fully grown team in the Carnival 97%. The starter earns about 110 XP per Undercroft run and 250 per Carnival run, so
+  the 4th move (250 XP) arrives after about 2-3 runs. Growth makes the later acts clearly easier; samples are small and noisy.
+- **Status:** Open; judge by playing.
 ## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
 
 These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.

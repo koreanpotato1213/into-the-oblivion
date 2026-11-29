@@ -11,7 +11,7 @@ import { portrait } from './portrait.js';
 import { rosterLabel } from './member-label.js';
 import { openLineupMenu } from './lineup-menu.js';
 import { Menu } from './menu.js';
-import { SPECIES_BY_ID } from '../data/species.js';
+import { statsFor } from '../systems/growth.js';
 import { BALANCE } from '../data/balance.js';
 import * as roster from '../systems/roster.js';
 
@@ -91,12 +91,12 @@ export function openRosterMenu(ctx, onClose) {
 
   const renderDetail = () => {
     const m = member();
-    const s = SPECIES_BY_ID[m.species];
+    const grown = statsFor(m.species, m);
     detail.replaceChildren(
       portrait(m.species, 96),
       h('strong', {}, label(m)),
       h('span', { class: 'note' }, t('roster.species', { species: t('species.' + m.species) })),
-      h('span', { class: 'note' }, t('starter.stats', { hp: s.hp })),
+      h('span', { class: 'note' }, t('roster.stats', { lv: grown.level, hp: grown.maxHp, power: grown.power, guard: grown.guard })),
       h('span', { class: 'note' }, m.id === state.roster.starterId ? t('roster.starter') : ''));
   };
 

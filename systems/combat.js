@@ -7,7 +7,8 @@ import { forgottenLoss } from './fear.js';
 import { moveTiles } from './targeting.js';
 import { log, emit } from './log.js';
 import { phantomEnemyAt, popPhantom } from './mind.js';
-import { lead, who, statOf } from './team.js';
+import { lead, who, statOf, hasSignature, hasPassive } from './team.js';
+import { isFloor } from './grid.js';
 
 const R = BALANCE.moveRules;
 const SOUND = { single: 'strike', multi: 'strike', surround: 'wave', line: 'dart', room: 'room' };
@@ -38,13 +39,23 @@ export function targetAt(run, x, y) {
 
 export const isPhantom = (run, target) => run.phantoms.enemies.includes(target);
 
+// XP: all of it to the companion on the field, a share to each one resting on the bench.
+function gainXp(run, enemy) {
+  const G = BALANCE.growth;
+  const full = enemy.horror ? G.xpPerForgotten : G.xpPerEnemy;
+  run.team.forEach((m, i) => {
+    if (!m.fainted) m.gained += i === run.active ? full : Math.floor(full * G.benchShare);
+  });
+}
+
 // A wild monster you beat may ask to come with you (never the Forgotten, and only while there is
 // room). One asks at a time.
 function mightJoin(run, enemy) {
   if (enemy.horror || run.offer || run.openSpots - run.recruits.length <= 0) return;
   const rng = run.rng.fork('recruit-' + run.rolls);
   run.rolls++;
-  if (rng.chance(BALANCE.recruit.recruitChanceDefeat)) run.offer = { species: enemy.type };
+  const bonus = hasPassive(run, 'kind_words') ? BALANCE.growth.passives.kind_words.recruitBonus : 0;
+  if (rng.chance(BALANCE.recruit.recruitChanceDefeat + bonus)) run.offer = { species: enemy.type };
 }
 
 export function damageEnemy(run, enemy, amount) {
@@ -57,29 +68,78 @@ export function damageEnemy(run, enemy, amount) {
     run.kills++;
     log(run, 'log.kill', { enemyKey: 'species.' + enemy.type });
     emit(run, 'kill');
+    gainXp(run, enemy);
     mightJoin(run, enemy);
   }
 }
 
+// Signature upgrades that let a Line move pass through the first monster it meets.
+const PIERCING = Object.freeze({ paper_dart: 'origale', droplet_shot: 'sobwing' });
+
 // The tiles a move of the companion on the field would cover right now (also used for the preview).
 export function previewTiles(run, moveId) {
-  return moveTiles(run.map, run.player, run.player.facing, MOVES[moveId].category, (x, y) => !!targetAt(run, x, y));
+  const member = lead(run);
+  let through = PIERCING[moveId] && hasSignature(member, PIERCING[moveId]) ? 1 : 0;   // monsters it passes
+  const stopsAt = new Set();
+  return moveTiles(run.map, run.player, run.player.facing, MOVES[moveId].category, (x, y) => {
+    if (!targetAt(run, x, y)) return false;
+    if (through > 0 && !stopsAt.has(`${x},${y}`)) { through--; stopsAt.add(`${x},${y}`); return false; }
+    return true;
+  });
 }
 
 function useStatus(run, member, moveId) {
   const fx = BALANCE.statusMoves[moveId];
+  // +1 because this turn's end also counts down
+  const lasting = (stat, turns, amount = 0) => { member.buffs[stat] = { amount, turns: turns + 1 }; };
+  const calm = (m, amount) => { m.sanity = Math.min(BALANCE.team.sanityMax, m.sanity + amount); };
+
   if (fx.guard || fx.power) {
     const stat = fx.guard ? 'guard' : 'power';
-    // refreshes rather than stacks; +1 because this turn's end also counts down
-    member.buffs[stat] = { amount: fx[stat], turns: fx.turns + 1 };
+    lasting(stat, fx.turns, fx[stat]);           // refreshes rather than stacks
     log(run, 'log.buff.' + stat, { who: who(member), n: fx[stat], turns: fx.turns });
-  } else {
-    const max = BALANCE.team.sanityMax;
-    run.team.forEach((m) => {
-      if (!m.fainted) m.sanity = Math.min(max, m.sanity + (m === member ? fx.sanitySelf : fx.sanityBench));
-    });
+  } else if (moveId === 'lullaby_hum') {
+    const bench = hasSignature(member, 'patchmere') ? fx.sanitySelf : fx.sanityBench;
+    run.team.forEach((m) => { if (!m.fainted) calm(m, m === member ? fx.sanitySelf : bench); });
     log(run, 'log.lullaby', { who: who(member) });
+  } else if (moveId === 'rinse') {
+    calm(member, fx.sanitySelf);
+    log(run, 'log.rinse', { who: who(member), n: fx.sanitySelf });
+  } else if (moveId === 'spot_shine') {
+    const turns = hasSignature(member, 'murkglim') ? BALANCE.signatures.spotShineTurns : fx.turns;
+    lasting('shine', turns);
+    log(run, 'log.shine', { who: who(member), turns });
+  } else if (moveId === 'hush') {
+    lasting('hush', fx.turns);
+    log(run, 'log.hush', { who: who(member), turns: fx.turns });
+  } else if (moveId === 'wind_up') {
+    member.buffs.wound = { amount: fx.multiplier, turns: 9999 };   // waits for the next damaging move
+    log(run, 'log.windUp', { who: who(member) });
   }
+}
+
+// What a hit leaves behind on a monster that is still standing.
+function applyRiders(run, member, moveId, enemy) {
+  const rider = BALANCE.moveRiders[moveId] || {};
+  const stun = rider.stun || (moveId === 'tumbledown' && hasSignature(member, 'dolmoss') ? 1 : 0);
+  if (stun) {
+    enemy.sleep = Math.max(enemy.sleep, stun);
+    log(run, 'log.stun', { enemyKey: 'species.' + enemy.type });
+  }
+  if (rider.weaken) {
+    enemy.weak = { amount: rider.weaken, turns: rider.turns };
+    log(run, 'log.weaken', { enemyKey: 'species.' + enemy.type, n: rider.weaken });
+  }
+  if (moveId === 'streamer_whip' && hasSignature(member, 'fraycoil')) pull(run, enemy);
+}
+
+// Drag a monster one tile along the line toward you, if the tile is free.
+function pull(run, enemy) {
+  const dx = Math.sign(run.player.x - enemy.x), dy = Math.sign(run.player.y - enemy.y);
+  const x = enemy.x + dx, y = enemy.y + dy;
+  if ((x === run.player.x && y === run.player.y) || !isFloor(run.map, x, y) || targetAt(run, x, y)) return;
+  enemy.x = x; enemy.y = y;
+  log(run, 'log.pull', { enemyKey: 'species.' + enemy.type });
 }
 
 // Move number `index` (0-3) of the companion on the field. Each use costs 1 Focus;
@@ -100,7 +160,8 @@ export function useMove(run, index) {
   if (move.category === 'status') {
     emit(run, 'buff');
     useStatus(run, member, moveId);
-    return { ok: true, turn: true, tiles: [] };
+    // Clatterkey's signature: winding up takes no time
+    return { ok: true, turn: !(moveId === 'wind_up' && hasSignature(member, 'clatterkey')), tiles: [] };
   }
 
   emit(run, SOUND[move.category]);
@@ -108,22 +169,28 @@ export function useMove(run, index) {
   const targets = tiles.map((t) => targetAt(run, t.x, t.y)).filter(Boolean);
   if (!targets.length) log(run, 'log.whiff', { moveKey: 'move.' + moveId });
   const power = statOf(member, 'power');
+  const wound = member.buffs.wound ? member.buffs.wound.amount : 1;
+  delete member.buffs.wound;                     // spent by this damaging move, hit or miss
   for (const enemy of targets) {
     if (isPhantom(run, enemy)) { popPhantom(run, enemy); continue; }   // the turn and Focus are lost
-    const dmg = hitDamage(move, power, FOE_BY_ID[enemy.type].guard);
+    let movePower = move.power + (member.powerBonus[moveId] || 0);
+    // Smearling's signature: Smudge hits harder against the sleeping or stunned
+    if (moveId === 'smudge' && enemy.sleep > 0 && hasSignature(member, 'smearling')) movePower += BALANCE.signatures.smudgeBonus;
+    const dmg = hitDamage({ ...move, power: movePower }, power, FOE_BY_ID[enemy.type].guard) * wound;
     const hits = move.category === 'multi' ? rollHits(run) : 1;
     if (move.category === 'multi') log(run, 'log.hits', { n: hits });
     for (let i = 0; i < hits && enemy.hp > 0; i++) damageEnemy(run, enemy, dmg);
+    if (enemy.hp > 0) applyRiders(run, member, moveId, enemy);
   }
   return { ok: true, turn: true, tiles };
 }
-
 // A wild monster uses one of its moves on the companion on the field.
 export function enemyAttack(run, enemy, moveId) {
   const move = MOVES[moveId];
   const member = lead(run);
   enemy.focus[moveId]--;
-  const each = wildDamage(hitDamage(move, SPECIES_BY_ID[enemy.type].power, statOf(member, 'guard')), run.cfg);
+  const power = SPECIES_BY_ID[enemy.type].power - (enemy.weak ? enemy.weak.amount : 0);
+  const each = wildDamage(hitDamage(move, power, statOf(member, 'guard')), run.cfg);
   const total = each * (move.category === 'multi' ? rollHits(run) : 1);
   member.hp -= total;
   run.lastDamage = { src: 'enemy', type: enemy.type };

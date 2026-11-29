@@ -18,6 +18,7 @@ import { SPECIES, STARTER_IDS } from '../data/species.js';
 import { DUNGEONS } from '../data/dungeons.js';
 import { FORGOTTEN } from '../data/forgotten.js';
 import { KEEPSAKES } from '../data/jobs.js';
+import { BRANCHES, PASSIVE_IDS, SIGNATURE_SPECIES } from '../data/growth.js';
 
 let pass = 0, failN = 0; const lines = [];
 const eq = (name, got, want) => {
@@ -62,7 +63,10 @@ const families = [
   ...[1, 2, 3, 4, 5].flatMap((n) => ['sanity.state.' + n, 'log.sanityStage.' + n]), ...['firefly', 'stopples', 'pin'].map((w) => 'log.ward.' + w), ...['sanity', 'trap'].map((k) => 'results.cause.' + k), 'dungeon.buff.power', 'dungeon.buff.guard',
   ...['team_full', 'team_min', 'already_in_team', 'not_in_team', 'unknown_member'].map((r) => 'roster.err.' + r),
   ...ITEMS.map((i) => 'item.' + i.id), 
-  ...KEEPSAKES.map((k) => 'keepsake.' + k), ...['rescue', 'retrieval'].flatMap((k) => ['job.title.' + k, 'job.about.' + k]), 'results.storyStays', 'results.jobFailed',
+  ...KEEPSAKES.map((k) => 'keepsake.' + k),
+  ...BRANCHES.map((b) => 'tree.branch.' + b), ...['moves.1', 'moves.2', 'stats.1', 'stats.2', 'stats.3', 'mind.1', 'mind.2', 'mind.3'].map((k) => 'tree.' + k), ...SIGNATURE_SPECIES.map((s) => 'sig.' + s),
+  ...PASSIVE_IDS.flatMap((id) => ['passive.' + id, 'passive.' + id + '.desc']), ...['shine', 'hush', 'wound'].map((k) => 'dungeon.buff.' + k),
+  ...['no_points', 'branch_done', 'unknown_branch', 'unknown_member', 'claimed', 'no_choice'].map((k) => 'trainer.err.' + k), 'tip.trainer', ...['rescue', 'retrieval'].flatMap((k) => ['job.title.' + k, 'job.about.' + k]), 'results.storyStays', 'results.jobFailed',
   ...['protected', 'roster_full', 'empty_lineup', 'bad_slot'].map((k) => 'roster.err.' + k), 'lang.ko', 'lang.en',
   ...['defeat', 'cleared', 'escaped'].map((o) => 'results.outcome.' + o),
   ...['town', 'home', 'storage', 'shop', 'jobboard', 'prep', 'dungeon'].map((i) => 'tip.' + i),

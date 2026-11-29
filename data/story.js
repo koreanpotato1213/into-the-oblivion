@@ -57,6 +57,7 @@ export const CAST = Object.freeze({
   odile: Object.freeze({ en: 'Odile', ko: '오딜', coat: '#4a3b2a', trim: '#e5cf9a' }),
   bram: Object.freeze({ en: 'Bram', ko: '브램', coat: '#2f4f6f', trim: '#f2ead8' }),
   isolde: Object.freeze({ en: 'Isolde', ko: '이졸데', coat: '#3f5c46', trim: '#d9e8c8' }),
+  corwen: Object.freeze({ en: 'Corwen', ko: '코웬', coat: '#6b3a2e', trim: '#ffb454' }),
   vesper: Object.freeze({ en: 'Vesper', ko: '베스퍼', coat: '#2a2238', trim: '#8d86a8' })
 });
 

@@ -8,6 +8,7 @@ import { Menu, buttonItem } from '../ui/menu.js';
 import { setControls } from '../ui/controls.js';
 import { THANKS } from '../data/story.js';
 import { fillLine } from '../ui/story-lines.js';
+import { memberLabel } from '../ui/member-label.js';
 import { BALANCE } from '../data/balance.js';
 
 export const resultsScene = {
@@ -33,6 +34,15 @@ export const resultsScene = {
       for (const m of r.newMembers.filter((n) => n.how === 'asked')) lines.push(t('results.recruitJoined', { who: t('species.' + m.species) }));
       if (r.newMembers.length) lines.push(t('results.atHome'));
       if (r.lostRecruits) lines.push(t('results.recruitsLost'));
+      for (const g of r.growth) {
+        const news = [];     // one line per companion
+        if (g.xp) news.push(t('results.xp', { n: g.xp }));
+        if (g.levelUp) news.push(t('results.levelUp', { n: g.level }));
+        for (const id of g.learned) news.push(t('results.learned', { move: t('move.' + id) }));
+        if (news.length) lines.push(`${memberLabel(g)}: ${news.join(' · ')}`);
+      }
+      if (r.skillPoints) lines.push(t('results.skillPoints', { n: r.skillPoints }));
+      if (r.passiveWaiting) lines.push(t('results.passiveWaiting'));
       if (r.rankChange) lines.push(t('results.rank', { change: (r.rankChange > 0 ? '+' : '') + r.rankChange, total: state.board.rank }));
       if (r.outcome === 'defeat' && r.lost) lines.push(t('results.lost', { n: r.lost.items.length, money: money(r.lost.money) }));
       else lines.push(t('results.kept'));
@@ -50,7 +60,7 @@ export const resultsScene = {
         h('div', { class: 'panel results' },
           h('h2', { i18n: 'results.title' }),
           r ? h('h3', { class: 'outcome ' + r.outcome }, t('results.outcome.' + r.outcome)) : null,
-          ...lines.map((l) => h('p', {}, l)),
+          h('div', { class: 'result-lines' + (lines.length > 9 ? ' two' : '') }, lines.map((l) => h('p', {}, l))),
           h('div', { class: 'menu' }, items.map((i) => i.el)))));
     setControls('results.hint');
     new Menu(items, { onCancel: toTown });

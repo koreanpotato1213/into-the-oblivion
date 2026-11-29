@@ -5,7 +5,6 @@
 import { t } from '../core/i18n.js';
 import { h } from './dom.js';
 import { ZoneMenu, createShell, column } from './zonemenu.js';
-import { MOVES } from '../data/moves.js';
 import * as inv from '../systems/inventory.js';
 import { lead } from '../systems/team.js';
 
@@ -38,7 +37,7 @@ export function openSatchelMenu(ctx, run, { perform, onClose }) {
         if (choosingMove) {
           return lead(run).moves.map((m) => ({
             left: t('move.' + m),
-            right: `${lead(run).focus[m]}/${MOVES[m].maxFocus}`,
+            right: `${lead(run).focus[m]}/${lead(run).maxFocus[m]}`,
             onConfirm: () => finish(perform({ type: 'use', slot: picked, move: m }))
           }));
         }

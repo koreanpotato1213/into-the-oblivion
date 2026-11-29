@@ -7,25 +7,26 @@
 // loot or real monsters. All their dice come from the run's seed.
 
 import { BALANCE } from '../data/balance.js';
-import { SPECIES_BY_ID } from '../data/species.js';
 import { ITEM_BY_ID } from '../data/items.js';
 import { createWild } from './dungeon-gen.js';
 import { bfs, DIR_LIST, isFloor, roomIndexAt } from './grid.js';
 import { log, emit } from './log.js';
-import { lead, who } from './team.js';
+import { lead, who, passiveValue } from './team.js';
 
 const S = BALANCE.sanity;
 export const STAGES = Object.freeze(['items', 'enemies', 'minimap', 'fog']);
 
 // Which hallucinations a Sanity value brings.
 export const affects = (sanity, stage) => sanity <= S.thresholds[stage];
-// 0 = clear ... 4 = every hallucination, 5 = nothing left (HP drains)
-export const stageLevel = (sanity) => (sanity <= 0 ? STAGES.length + 1 : STAGES.filter((s) => affects(sanity, s)).length);
+// 0 = clear ... 4 = every hallucination, 5 = nothing left (HP drains).
+// shift: a trained mind (skill tree) reaches each threshold that much later.
+export const stageLevel = (sanity, shift = 0) => (sanity <= 0 ? STAGES.length + 1 : STAGES.filter((s) => affects(sanity + shift, s)).length);
+export const troubles = (member, stage) => affects(member.sanity + member.thresholdShift, stage);
 
 // Lose Sanity, made smaller by Nerve. Fractions are carried over so nothing is lost to rounding.
 // Used by the slow drain, a teammate fainting and (in the themed dungeons) fear events.
 export function loseSanity(member, amount) {
-  member.dread += amount * (100 - SPECIES_BY_ID[member.species].nerve);
+  member.dread += amount * (100 - member.nerve);
   const points = Math.floor(member.dread / 100);
   member.dread -= points * 100;
   member.sanity = Math.max(0, member.sanity - points);
@@ -33,7 +34,8 @@ export function loseSanity(member, amount) {
 }
 
 export function teammateFainted(run) {
-  run.team.forEach((m) => { if (!m.fainted) loseSanity(m, S.faintLoss); });
+  const amount = S.faintLoss * passiveValue(run, 'shared_courage', 'faintLossMult', 1);
+  run.team.forEach((m) => { if (!m.fainted) loseSanity(m, amount); });
 }
 
 export const createPhantoms = () => ({ enemies: [], items: [], nextId: 1 });
@@ -143,13 +145,13 @@ function createWarp(run, rng) {
 
 // Bring hallucinations in line with the Sanity of whoever is on the field. Safe to call any time.
 export function updateHallucinations(run) {
-  const sanity = lead(run).sanity;
+  const member = lead(run);
   const ph = run.phantoms;
 
   // real things walking onto an illusion break it
   ph.enemies = ph.enemies.filter((f) => !(f.x === run.player.x && f.y === run.player.y) && !run.enemies.some((e) => e.x === f.x && e.y === f.y));
 
-  if (!affects(sanity, 'items')) ph.items = [];
+  if (!troubles(member, 'items')) ph.items = [];
   else if (run.turn % S.phantomItems.every === 0 && ph.items.length < S.phantomItems.max) {
     const rng = dice(run);
     const tile = emptyTile(run, rng, 2);
@@ -159,7 +161,7 @@ export function updateHallucinations(run) {
     }
   }
 
-  const haunted = affects(sanity, 'enemies');
+  const haunted = troubles(member, 'enemies');
   if (!haunted) ph.enemies = ph.enemies.filter((f) => f.fear);   // a fear trap's phantom stays
   movePhantoms(run);
   if (haunted) {
@@ -173,18 +175,19 @@ export function updateHallucinations(run) {
     }
   }
 
-  if (!affects(sanity, 'minimap')) run.warp = null;
+  if (!troubles(member, 'minimap')) run.warp = null;
   else if (!run.warp) run.warp = createWarp(run, dice(run));
 }
 
 // End of every turn: drain, the toll at 0, and a warning when the companion on the field slips further.
 export function sanityTurn(run) {
   const member = lead(run);
-  if (run.turn % S.drainEvery === 0) loseSanity(member, S.drainAmount);
+  if (run.turn % passiveValue(run, 'steady_lantern', 'drainEvery', S.drainEvery) === 0) loseSanity(member, S.drainAmount);
   if (member.sanity <= 0 && member.hp > 0) {
-    member.hp -= S.zeroHpLoss;
+    const toll = Math.max(1, Math.round(S.zeroHpLoss * member.zeroLossMult));
+    member.hp -= toll;
     run.lastDamage = { src: 'sanity' };
-    log(run, 'log.sanityZero', { who: who(member), n: S.zeroHpLoss });
+    log(run, 'log.sanityZero', { who: who(member), n: toll });
     emit(run, 'damage');
   }
 }
@@ -192,7 +195,7 @@ export function sanityTurn(run) {
 // Call after the turn is over (and whoever is on the field is settled).
 export function noticeSanity(run) {
   const member = lead(run);
-  const level = stageLevel(member.sanity);
+  const level = stageLevel(member.sanity, member.thresholdShift);
   if (level > member.warned) {
     log(run, 'log.sanityStage.' + level, { who: who(member) });
     emit(run, 'dread');

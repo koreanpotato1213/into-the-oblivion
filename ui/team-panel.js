@@ -31,11 +31,11 @@ export function teamPanel(run) {
       const active = i === run.active;
       c.el.classList.toggle('active', active);
       c.el.classList.toggle('fainted', m.fainted);
-      c.name.textContent = memberLabel(m);
+      c.name.textContent = memberLabel(m) + ' ' + t('growth.lv', { n: m.level });
       const buffs = Object.entries(m.buffs).map(([stat, b]) => t('dungeon.buff.' + stat, { n: b.amount, turns: b.turns }));
       c.tag.textContent = [m.fainted ? t('dungeon.fainted') : active ? t('dungeon.onField') : t('dungeon.benched'), ...buffs].join(' · ');
       c.hp.set(m.hp, m.maxHp, t('dungeon.hpValue', { cur: m.hp, max: m.maxHp }));
-      const level = stageLevel(m.sanity);
+      const level = stageLevel(m.sanity, m.thresholdShift);
       c.sanity.set(m.sanity, BALANCE.team.sanityMax, t('dungeon.sanityValue', { cur: m.sanity }) + (level ? ' · ' + t('sanity.state.' + level) : ''));
       c.el.classList.toggle('uneasy', level > 0);
       c.focus.textContent = t('dungeon.focusSummary', { list: m.moves.map((id) => m.focus[id]).join(' · ') });

@@ -14,7 +14,8 @@ export function minimapView(run) {
     for (let x = 0; x < map.w; x++) if (seen[at(x, y)] && map.tiles[at(x, y)] === FLOOR) floors.push({ x: x + shift(y), y });
   }
   let stairs = null;
-  if (warp && warp.fakeStairs) stairs = warp.fakeStairs;                     // the lie replaces the truth
+  if (run.stairsCharted) stairs = map.stairs;                                // Cartographer: marked for good
+  else if (warp && warp.fakeStairs) stairs = warp.fakeStairs;                // the lie replaces the truth
   else if (seen[at(map.stairs.x, map.stairs.y)]) stairs = map.stairs;
   return {
     floors,

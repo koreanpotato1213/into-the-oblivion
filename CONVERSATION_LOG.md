@@ -220,3 +220,8 @@ a script that builds the itch.io zip; telemetry timestamps.
   (`data/story.js`, `systems/story.js`, `scenes/story-scene.js`, `ui/visitors.js`). Rules 87/87, screens 196/196 (full story
   playthrough). **Open:** act 2 is a difficulty spike with two companions (D-101). **Waiting for "go"**: then commit "Phase 7: ...",
   push, rebuild `/dist` (still Phase 6), start Phase 8 (growth in the plaza).
+- **Gentler Mutterstacks chosen** (D-102); Phase 7 committed `dfe31d0`, pushed, `/dist` rebuilt and checked.
+- **Phase 8 built (D-104 to D-108):** levels and XP, 4th moves, skill trees with nine signatures, native status moves, six team
+  passives, the Kindling Yard (`systems/growth.js`, `data/growth.js`, `ui/trainer-menu.js`). Suspend version 7. Rules 99/99,
+  screens 216/216. **Waiting for "go"**: then commit "Phase 8: ...", push, rebuild `/dist` (still Phase 7), start Phase 9 (2.5D
+  plaza and pixel art).

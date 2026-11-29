@@ -5,36 +5,47 @@
 // Everyone enters at full strength (the team is fully restored in the plaza).
 
 import { BALANCE } from '../data/balance.js';
-import { SPECIES_BY_ID } from '../data/species.js';
-import { MOVES, knownMoves } from '../data/moves.js';
+import { statsFor, newGrowth } from './growth.js';
 import { teamMembers, copyNumber } from './roster.js';
 import { log, emit } from './log.js';
 
 const T = BALANCE.team;
 
 export function partyFromRoster(roster) {
-  return teamMembers(roster).map((m) => ({ memberId: m.id, species: m.species, name: m.name, number: copyNumber(roster, m.id) }));
+  return teamMembers(roster).map((m) => ({ memberId: m.id, species: m.species, name: m.name, number: copyNumber(roster, m.id), xp: m.xp, tree: { ...m.tree } }));
 }
 
 export function createTeam(party) {
   if (!Array.isArray(party) || party.length < 1 || party.length > T.size) throw new Error('team: needs 1 to ' + T.size + ' companions');
-  return party.map((m) => ({
-    memberId: m.memberId, species: m.species, name: m.name || '', number: m.number || 1,
-    hp: SPECIES_BY_ID[m.species].hp, maxHp: SPECIES_BY_ID[m.species].hp,
-    sanity: T.sanityMax,
-    moves: knownMoves(m.species),
-    focus: Object.fromEntries(knownMoves(m.species).map((id) => [id, MOVES[id].maxFocus])),
-    buffs: {},                // { power|guard: { amount, turns } }
-    dread: 0,                 // Sanity loss carried over (hundredths), see mind.js
-    warned: 0,                // the lowest Sanity stage already announced
-    fainted: false
-  }));
+  return party.map((m) => {
+    const s = statsFor(m.species, { ...newGrowth(), ...(m.xp ? { xp: m.xp } : {}), ...(m.tree ? { tree: m.tree } : {}) });
+    return {
+      memberId: m.memberId, species: m.species, name: m.name || '', number: m.number || 1,
+      level: s.level, power: s.power, guard: s.guard, nerve: s.nerve,
+      thresholdShift: s.thresholdShift, zeroLossMult: s.zeroLossMult, signature: s.signature,
+      hp: s.maxHp, maxHp: s.maxHp,
+      sanity: T.sanityMax,
+      moves: s.moves, maxFocus: s.maxFocus, powerBonus: s.powerBonus,
+      focus: { ...s.maxFocus },
+      gained: 0,                // XP earned this run (added to the roster when it ends)
+      buffs: {},                // { power|guard|shine|hush|wound: { amount, turns } }
+      dread: 0,                 // Sanity loss carried over (hundredths), see mind.js
+      warned: 0,                // the lowest Sanity stage already announced
+      fainted: false
+    };
+  });
 }
-
 export const lead = (run) => run.team[run.active];
 
+// A team passive's number while it is claimed, else allback.
+export const hasPassive = (run, id) => run.passives.includes(id);
+export const passiveValue = (run, id, key, fallback) => (hasPassive(run, id) ? BALANCE.growth.passives[id][key] : fallback);
+
 // Power or Guard including any status move in effect.
-export const statOf = (member, stat) => SPECIES_BY_ID[member.species][stat] + (member.buffs[stat] ? member.buffs[stat].amount : 0);
+export const statOf = (member, stat) => member[stat] + (member.buffs[stat] ? member.buffs[stat].amount : 0);
+
+// Does this companion have its species' signature upgrade?
+export const hasSignature = (member, species) => member.signature && member.species === species;
 
 // Status move effects run out turn by turn, on the field or on the bench.
 export function tickBuffs(run) {
@@ -55,7 +66,10 @@ export function swapTo(run, index) {
     emit(run, 'error');
     return { ok: false, turn: false, reason: 'no_swap' };
   }
+  const leaving = lead(run);
   run.active = index;
+  // Folioworm's signature: Hush also covers the next one swapped in
+  if (hasSignature(leaving, 'folioworm') && leaving.buffs.hush) lead(run).buffs.hush = { ...leaving.buffs.hush };
   log(run, 'log.swap', { who: who(lead(run)) });
   emit(run, 'swap');
   return { ok: true, turn: true };
@@ -65,8 +79,11 @@ export function swapTo(run, index) {
 export function benchRecovery(run) {
   run.team.forEach((m, i) => {
     if (i === run.active || m.fainted) return;
-    if (run.turn % T.bench.hpEvery === 0) m.hp = Math.min(m.maxHp, m.hp + T.bench.hp);
-    if (run.turn % T.bench.sanityEvery === 0) m.sanity = Math.min(T.sanityMax, m.sanity + T.bench.sanity);
+    const faster = passiveValue(run, 'warm_bench', 'recoveryMult', 1);
+    // true on the turns a recovery falls due (a faster bench simply reaches them sooner)
+    const due = (every) => Math.floor((run.turn * faster) / every) > Math.floor(((run.turn - 1) * faster) / every);
+    if (due(T.bench.hpEvery)) m.hp = Math.min(m.maxHp, m.hp + T.bench.hp);
+    if (due(T.bench.sanityEvery)) m.sanity = Math.min(T.sanityMax, m.sanity + T.bench.sanity);
   });
 }
 

@@ -14,6 +14,7 @@ import { openStorageMenu } from '../ui/storage-menu.js';
 import { openShopMenu } from '../ui/shop-menu.js';
 import { openJobBoardMenu } from '../ui/jobboard-menu.js';
 import { openRosterMenu } from '../ui/roster-menu.js';
+import { openTrainerMenu } from '../ui/trainer-menu.js';
 import { openJoinScene } from '../ui/join-scene.js';
 import { state } from '../core/state.js';
 import { clearPendingJoin } from '../systems/roster.js';
@@ -29,7 +30,7 @@ const T = 40;                 // tile size in px
 const OX = 80, OY = 40;       // map origin on the 960x640 stage (20x14 tiles = 800x560)
 const FONT = '14px "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const MENUS = { storage: openStorageMenu, shop: openShopMenu, jobboard: openJobBoardMenu, home: openRosterMenu };
+const MENUS = { storage: openStorageMenu, shop: openShopMenu, jobboard: openJobBoardMenu, home: openRosterMenu, trainer: openTrainerMenu };
 // The Lantern House (your base) is a rug you can stand on, not a counter.
 const HOME = Object.freeze({ id: 'home', labelKey: 'town.home' });
 

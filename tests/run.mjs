@@ -14,6 +14,12 @@ import { addRecruit, release, openSpots, reservedSpots, saveLineup, useLineup, u
 import { TAKEN, takenScene, SCENES, STORY_JOBS, PLEAS, THANKS, VISITS, CAST } from '../data/story.js';
 import { createStory, completeAct, dequeueScene, storyJob, unlockedDungeons, isFinished, isValidStory, rollVisitors } from '../systems/story.js';
 import { acceptedJobOf } from '../systems/save.js';
+import { newGrowth, levelOf, xpToNext, statsFor, buyNode, skillPointsFor, choicesLeft, claimPassive, milestonesReached } from '../systems/growth.js';
+import { applyRunGrowth, trainMember, memberById } from '../systems/roster.js';
+import { PASSIVE_IDS, SIGNATURE_SPECIES } from '../data/growth.js';
+import { createTeam } from '../systems/team.js';
+import { troubles } from '../systems/mind.js';
+import { fearTurn, springTrap } from '../systems/fear.js';
 import { damageEnemy } from '../systems/combat.js';
 import * as inv from '../systems/inventory.js';
 import * as prep from '../systems/prep.js';
@@ -509,7 +515,7 @@ test('suspend save: a restored run behaves exactly like the original (30 runs, i
 });
 
 test('suspend save: damaged data is rejected', () => {
-  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 6 }, { v: 6, team: [] }]) {
+  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 7 }, { v: 7, team: [] }]) {
     let threw = false;
     try { deserializeRun(bad, { cfgFor: dungeonConfig }); } catch (e) { threw = true; }
     ok(threw, 'should throw for ' + JSON.stringify(bad));
@@ -517,7 +523,7 @@ test('suspend save: damaged data is rejected', () => {
 });
 
 // ======================================================= the save slot
-const game = () => ({ name: '지우', seed: 'abc', runCount: 4, destination: 'mutterstacks', board: createBoard('abc', 20), story: { act: 4, queue: [] }, visitors: [], roster: fullRoster('origale'), inventory: inventory({ satchel: ['keen_drop'], storage: { mending_paste: 2 }, wallet: 210, bank: 50 }), job: 3, presets: [{ name: 'Long', items: preset(['mending_paste', 3]) }, null, null], lastRun: { items: preset(['keen_drop', 1]) } });
+const game = () => ({ name: '지우', seed: 'abc', runCount: 4, destination: 'mutterstacks', board: createBoard('abc', 20), story: { act: 4, queue: [] }, visitors: [], passives: ['warm_bench'], roster: fullRoster('origale'), inventory: inventory({ satchel: ['keen_drop'], storage: { mending_paste: 2 }, wallet: 210, bank: 50 }), job: 3, presets: [{ name: 'Long', items: preset(['mending_paste', 3]) }, null, null], lastRun: { items: preset(['keen_drop', 1]) } });
 
 test('save: round trip keeps everything', () => {
   const g = game();
@@ -543,7 +549,7 @@ test('save: run in progress without a suspend save counts as a failed run; suspe
   const lost = applyLostRun(entered);
   eq([filled(lost.save.inventory).length, lost.save.inventory.wallet, lost.save.inventory.bank, lost.save.inventory.storage, lost.lost, loadPlan(lost.save)],
     [0, 0, 50, { mending_paste: 2 }, { items: ['keen_drop'], money: 210, failedJob: null, rankChange: 0 }, 'town']);
-  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 6 } })));
+  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 7 } })));
   const stale = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 2 } })));
   eq([stale.suspend, stale.runInProgress, loadPlan(stale)], [null, false, 'town'], 'a run suspended by an older version is dropped without penalty');
   eq(loadPlan(suspended), 'resume');
@@ -716,7 +722,7 @@ test('Sanity: only the companion on the field drains; Nerve makes every loss sma
   const turns = SAN.drainEvery * 20;
   calmWait(run, turns);
   eq(run.team.map((m) => m.sanity), [100 - Math.floor(20 * SAN.drainAmount * (100 - SPECIES_BY_ID.dolmoss.nerve) / 100), 100, 100]);
-  const calm = { species: 'patchmere', sanity: 100, dread: 0 }, jumpy = { species: 'origale', sanity: 100, dread: 0 };
+  const calm = { nerve: SPECIES_BY_ID.patchmere.nerve, sanity: 100, dread: 0 }, jumpy = { nerve: SPECIES_BY_ID.origale.nerve, sanity: 100, dread: 0 };
   for (let i = 0; i < 40; i++) { loseSanity(calm, 1); loseSanity(jumpy, 1); }
   eq([calm.sanity, jumpy.sanity], [100 - 30, 100 - 38]);
   loseSanity(calm, 999); eq(calm.sanity, 0, 'never below 0');
@@ -745,7 +751,7 @@ test('Sanity: at 0 the companion on the field loses HP every turn, and can fall 
 
 test('Sanity: thresholds stack in order', () => {
   const t = SAN.thresholds;
-  eq([100, t.items + 1, t.items, t.enemies, t.minimap, t.fog, 1, 0].map(stageLevel), [0, 0, 1, 2, 3, 4, 4, 5]);
+  eq([100, t.items + 1, t.items, t.enemies, t.minimap, t.fog, 1, 0].map((s) => stageLevel(s)), [0, 0, 1, 2, 3, 4, 4, 5]);
   eq([affects(t.enemies, 'items'), affects(t.enemies, 'enemies'), affects(t.enemies, 'minimap')], [true, true, false]);
 });
 
@@ -1215,6 +1221,179 @@ test('visitors: three separate 20% rolls, at most 3 different ones, only the rel
   for (let i = 0; i < 300; i++) { eq(rollVisitors([], new Rng('e' + i)), []); ok(rollVisitors(departed.slice(0, 1), new Rng('o' + i)).length <= 1, 'one released, one visitor'); }
   const kept = parseSave(JSON.stringify(snapshot({ ...game(), roster: release(addRecruit(fullRoster(), 'sobwing').roster, 4).roster, visitors: [4, 999] })));
   eq(kept.visitors, [4]);
+});
+
+// ======================================================= growth
+const GR = BALANCE.growth;
+const trained = (species, { xp = 0, moves = 0, stats = 0, mind = 0 } = {}) => [{ memberId: 1, species, xp, tree: { moves, stats, mind } }];
+const MAXXP = GR.xpForLevel[GR.xpForLevel.length - 1];
+function ring(species, growth, seed = 'ring') {            // an arena with a trained companion
+  const run = arena(species, seed);
+  run.team = createTeam(trained(species, growth));
+  return run;
+}
+
+test('levels: 1 to 10 from XP; HP, Power and Guard grow; the 4th move arrives at level 6', () => {
+  eq([levelOf(0), levelOf(GR.xpForLevel[0] - 1), levelOf(GR.xpForLevel[0]), levelOf(MAXXP), levelOf(999999)], [1, 1, 2, 10, 10]);
+  eq([xpToNext(0), xpToNext(MAXXP)], [GR.xpForLevel[0], 0]);
+  for (const s of SPECIES) {
+    const one = statsFor(s.id), ten = statsFor(s.id, { ...newGrowth(), xp: MAXXP });
+    eq([one.moves.length, ten.moves.length, ten.maxHp - one.maxHp, ten.power - one.power, ten.guard - one.guard], [3, 4, 36, 3, 2], s.id);
+    eq(statsFor(s.id, { ...newGrowth(), xp: GR.xpForLevel[4] - 1 }).moves.length, 3, 'level 5');
+  }
+  eq(createTeam(trained('dolmoss', { xp: MAXXP }))[0].moves[3], 'topple');
+});
+
+test('XP: all to the one on the field, half to the bench, none to the fainted; illusions give nothing', () => {
+  const run = quiet([], 'xp', { party: TRIO() });
+  run.team[2].fainted = true;
+  damageEnemy(run, enemy(run, 'sobwing', 3, 0), 999);
+  eq(run.team.map((m) => m.gained), [GR.xpPerEnemy, GR.xpPerEnemy / 2, 0]);
+  const horror = createForgotten('f1', 'unstrung', run.player.x + 2, run.player.y); run.enemies.push(horror);
+  damageEnemy(run, horror, 999);
+  eq(run.team[0].gained, GR.xpPerEnemy + GR.xpPerForgotten);
+  const walk = arena(); walk.phantoms.enemies.push(createWild('p1', 'sobwing', walk.player.x + 1, walk.player.y, C));
+  act(walk, { type: 'skill', index: 0 });
+  eq(lead(walk).gained, 0);
+});
+
+test('after a run: XP is kept even on failure; skill points only on success (2 for the long dungeon)', () => {
+  const r = fullRoster();
+  const team = [{ memberId: 1, gained: 40 }, { memberId: 3, gained: 20 }];
+  const lost = applyRunGrowth(r, team, false, 3);
+  eq(lost.members.map((m) => [m.xp, m.sp]), [[40, 0], [0, 0], [20, 0]]);
+  eq(applyRunGrowth(r, team, true, 4).members.map((m) => m.sp), [1, 0, 1]);
+  eq(applyRunGrowth(r, team, true, 5).members.map((m) => m.sp), [2, 0, 2]);
+  eq([skillPointsFor(3), skillPointsFor(4), skillPointsFor(5)], [1, 1, 2]);
+});
+
+test('skill tree: 3 branches of 3 nodes costing 1, 1, 2, in order', () => {
+  let m = { ...newGrowth(), sp: 3 };
+  const a = buyNode(m, 'stats'), b = buyNode(a.member, 'stats');
+  eq([a.member.sp, b.member.sp, b.member.tree.stats, buyNode(b.member, 'stats').reason, buyNode(b.member, 'mind').ok], [2, 1, 2, 'no_points', true]);
+  m = { ...newGrowth(), sp: 20, tree: { moves: 3, stats: 0, mind: 0 } };
+  eq([buyNode(m, 'moves').reason, buyNode(m, 'nope').reason], ['branch_done', 'unknown_branch']);
+  const r = { ...fullRoster(), members: fullRoster().members.map((x) => ({ ...x, sp: 4 })) };
+  const after = trainMember(r, 2, 'mind').roster;
+  eq([memberById(after, 2).sp, memberById(after, 2).tree.mind, memberById(r, 2).sp, isValidRoster(after)], [3, 1, 4, true]);
+});
+
+test('skill tree: every node changes what it says', () => {
+  const base = statsFor('origale'), full = statsFor('origale', { ...newGrowth(), tree: { moves: 3, stats: 3, mind: 3 } });
+  eq([full.maxHp - base.maxHp, full.power - base.power, full.guard - base.guard, full.nerve - base.nerve], [8, 1, 1, 10]);
+  eq([full.powerBonus, full.maxFocus.crease_peck - base.maxFocus.crease_peck, full.maxFocus.paper_dart - base.maxFocus.paper_dart], [{ paper_dart: 2 }, 3, 0]);
+  eq([full.thresholdShift, full.zeroLossMult, full.signature, base.signature], [5, 0.5, true, false]);
+  const run = ring('origale', { moves: 2 });
+  const e = sturdy(run, 'sobwing', 2, 0);
+  skill(run, 'paper_dart');
+  eq(dealt([e]), [9 + 2 + 5], 'first move +2');
+  run.team = createTeam(trained('origale', { mind: 3 }));
+  lead(run).sanity = SAN.thresholds.items;
+  eq([troubles(lead(run), 'items'), stageLevel(SAN.thresholds.items, lead(run).thresholdShift), stageLevel(SAN.thresholds.items)], [false, 0, 1]);
+  lead(run).sanity = 0; lead(run).hp = 40; run.enemies = [];
+  act(run, { type: 'wait' });
+  eq(lead(run).hp, 40 - Math.max(1, Math.round(SAN.zeroHpLoss * 0.5)));
+});
+
+test('signatures: all nine do what DESIGN.md says', () => {
+  eq(SIGNATURE_SPECIES, SPECIES.map((s) => s.id));
+  const sig = { xp: MAXXP, moves: 3 };
+  // Dolmoss: Tumbledown stuns
+  let run = ring('dolmoss', sig); let e = sturdy(run, 'smearling', 1, 0);
+  const hp = lead(run).hp; skill(run, 'tumbledown');
+  eq([lead(run).hp, e.sleep], [hp, 0], 'stunned for exactly this turn');
+  // Origale and Sobwing: the line passes through the first
+  for (const [species, move] of [['origale', 'paper_dart'], ['sobwing', 'droplet_shot']]) {
+    run = ring(species, sig); const a = sturdy(run, 'clatterkey', 1, 0), b = sturdy(run, 'clatterkey', 3, 0), c2 = sturdy(run, 'clatterkey', 4, 0);
+    skill(run, move);
+    eq([a.hp < 500, b.hp < 500, c2.hp < 500], [true, true, false], species);
+    run = ring(species, { xp: MAXXP }); const x = sturdy(run, 'clatterkey', 1, 0), y = sturdy(run, 'clatterkey', 3, 0);
+    skill(run, move); eq([x.hp < 500, y.hp < 500], [true, false], species + ' without it');
+  }
+  // Patchmere: the bench gets the full Lullaby
+  run = quiet([], 'sig', { party: [{ memberId: 1, species: 'patchmere', tree: { moves: 3, stats: 0, mind: 0 } }, { memberId: 2, species: 'dolmoss' }] });
+  run.team.forEach((m) => { m.sanity = 50; }); skill(run, 'lullaby_hum');
+  eq(run.team.map((m) => m.sanity), [65, 65]);
+  // Murkglim: Spot Shine lasts 30 turns
+  for (const [tree, turns] of [[0, 15], [3, 30]]) { run = ring('murkglim', { moves: tree }); skill(run, 'spot_shine'); eq(lead(run).buffs.shine.turns, turns); }
+  // Folioworm: Hush covers the next one swapped in
+  run = quiet([], 'hush', { party: [{ memberId: 1, species: 'folioworm', tree: { moves: 3, stats: 0, mind: 0 } }, { memberId: 2, species: 'dolmoss' }] });
+  skill(run, 'hush'); act(run, { type: 'swap', to: 1 });
+  ok(lead(run).buffs.hush, 'carried over');
+  // Smearling: Smudge hits sleepers harder
+  run = ring('smearling', { moves: 3 }); e = sturdy(run, 'sobwing', 1, 0); skill(run, 'smudge'); const awake = 500 - e.hp;
+  e.hp = 500; e.sleep = 3; skill(run, 'smudge');
+  eq(500 - e.hp - awake, BALANCE.signatures.smudgeBonus);
+  // Clatterkey: Wind Up costs no turn
+  run = ring('clatterkey', sig); const t0 = run.turn; skill(run, 'wind_up');
+  eq(run.turn, t0);
+  // Fraycoil: Streamer Whip pulls the target 1 tile closer
+  run = ring('fraycoil', sig); e = sturdy(run, 'clatterkey', 3, 0); e.sleep = 9; skill(run, 'streamer_whip');
+  eq(e.x - run.player.x, 2);
+});
+
+test('4th moves: stuns, sleep and weakening', () => {
+  const hit = (species, move) => { const run = ring(species, { xp: MAXXP }); const e = sturdy(run, 'smearling', 1, 0); const before = lead(run).hp; skill(run, move); return { run, e, took: before - lead(run).hp }; };
+  for (const [species, move] of [['patchmere', 'blanket_roll'], ['folioworm', 'binding_coil'], ['fraycoil', 'tangle']]) eq(hit(species, move).took, 0, move + ' stuns');
+  const blot = hit('smearling', 'blot_out');
+  eq([blot.e.weak.amount, blot.took > 0], [2, true]);
+  for (let i = 0; i < 6; i++) { lead(blot.run).hp = 99; act(blot.run, { type: 'wait' }); }
+  eq(blot.e.weak, undefined, 'wears off');
+});
+
+test('native status moves: Rinse, Spot Shine, Hush and Wind Up', () => {
+  let run = ring('sobwing'); lead(run).sanity = 40; skill(run, 'rinse'); eq(lead(run).sanity, 40 + BALANCE.statusMoves.rinse.sanitySelf);
+  run = ring('murkglim'); run.dark = [0]; run.seen.fill(0); reveal(run); const narrow = run.visible.reduce((a, b) => a + b, 0);
+  skill(run, 'spot_shine');
+  ok(run.visible.reduce((a, b) => a + b, 0) > narrow * 3, 'farther sight in the dark');
+  run = ring('folioworm'); run.cfg = dungeonConfig('mutterstacks'); skill(run, 'hush'); run.whisperAt = run.turn;
+  const calm = lead(run).sanity; fearTurn(run); eq(lead(run).sanity, calm, 'no whisper reaches');
+  const swing = (wound) => { const r = ring('clatterkey'); const e = sturdy(r, 'sobwing', 1, 0); if (wound) skill(r, 'wind_up'); skill(r, 'drum_rap'); const first = 500 - e.hp; skill(r, 'drum_rap'); return [first, 500 - e.hp - first]; };
+  const [plain] = swing(false), [doubled, next] = swing(true);
+  eq([doubled, next], [plain * 2, plain], 'only the next damaging move');
+});
+
+test('passives: one free choice per rank milestone ever reached; claimed ones stay', () => {
+  eq([milestonesReached(19), milestonesReached(20), milestonesReached(65), choicesLeft(500, []), PASSIVE_IDS.length], [0, 1, 3, 6, 6]);
+  const a = claimPassive([], 'cartographer', 45);
+  eq([a.passives, choicesLeft(45, a.passives), claimPassive(a.passives, 'cartographer', 45).reason, claimPassive(a.passives, 'nope', 45).reason, claimPassive([], 'cartographer', 19).reason], [['cartographer'], 1, 'claimed', 'unknown_passive', 'no_choice']);
+  let b = createBoard('p', 15);
+  b = resolveJob(b, 'p', b.jobs[0], 'success').board;
+  eq([b.rank, b.bestRank], [25, 25]);
+  b = resolveJob(b, 'p', b.jobs[0], 'failure').board;
+  eq([b.rank, b.bestRank, choicesLeft(b.bestRank, [])], [20, 25, 1], 'losing rank takes nothing away');
+});
+
+test('passives: all six work', () => {
+  const withP = (id, seed = 'pas', opts = {}) => { const run = quiet([], seed, opts); run.passives = id ? [id] : []; return run; };
+  // Steady Lantern
+  const drain = (id) => { const run = withP(id); for (let i = 0; i < 100; i++) act(run, { type: 'wait' }); return 100 - lead(run).sanity; };
+  eq([drain(null), drain('steady_lantern')], [Math.floor(25 * 0.9), Math.floor(20 * 0.9)]);
+  // Warm Bench
+  const rest = (id) => { const run = withP(id, 'bench', { party: TRIO() }); run.team[1].hp = 10; for (let i = 0; i < 40; i++) act(run, { type: 'wait' }); return run.team[1].hp - 10; };
+  eq([rest(null), rest('warm_bench')], [10, 15]);
+  // Shared Courage
+  const shock = (id) => { const run = withP(id, 'shock', { party: TRIO() }); enemy(run, 'fraycoil', 1, 0); lead(run).hp = 1; act(run, { type: 'wait' }); return 100 - run.team[1].sanity; };
+  ok(shock('shared_courage') <= Math.ceil(shock(null) / 2), 'halved');
+  // Light Sleeper: only the first fear trap of a floor
+  const frights = (id) => { const run = withP(id); const out = []; for (let i = 0; i < 2; i++) { lead(run).sanity = 100; lead(run).dread = 0; run.traps = [{ x: 1, y: 1, type: 'fear_trap', spent: false }]; springTrap(run, 1, 1); out.push(100 - lead(run).sanity); } return out; };
+  eq([frights(null), frights('light_sleeper')], [[18, 18], [9, 18]]);
+  // Kind Words
+  const asks = (id) => { let n = 0; const run = withP(id, 'kind', {}); run.openSpots = 10; for (let i = 0; i < 4000; i++) { damageEnemy(run, enemy(run, 'sobwing', 5, 0, 1), 999); if (run.offer) { n++; run.offer = null; } run.log.length = 0; run.events.length = 0; } return n / 4000; };
+  ok(Math.abs(asks(null) - 0.05) < 0.015 && Math.abs(asks('kind_words') - 0.10) < 0.018, 'kind words');
+  // Cartographer
+  const map = (id) => { const run = createRun({ rng: runRng(new Rng('map'), 1), inventory: inv.createInventory(), party: SOLO, passives: id ? [id] : [] }); const s = run.map.stairs; Object.assign(run.player, { x: s.x, y: s.y }); reveal(run); lead(run).sanity = 30; updateHallucinations(run); const view = minimapView(run); return view.stairs.x - run.warp.shift[view.stairs.y] === s.x && view.stairs.y === s.y; };
+  eq([map(null), map('cartographer')], [false, true]);
+});
+
+test('save: companions from before growth start at level 1; your rank counts for milestones', () => {
+  const old = snapshot({ ...game(), board: createBoard('abc', 45) });
+  delete old.passives; delete old.board.bestRank;
+  old.roster = { ...old.roster, members: old.roster.members.map(({ id, species, name }) => ({ id, species, name })) };
+  const back = parseSave(JSON.stringify(old));
+  eq([back.passives, back.board.bestRank, back.roster.members.every((m) => m.xp === 0 && m.sp === 0 && m.tree.moves === 0)], [[], 45, true]);
+  eq(parseSave(JSON.stringify(snapshot({ ...game(), passives: ['cartographer', 'nope'] }))).passives, ['cartographer']);
+  eq(parseSave(JSON.stringify(snapshot({ ...game(), board: { ...createBoard('abc', 0), rank: 30 } }))).board.bestRank, 30, 'repaired, not refused');
 });
 
 // ---------------------------------------------------------------- run everything

@@ -90,7 +90,7 @@ eq('a new tip replaces the old one', overlay.querySelectorAll('.tip').length, 1)
 resetTips(); i18n.setLang('ko');
 const tipKo = showTip(ctx, 'prep', { position: 'bottom' });
 eq('Korean tip', [tipKo.textContent.startsWith('팁: '), /[가-힣]/.test(tipKo.textContent), tipKo.classList.contains('bottom')], [true, true, true]);
-const ids = ['town', 'home', 'storage', 'shop', 'jobboard', 'prep', 'dungeon'];
+const ids = ['town', 'home', 'storage', 'shop', 'jobboard', 'trainer', 'prep', 'dungeon'];
 eq('a short tip exists in both languages for every area', ids.filter((i) => !STRINGS.en['tip.' + i] || !STRINGS.ko['tip.' + i] || STRINGS.en['tip.' + i].length > 170 || STRINGS.ko['tip.' + i].length > 120), []);
 // ---- corner hint ----
 i18n.setLang('en');

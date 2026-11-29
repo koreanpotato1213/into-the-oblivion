@@ -37,6 +37,7 @@ export function enemyPhase(run) {
 
   for (const e of run.enemies) {
     if (lead(run).hp <= 0) break;   // the companion has fallen; the next one steps in after this phase
+    if (e.weak && --e.weak.turns < 0) delete e.weak;
     if (e.sleep > 0) { e.sleep--; continue; }
     if (e.horror) {   // the Forgotten only reach what is right next to them
       if (Math.abs(e.x - p.x) + Math.abs(e.y - p.y) === 1) { forgottenAttack(run, e); continue; }

@@ -27,6 +27,8 @@ const Q = new URLSearchParams(location.search);
 const N = Number(Q.get('n') || 200);
 // What-if options (the game's own numbers are not changed): ?wd= wild damage multiplier, ?wh= wild HP
 // multiplier, ?emax= most enemies per floor, ?emin= fewest.
+// ?lv= every companion's level; ?tree= nodes bought in every branch (0-3)
+const LEVEL = Number(Q.get('lv') || 1), TREE = Number(Q.get('tree') || 0);
 // ?d= which dungeon (default the first)
 const PLACE = Q.get('d') || DEFAULT_DUNGEON;
 const CFG = { ...dungeonConfig(PLACE), wild: { ...dungeonConfig(PLACE).wild } };
@@ -159,7 +161,7 @@ const PARTIES = {
 };
 
 function play(seed, ids, species) {
-  const run = createRun({ rng: new Rng('sim-' + seed).fork('dungeon'), inventory: kit(ids), party: species.map((s, i) => ({ memberId: i + 1, species: s })), job: null, dungeon: PLACE, cfg: CFG });
+  const run = createRun({ rng: new Rng('sim-' + seed).fork('dungeon'), inventory: kit(ids), party: species.map((s, i) => ({ memberId: i + 1, species: s, xp: LEVEL > 1 ? BALANCE.growth.xpForLevel[LEVEL - 2] : 0, tree: { moves: TREE, stats: TREE, mind: TREE } })), job: null, dungeon: PLACE, cfg: CFG });
   rng = new Rng('bot-' + seed);
   let noFocusFloor = 0, lowest = 100;
   let guard = 0;
@@ -181,12 +183,12 @@ if (Q.get('compare') === 'counters') {
 const out = {};
 for (const [who, species] of Object.entries(PARTIES)) for (const [kitName, ids] of Object.entries(KITS)) {
   const name = who + ' / ' + kitName;
-  const agg = { cleared: 0, defeat: 0, escaped: 0, stuck: 0, defeatFloor: { 1: 0, 2: 0, 3: 0 }, noFocusBy: { 1: 0, 2: 0, 3: 0 }, reached: {}, by: {}, turns: 0, kills: 0 };
+  const agg = { cleared: 0, defeat: 0, escaped: 0, stuck: 0, defeatFloor: { 1: 0, 2: 0, 3: 0 }, noFocusBy: { 1: 0, 2: 0, 3: 0 }, reached: {}, by: {}, xp: 0, turns: 0, kills: 0 };
   for (let i = 1; i <= N; i++) {
     const { run, noFocusFloor, lowest } = play(i, ids, species);
     for (const [stage, at] of Object.entries(BALANCE.sanity.thresholds)) if (lowest <= at) agg.reached[stage] = (agg.reached[stage] || 0) + 1;
     if (lowest <= 0) agg.reached.zero = (agg.reached.zero || 0) + 1;
-    agg.turns += run.turn; agg.kills += run.kills;
+    agg.turns += run.turn; agg.kills += run.kills; agg.xp += run.team[0].gained;
     if (noFocusFloor) agg.noFocusBy[noFocusFloor]++;
     if (!run.outcome) agg.stuck++;
     else if (run.outcome === 'cleared') agg.cleared++;
@@ -198,7 +200,7 @@ for (const [who, species] of Object.entries(PARTIES)) for (const [kitName, ids] 
     clear: Math.round(100 * agg.cleared / N) + '%', defeat: Math.round(100 * agg.defeat / N) + '%', escaped: Math.round(100 * agg.escaped / N) + '%', stuck: agg.stuck,
     defeatBy: agg.by, defeatFloor: agg.defeatFloor, outOfFocusOnFloor: agg.noFocusBy,
     sanityReached: Object.fromEntries(['items', 'enemies', 'minimap', 'fog', 'zero'].map((k) => [k, Math.round(100 * (agg.reached[k] || 0) / N) + '%'])),
-    avgTurns: Math.round(agg.turns / N), avgKills: (agg.kills / N).toFixed(1)
+    avgLeadXp: Math.round(agg.xp / N), avgTurns: Math.round(agg.turns / N), avgKills: (agg.kills / N).toFixed(1)
   };
 }
 const report = Object.fromEntries(Object.entries(area).map(([cat, s]) => [cat, { uses: s.uses, enemiesPerUse: (s.targets / s.uses).toFixed(2), usesHittingTwoOrMore: Math.round(100 * s.multi / s.uses) + '%', damagePerUse: (s.damage / s.uses).toFixed(1) }]));

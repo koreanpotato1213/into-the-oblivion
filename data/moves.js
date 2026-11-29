@@ -57,6 +57,7 @@ export const MOVES = Object.freeze(Object.fromEntries(MOVE_LIST.map((m) => [m.id
 export const CATEGORIES = Object.freeze(['single', 'multi', 'surround', 'line', 'room', 'status']);
 export const CATEGORY_ICONS = Object.freeze({ single: '●', multi: '⠿', surround: '✳', line: '➤', room: '▣', status: '◇' });
 
-// The moves a monster knows now (the 4th arrives with levels), in slot order 1-4.
-export const knownMoves = (species) => MOVE_LIST.filter((m) => m.species === species && m.level === 1).map((m) => m.id);
+// The moves a monster knows at a level (the 4th arrives at level 6), in slot order 1-4.
+export const knownMoves = (species, level = 1) => MOVE_LIST.filter((m) => m.species === species && m.level <= level).map((m) => m.id);
+// wild monsters only use the attacks they start with
 export const attackMoves = (species) => knownMoves(species).filter((id) => MOVES[id].category !== 'status');

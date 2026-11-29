@@ -3,7 +3,6 @@
 // The Satchel itself is only ever changed through systems/inventory.js.
 
 import { ITEM_BY_ID } from '../data/items.js';
-import { MOVES } from '../data/moves.js';
 import { DIRS, isFloor, roomIndexAt } from './grid.js';
 import { targetAt, damageEnemy } from './combat.js';
 import { log, emit } from './log.js';
@@ -40,7 +39,7 @@ export function useItem(run, slot, opts = {}) {
     }
     case 'restoreFocus': {
       if (fx.target === 'all') {
-        m.moves.forEach((id) => { m.focus[id] = MOVES[id].maxFocus; });
+        m.moves.forEach((id) => { m.focus[id] = m.maxFocus[id]; });
         consume(run, slot);
         log(run, 'log.focusAll', { itemKey: itemKey(id) });
         emit(run, 'focus');
@@ -48,7 +47,7 @@ export function useItem(run, slot, opts = {}) {
       }
       if (!m.moves.includes(opts.move)) return { ok: false, turn: false, needs: 'move' };
       const before = m.focus[opts.move];
-      m.focus[opts.move] = Math.min(MOVES[opts.move].maxFocus, before + fx.amount);
+      m.focus[opts.move] = Math.min(m.maxFocus[opts.move], before + fx.amount);
       consume(run, slot);
       log(run, 'log.focus', { itemKey: itemKey(id), moveKey: 'move.' + opts.move, n: m.focus[opts.move] - before });
       emit(run, 'focus');

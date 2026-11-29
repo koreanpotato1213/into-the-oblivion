@@ -210,7 +210,7 @@ async function dungeonSteps() {
   eq('the music volume setting changes the music level', G.audio.audioLevels().music < levelNow, true);
   press('ArrowRight'); press('Escape');
   eq('no hunger or seed on the dungeon panel', /hunger|seed/i.test(text('.dpanel')), false);
-  eq('the team panel shows the renamed companion with HP, Sanity and Focus', [all('.member').length, text('.member.active .who'), text('.member.active').includes('HP 52/52'), text('.member.active').includes('Sanity 100'), text('.member.active').includes('Focus 16 · 10 · 6')], [1, '종이', true, true, true]);
+  eq('the team panel shows the renamed companion with HP, Sanity and Focus', [all('.member').length, text('.member.active .who'), text('.member.active').includes('HP 52/52'), text('.member.active').includes('Sanity 100'), text('.member.active').includes('Focus 16 · 10 · 6')], [1, '종이 Lv 1', true, true, true]);
   press('KeyC');
   eq('alone, C says nobody else can come out', [dungeon().run.turn, text('.dlog').includes(T('log.noSwap'))], [0, true]);
 
@@ -381,14 +381,14 @@ async function teamSteps() {
   eq('"send out first" changes the order', G.state.roster.team, [3, 1, 2]);
 
   let run = await enterDungeon();
-  eq('three companions, the chosen one in the light', [all('.member').length, text('.member.active .who'), run.team.map((m) => m.species)], [3, 'Patchmere', ['patchmere', 'dolmoss', 'origale']]);
+  eq('three companions, the chosen one in the light', [all('.member').length, text('.member.active .who'), run.team.map((m) => m.species)], [3, 'Patchmere Lv 1', ['patchmere', 'dolmoss', 'origale']]);
   run.enemies = [];
   press('KeyC');
   eq('C asks who comes out', [text('.menu-panel h2'), all('.swap-cols button').length], [T('swap.title'), 2]);
   press('Backspace');
   eq('Backspace cancels without using a turn', [!!doc.querySelector('.menu-panel'), run.turn, controls().textContent], [false, 0, T('dungeon.controls')]);
   press('KeyC'); press('ArrowDown'); press('Enter');
-  eq('swapping costs one turn and moves the highlight', [run.turn, run.active, text('.member.active .who')], [1, 2, 'Origale']);
+  eq('swapping costs one turn and moves the highlight', [run.turn, run.active, text('.member.active .who')], [1, 2, 'Origale Lv 1']);
   eq('the move bar updates on a swap', [slots()[0].includes('Paper Dart'), slots()[1].includes('Crease Peck')], [true, true]);
 
   // a faint: the next one steps in for free
@@ -758,6 +758,84 @@ async function phaseSevenSteps() {
   eq('visitors leave when you set out', [G.state.visitors, saved().visitors], [[], []]);
 }
 
+async function phaseEightSteps() {
+  const dungeon = () => G.main.scenes.scene;
+  localStorage.removeItem('oblivion.save');
+  await boot();
+  quickStart();
+  const settings = await win.eval("import('/core/settings.js')");
+  settings.updateSettings({ lang: 'en', textSpeed: 'fast' });
+  const yard = () => { G.main.scenes.go('town', { pos: { x: 15, y: 10 } }); press('Enter'); };
+
+  yard();
+  eq('the Kindling Yard opens with Corwen', [text('.menu-panel h2'), !!doc.querySelector('.trainer-head canvas'), all('.menu-panel .list button').length], ['Kindling Yard', true, 2]);
+  click('Team passives');
+  eq('no passive before rank 20, and why', [text('.screen:not(.hidden) .menu-panel').includes('Next choice at rank 20'), all('.screen:not(.hidden) .list button').length], [true, 6]);
+  click('Steady Lantern');
+  eq('claiming is refused', [!!doc.querySelector('.passive-confirm'), text('.screen:not(.hidden) .menu-panel .status')], [false, T('trainer.err.no_choice')]);
+  press('Backspace'); press('Backspace');
+  eq('back to the square', [!!doc.querySelector('.menu-panel'), controls().textContent], [false, T('town.hint')]);
+
+  G.state.board = { ...G.state.board, rank: 20, bestRank: 20 };
+  yard(); click('Team passives'); click('Cartographer');
+  eq('a claim is confirmed first, safe choice focused', [text('.passive-confirm h2'), text('.passive-confirm button.focused')], ['Take Cartographer?', T('passive.no')]);
+  press('Enter');
+  eq('thinking it over claims nothing', G.state.passives, []);
+  click('Cartographer'); press('ArrowDown'); press('Enter');
+  eq('claimed', [G.state.passives, all('.screen:not(.hidden) .list button').filter((b) => b.textContent.includes(T('passive.active'))).length], [['cartographer'], 1]);
+  press('Backspace'); press('Backspace');
+
+  // ---- skill points ----
+  G.state.roster = { ...G.state.roster, members: G.state.roster.members.map((m) => ({ ...m, sp: 2, xp: 180 })) };
+  yard(); click('Skill trees');
+  eq('the tree shows level, points and nine nodes', [text('.tree').includes('Lv 5'), text('.tree').includes('Skill points 2'), all('.tree-node').length], [true, true, 9]);
+  click('Dolmoss'); click('Body');
+  eq('buying a node spends its cost', [G.state.roster.members[0].tree.stats, G.state.roster.members[0].sp, all('.tree-node.owned').length], [1, 1, 1]);
+  click('Moves'); click('Moves');
+  eq('no points left: refused', [G.state.roster.members[0].tree.moves, G.state.roster.members[0].sp, text('.screen:not(.hidden) .menu-panel .status')], [1, 0, T('trainer.err.no_points')]);
+  eq('no raw text keys', rawKeys(), []);
+  press('Backspace'); press('Backspace'); press('Backspace');
+
+  // ---- the dungeon uses the trained numbers; a run gives XP, levels and the 4th move ----
+  G.state.roster.members[0].xp = 245;            // 5 XP short of level 6
+  G.state.story = { act: 1, queue: [] };
+  const board = G.state.board.jobs[0]; Object.assign(board, { type: 'retrieval', keepsake: 'ribbon' }); G.state.job = board.id; G.state.destination = 'blackwater_undercroft';
+  G.main.scenes.go('prep'); click(T('prep.enter'));
+  await waitFor(() => scene() === 'dungeon', 'the dungeon');
+  const run = dungeon().run;
+  run.enemies = []; run.items = []; run.traps = []; run.dark = []; run.openSpots = 0;
+  eq('level, tree bonus and passive come along', [run.team[0].level, run.team[0].maxHp, run.passives, text('.member.active .who'), slots()[0].includes('Pow 11'), slots()[3].includes('Lv 6')], [5, 70 + 4 * 4 + 8, ['cartographer'], 'Dolmoss Lv 5', true, true]);
+  const foe = wild(run, 'sobwing', 1, 0); foe.hp = 1; run.enemies = [foe]; run.player.facing = 'right'; run.map.tiles[run.player.y * run.map.w + run.player.x + 1] = 1;
+  press('Digit1');
+  eq('defeating it earns XP for this run', run.team[0].gained, 10);
+  run.floor = run.cfg.floors; run.targetTaken = true; run.target = null; run.enemies = [];
+  run.map.stairs = { x: run.player.x + 1, y: run.player.y }; press('ArrowRight');
+  const results = text('.results');
+  eq('Results: XP, level 6, the new move and a skill point', [scene(), results.includes('Dolmoss: +10 XP · reached Lv 6!'), results.includes('reached Lv 6'), results.includes('learned Topple'), results.includes('skill points: +1')], ['results', true, true, true, true]);
+  // the busiest Results screen must still fit on the 960x640 stage
+  const resultsFits = () => { const box = doc.querySelector('.panel.results').getBoundingClientRect(), stage = doc.getElementById('stage').getBoundingClientRect(); return box.top >= stage.top - 1 && box.bottom <= stage.bottom + 1; };
+  eq('Results fits on the screen', resultsFits(), true);
+  const state = G.state, real = state.lastResult;
+  state.lastResult = { ...real, requesterJoins: false, newMembers: [{ species: 'fraycoil', how: 'asked' }, { species: 'sobwing', how: 'asked' }], lostRecruits: 0, joined: 2, rankChange: 10, skillPoints: 2, passiveWaiting: true,
+    growth: [0, 1, 2].map(() => ({ species: 'patchmere', name: '', number: 1, xp: 120, level: 7, levelUp: true, learned: ['blanket_roll'] })) };
+  for (const lang of ['en', 'ko']) {
+    settings.updateSettings({ lang });
+    G.main.scenes.go('results');
+    eq('the fullest Results fits too (' + lang + ')', resultsFits(), true);
+  }
+  settings.updateSettings({ lang: 'en' });
+  state.lastResult = real; G.main.scenes.go('results');
+  eq('saved', [saved().roster.members[0].xp, saved().roster.members[0].sp, saved().passives], [255, 1, ['cartographer']]);
+  press('Enter');
+  if (doc.querySelector('.plaza-scene')) press('Backspace');
+  if (doc.querySelector('.join-panel')) press('Enter');
+  G.main.scenes.go('prep'); click(T('prep.enter'));
+  await waitFor(() => scene() === 'dungeon', 'the next run');
+  eq('the 4th move is ready next time', [slots()[3].includes('Topple'), all('.move-slot.locked').length], [true, 0]);
+  press('Digit4');
+  eq('and usable with key 4', dungeon().run.team[0].focus.topple, 5);
+}
+
 try {
   await steps();
   await dungeonSteps();
@@ -766,6 +844,7 @@ try {
   await dungeonThemeSteps();
   await phaseSixSteps();
   await phaseSevenSteps();
+  await phaseEightSteps();
   eq('no script errors in the game', errors, []);
 } catch (e) {
   failN++; lines.push('ERROR ' + e.message + '\n' + (e.stack || ''));

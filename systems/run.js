@@ -28,11 +28,13 @@ export function runRng(baseRng, runIndex) {
 
 // party: the team to take down, first one on the field (see team.js partyFromRoster).
 // A job only counts in its own dungeon.
-export function createRun({ rng, inventory, party, job = null, openSpots = 0, dungeon = DEFAULT_DUNGEON, cfg = dungeonConfig(dungeon) }) {
+export function createRun({ rng, inventory, party, job = null, openSpots = 0, passives = [], dungeon = DEFAULT_DUNGEON, cfg = dungeonConfig(dungeon) }) {
   const run = {
     dungeon, cfg, rng, inventory, job: job && job.dungeon === dungeon ? job : null,
     team: createTeam(party), active: 0,
     openSpots,            // how many new companions your roster can take
+    passives: passives.slice(),            // team passives in effect
+    stairsCharted: false, sleeperUsed: false,   // per floor (Cartographer, Light Sleeper)
     offer: null,          // { species } while a beaten monster asks to join
     recruits: [],         // accepted this run; they join if the run does not fail
     floor: 0, turn: 0, kills: 0,
@@ -65,6 +67,8 @@ export function startFloor(run, n) {
   run.player.y = run.map.start.y;
   run.player.held = 0;
   fear.setupFloor(run, r.fork('fear'));
+  run.stairsCharted = false;
+  run.sleeperUsed = false;
   run.seen = new Uint8Array(run.map.w * run.map.h);
   run.visible = new Uint8Array(run.map.w * run.map.h);
   reveal(run);
@@ -78,14 +82,21 @@ export function reveal(run) {
   const mark = (x, y) => { if (inBounds(map, x, y)) { seen[y * map.w + x] = 1; visible[y * map.w + x] = 1; } };
   // in a dark room (without a Firefly Jar) you only see your close surroundings
   const blind = fear.isBlinded(run);
-  const radius = blind ? run.cfg.events.dark_rooms.sight : 2;
+  const shine = lead(run).buffs.shine;                            // Spot Shine sees farther in the dark
+  const radius = blind ? (shine ? BALANCE.statusMoves.spot_shine.darkSight : run.cfg.events.dark_rooms.sight) : 2;
   for (let y = p.y - radius; y <= p.y + radius; y++) for (let x = p.x - radius; x <= p.x + radius; x++) mark(x, y);
-  if (blind) return;
+  if (blind) { chart(run); return; }
   const ri = roomIndexAt(map, p.x, p.y);
   if (ri >= 0) {
     const r = map.rooms[ri];
     for (let y = r.y - 1; y <= r.y + r.h; y++) for (let x = r.x - 1; x <= r.x + r.w; x++) mark(x, y);
   }
+  chart(run);
+}
+
+// Cartographer: once you have seen the stairs while the minimap was clear, it never forgets them.
+function chart(run) {
+  if (!run.warp && run.passives.includes('cartographer') && run.seen[run.map.stairs.y * run.map.w + run.map.stairs.x]) run.stairsCharted = true;
 }
 
 const onStairs = (run, x, y) => x === run.map.stairs.x && y === run.map.stairs.y;

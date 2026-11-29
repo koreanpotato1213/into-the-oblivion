@@ -10,6 +10,7 @@
 import { BALANCE } from '../data/balance.js';
 import { ITEM_BY_ID } from '../data/items.js';
 import { loseAllOnDefeat } from './inventory.js';
+import { PASSIVE_IDS } from '../data/growth.js';
 import { isValidRoster, upgradeRoster } from './roster.js';
 import { createBoard, isValidBoard, jobById, resolveJob } from './jobs.js';
 import { createStory, isValidStory, storyJob, isUnlocked, unlockedDungeons, STORY_JOB_ID } from './story.js';
@@ -31,6 +32,7 @@ export function snapshot(game, extra = {}) {
     board: game.board,             // the Plea Post (with your rank points)
     story: game.story,             // how far the story is
     visitors: game.visitors,       // companions visiting from Farlamp until your next dungeon
+    passives: game.passives,       // team passives claimed at the Kindling Yard
     presets: game.presets,
     lastRun: game.lastRun,
     runInProgress: false,
@@ -74,6 +76,10 @@ export function parseSave(text) {
   }
   // A run suspended by an older version of the game cannot be rebuilt: drop it without penalty.
   if (d && d.suspend && d.suspend.v !== SUSPEND_VERSION) d = { ...d, suspend: null, runInProgress: false };
+  // saves made before growth: companions start at level 1; your rank so far counts for milestones
+  if (d && d.roster) d = { ...d, roster: upgradeRoster(d.roster) };
+  // (the best rank can never be below the current one: repair it instead of refusing the save)
+  if (d && d.board && !(d.board.bestRank >= d.board.rank)) d = { ...d, board: { ...d.board, bestRank: d.board.rank } };
   if (d && d.roster !== null && !isValidRoster(d.roster)) return null;
   if (d && !isValidBoard(d.board)) return null;
   // saves made before the story: it starts at the beginning
@@ -87,6 +93,7 @@ export function parseSave(text) {
   return {
     ...d,
     job: validJob(d),
+    passives: Array.isArray(d.passives) ? PASSIVE_IDS.filter((id) => d.passives.includes(id)) : [],
     visitors: Array.isArray(d.visitors) && d.roster ? d.visitors.filter((id) => d.roster.departed.some((m) => m.id === id)).slice(0, BALANCE.visitors.max) : [],
     // a run that is still going keeps its dungeon; otherwise only an open one can be chosen
     destination: DUNGEON_BY_ID[d.destination] && (d.runInProgress || isUnlocked(d.story, d.destination)) ? d.destination : unlockedDungeons(d.story).slice(-1)[0],

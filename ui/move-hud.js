@@ -30,10 +30,10 @@ export function moveHud(run, { onUse }) {
         slot.replaceChildren(h('span', { class: 'line1' }, h('b', {}, String(i + 1)), ' ', t('moves.locked', { n: BALANCE.moveRules.learnLevel })));
         return;
       }
-      const move = MOVES[id];
+      const move = { ...MOVES[id], power: MOVES[id].power + (member.powerBonus[id] || 0) };
       slot.replaceChildren(
         h('span', { class: 'line1' }, h('b', {}, String(i + 1)), h('span', { class: 'icon cat-' + move.category, title: t('cat.' + move.category) }, CATEGORY_ICONS[move.category]), h('span', { class: 'mname' }, t('move.' + id))),
-        h('span', { class: 'line2' }, h('span', {}, t('cat.' + move.category) + ' · ' + powerText(move)), h('span', { class: 'focus-count mono' }, `${member.focus[id]}/${move.maxFocus}`)));
+        h('span', { class: 'line2' }, h('span', {}, t('cat.' + move.category) + ' · ' + powerText(move)), h('span', { class: 'focus-count mono' }, `${member.focus[id]}/${member.maxFocus[id]}`)));
     });
   };
 

@@ -8,6 +8,7 @@
 import { BALANCE } from '../data/balance.js';
 import { SPECIES_BY_ID, STARTER_IDS } from '../data/species.js';
 import { validateName } from './names.js';
+import { newGrowth, isValidGrowth, skillPointsFor, buyNode } from './growth.js';
 
 const T = BALANCE.team;
 const fail = (reason) => ({ ok: false, reason });
@@ -15,11 +16,13 @@ const done = (roster) => ({ ok: true, roster });
 const emptyLineups = () => Array(T.maxLineups).fill(null);
 
 // Fills in fields that older saves do not have.
-export const upgradeRoster = (r) => (r ? { ...r, departed: r.departed || [], lineups: r.lineups || emptyLineups() } : r);
+export const upgradeRoster = (r) => (r && Array.isArray(r.members)
+  ? { ...r, departed: r.departed || [], lineups: r.lineups || emptyLineups(), members: r.members.map((m) => (m && m.tree ? m : { ...m, ...newGrowth() })) }
+  : r);
 
 export function createRoster(species) {
   if (!STARTER_IDS.includes(species)) throw new Error('not a starter: ' + species);
-  return { members: [{ id: 1, species, name: '' }], team: [1], starterId: 1, nextId: 2, jobsDone: 0, pendingJoin: [], departed: [], lineups: emptyLineups() };
+  return { members: [{ id: 1, species, name: '', ...newGrowth() }], team: [1], starterId: 1, nextId: 2, jobsDone: 0, pendingJoin: [], departed: [], lineups: emptyLineups() };
 }
 
 export const memberById = (roster, id) => roster.members.find((m) => m.id === id) || null;
@@ -79,7 +82,7 @@ export const openSpots = (roster) => Math.max(0, T.rosterMax - roster.members.le
 export function addRecruit(roster, species) {
   if (!SPECIES_BY_ID[species]) return fail('unknown_member');
   if (openSpots(roster) <= 0) return fail('roster_full');
-  const member = { id: roster.nextId, species, name: '' };
+  const member = { id: roster.nextId, species, name: '', ...newGrowth() };
   return { ok: true, id: member.id, roster: { ...roster, members: [...roster.members, member], nextId: roster.nextId + 1 } };
 }
 
@@ -89,7 +92,7 @@ export function release(roster, id) {
   if (!member) return fail('unknown_member');
   if (id === roster.starterId) return fail('protected');
   if (inTeam(roster, id) && roster.team.length <= 1) return fail('team_min');
-  const departed = [...roster.departed, { ...member }].slice(-BALANCE.recruit.rememberDeparted);
+  const departed = [...roster.departed, { id: member.id, species: member.species, name: member.name }].slice(-BALANCE.recruit.rememberDeparted);
   const without = (ids) => ids.filter((x) => x !== id);
   return done({
     ...roster,
@@ -121,18 +124,25 @@ export function recordJobSuccess(roster) {
   const chosen = memberById(r, r.starterId).species;
   const species = STARTER_IDS.filter((s) => s !== chosen)[turn];
   if (!species || r.members.length >= T.rosterMax) return { roster: r, joined: null };
-  const member = { id: r.nextId, species, name: '' };
+  const member = { id: r.nextId, species, name: '', ...newGrowth() };
   r = { ...r, members: [...r.members, member], nextId: r.nextId + 1, pendingJoin: [...r.pendingJoin, member.id] };
   if (r.team.length < T.size) r = { ...r, team: [...r.team, member.id] };
   return { roster: r, joined: member.id };
 }
+// After a run: XP is kept whatever happened; a success gives skill points to everyone who went.
+export function applyRunGrowth(roster, team, success, floors) {
+  const points = success ? skillPointsFor(floors) : 0;
+  const gained = new Map(team.map((m) => [m.memberId, m.gained]));
+  return { ...roster, members: roster.members.map((m) => (gained.has(m.id) ? { ...m, xp: m.xp + gained.get(m.id), sp: m.sp + points } : m)) };
+}
+
 export const clearPendingJoin = (roster, id) => ({ ...roster, pendingJoin: roster.pendingJoin.filter((x) => x !== id) });
 
 export function isValidRoster(r) {
   if (!r || !Array.isArray(r.members) || !Array.isArray(r.team) || !Array.isArray(r.pendingJoin)) return false;
   const ids = r.members.map((m) => m && m.id);
   return r.members.length >= 1 && r.members.length <= T.rosterMax
-    && r.members.every((m) => m && Number.isInteger(m.id) && SPECIES_BY_ID[m.species] && typeof m.name === 'string' && validateName(m.name, T.nameMax).ok)
+    && r.members.every((m) => m && Number.isInteger(m.id) && SPECIES_BY_ID[m.species] && typeof m.name === 'string' && validateName(m.name, T.nameMax).ok && isValidGrowth(m))
     && new Set(ids).size === ids.length
     && r.team.length >= 1 && r.team.length <= T.size && new Set(r.team).size === r.team.length && r.team.every((id) => ids.includes(id))
     && ids.includes(r.starterId) && Number.isInteger(r.nextId) && r.nextId > Math.max(...ids)
@@ -140,4 +150,12 @@ export function isValidRoster(r) {
     && Array.isArray(r.departed) && r.departed.length <= BALANCE.recruit.rememberDeparted && r.departed.every((m) => m && SPECIES_BY_ID[m.species])
     && Array.isArray(r.lineups) && r.lineups.length === T.maxLineups
     && r.lineups.every((l) => l === null || (Array.isArray(l) && l.length >= 1 && l.length <= T.size && new Set(l).size === l.length && l.every((id) => ids.includes(id))));
+}
+// Spend skill points on a companion's tree.
+export function trainMember(roster, id, branch) {
+  const member = memberById(roster, id);
+  if (!member) return fail('unknown_member');
+  const bought = buyNode(member, branch);
+  if (!bought.ok) return bought;
+  return done({ ...roster, members: roster.members.map((m) => (m.id === id ? bought.member : m)) });
 }

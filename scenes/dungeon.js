@@ -23,7 +23,8 @@ import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
 import { recordJobSuccess } from '../systems/roster.js';
 import { drawFoeShape } from '../ui/foe-shape.js';
 import { openRecruitMenu } from '../ui/recruit-menu.js';
-import { addRecruit, openSpots } from '../systems/roster.js';
+import { addRecruit, openSpots, applyRunGrowth, memberById } from '../systems/roster.js';
+import { statsFor, skillPointsFor, choicesLeft } from '../systems/growth.js';
 import { resolveJob } from '../systems/jobs.js';
 import { completeAct, rollVisitors, ACTS } from '../systems/story.js';
 import { DUNGEON_BY_ID } from '../data/dungeons.js';
@@ -31,7 +32,7 @@ import { drawTile } from '../ui/tileset.js';
 import { inDarkRoom } from '../systems/fear.js';
 import { moveHud } from '../ui/move-hud.js';
 import { previewTiles, targetAt } from '../systems/combat.js';
-import { affects } from '../systems/mind.js';
+import { troubles } from '../systems/mind.js';
 import { cameraFor } from '../ui/camera.js';
 import { drawMinimap } from '../ui/minimap.js';
 import { glitchEpisode, fogText, drawFogEdges } from '../ui/mind-fog.js';
@@ -116,7 +117,7 @@ export const dungeonScene = {
       state.visitors = [];   // visitors from Farlamp leave when you set out
       run = createRun({
         rng: runRng(new Rng(state.seed), state.runCount), inventory: state.inventory, party: partyFromRoster(state.roster),
-        job: acceptedJob(), dungeon: state.destination, openSpots: openSpots(state.roster)
+        job: acceptedJob(), dungeon: state.destination, openSpots: openSpots(state.roster), passives: state.passives
       });
       persist({ runInProgress: true });
     }
@@ -179,7 +180,14 @@ export const dungeonScene = {
       const success = out.result.outcome === 'cleared' && !!run.job;
       const failure = out.result.outcome === 'defeat' && !!run.job;
 
-      let roster = state.roster, joined = null;
+      // XP is kept whatever happened; a successful run also gives skill points
+      const grown = applyRunGrowth(state.roster, run.team, success, run.cfg.floors);
+      const growth = run.team.map((m) => {
+        const before = memberById(state.roster, m.memberId), after = memberById(grown, m.memberId);
+        const was = statsFor(before.species, before), now = statsFor(after.species, after);
+        return { species: m.species, name: m.name, number: m.number, xp: m.gained, level: now.level, levelUp: now.level > was.level, learned: now.moves.filter((id) => !was.moves.includes(id)) };
+      });
+      let roster = grown, joined = null;
       if (success) {
         const r = recordJobSuccess(roster);   // after the 1st and 2nd job another starter joins
         roster = r.roster;
@@ -207,7 +215,8 @@ export const dungeonScene = {
 
       state.lastResult = {
         ...out.result, dungeon: run.dungeon, hadJob: !!run.job, job: run.job, joined, newMembers,
-        lostRecruits: out.result.outcome === 'defeat' ? run.recruits.length : 0, rankChange: resolved.rankChange
+        lostRecruits: out.result.outcome === 'defeat' ? run.recruits.length : 0, rankChange: resolved.rankChange,
+        growth, skillPoints: success ? skillPointsFor(run.cfg.floors) : 0, passiveWaiting: choicesLeft(state.board.bestRank, state.passives) > 0
       };
       persist();   // the run is over: clears "run in progress" before anything else is shown
       if (failure) ctx.scenes.go('taken', { job: run.job, next: 'results' });
@@ -320,7 +329,7 @@ export const dungeonScene = {
     this.drawMap(g);
     g.restore();
 
-    const foggy = affects(lead(run).sanity, 'fog');
+    const foggy = troubles(lead(run), 'fog');
     if (foggy) drawFogEdges(g, VIEW_W, VIEW_H);
     drawMinimap(g, run, VIEW_W - 10, 10);
     this.updateFog(now, foggy);
