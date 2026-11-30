@@ -10,7 +10,8 @@ import { BALANCE } from '../data/balance.js';
 import { ITEMS, ITEM_BY_ID } from '../data/items.js';
 import { createBoard, createJob, resolveJob, rewardFor, isValidBoard } from '../systems/jobs.js';
 import { KEEPSAKES } from '../data/jobs.js';
-import { addRecruit, release, openSpots, reservedSpots, saveLineup, useLineup, upgradeRoster } from '../systems/roster.js';
+import { addRecruit, release, owns, recruitableSpecies, companionsOut, saveLineup, useLineup, upgradeRoster } from '../systems/roster.js';
+import { AT_HOME } from '../data/story.js';
 import { TAKEN, takenScene, SCENES, STORY_JOBS, PLEAS, THANKS, VISITS, CAST } from '../data/story.js';
 import { createStory, completeAct, dequeueScene, storyJob, unlockedDungeons, isFinished, isValidStory, rollVisitors } from '../systems/story.js';
 import { acceptedJobOf } from '../systems/save.js';
@@ -292,9 +293,9 @@ test('dungeon: no hunger; turns, Focus and no free attack', () => {
   eq([near.player.facing, near.turn], ['up', turn], 'turning in place is free');
 });
 
-test('moves: 36 moves, the approved categories, and power x max Focus keeps to one budget', () => {
+test('moves: 60 moves, the approved categories, and power x max Focus keeps to one budget', () => {
   const rules = BALANCE.moveRules;
-  eq(MOVE_LIST.length, 36);
+  eq(MOVE_LIST.length, 60);
   ok(MOVE_LIST.every((m) => CATEGORIES.includes(m.category) && m.maxFocus > 0 && m.types.length === 0), 'shape');
   for (const m of MOVE_LIST.filter((x) => x.category !== 'status')) {
     const power = m.category === 'multi' ? m.power * rules.multiAverage : m.power;
@@ -504,7 +505,7 @@ function randomAction(rng) {
 
 test('suspend save: a restored run behaves exactly like the original (30 runs, incl. later floors)', () => {
   for (let n = 0; n < 30; n++) {
-    const original = createRun({ rng: runRng(new Rng('suspend-' + n), 1), inventory: inventory({ satchel: ['mending_paste', 'keen_drop', 'ember_knot', 'nodding_powder', 'sling_pebble'] }), party: TRIO(), job: BOARD.jobs[n % 3], dungeon: BOARD.jobs[n % 3].dungeon, openSpots: 5 });
+    const original = createRun({ rng: runRng(new Rng('suspend-' + n), 1), inventory: inventory({ satchel: ['mending_paste', 'keen_drop', 'ember_knot', 'nodding_powder', 'sling_pebble'] }), party: TRIO(), job: BOARD.jobs[n % 3], dungeon: BOARD.jobs[n % 3].dungeon, recruitable: [...NATIVE_IDS] });
     if (n % 2) original.team.forEach((m) => { m.sanity = 35; });
     const rng = new Rng('actions-' + n);
     for (let i = 0; i < 40 && !original.outcome; i++) act(original, randomAction(rng));
@@ -520,7 +521,7 @@ test('suspend save: a restored run behaves exactly like the original (30 runs, i
 });
 
 test('suspend save: damaged data is rejected', () => {
-  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 7 }, { v: 7, team: [] }]) {
+  for (const bad of [null, {}, { v: 1 }, { v: 2 }, { v: 8 }, { v: 8, team: [] }]) {
     let threw = false;
     try { deserializeRun(bad, { cfgFor: dungeonConfig }); } catch (e) { threw = true; }
     ok(threw, 'should throw for ' + JSON.stringify(bad));
@@ -554,7 +555,7 @@ test('save: run in progress without a suspend save counts as a failed run; suspe
   const lost = applyLostRun(entered);
   eq([filled(lost.save.inventory).length, lost.save.inventory.wallet, lost.save.inventory.bank, lost.save.inventory.storage, lost.lost, loadPlan(lost.save)],
     [0, 0, 50, { mending_paste: 2 }, { items: ['keen_drop'], money: 210, failedJob: null, rankChange: 0 }, 'town']);
-  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 7 } })));
+  const suspended = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 8 } })));
   const stale = parseSave(JSON.stringify(snapshot(game(), { runInProgress: true, suspend: { v: 2 } })));
   eq([stale.suspend, stale.runInProgress, loadPlan(stale)], [null, false, 'town'], 'a run suspended by an older version is dropped without penalty');
   eq(loadPlan(suspended), 'resume');
@@ -614,15 +615,15 @@ test('sounds: every effect is short and well formed', () => {
 // ======================================================= companions
 test('species: three starters and six natives, numbers from balance.js, no types yet', () => {
   eq(STARTER_IDS, ['dolmoss', 'origale', 'patchmere']);
-  eq(SPECIES.map((s) => s.hp), [70, 52, 62, 50, 42, 60, 48, 66, 54]);
+  eq(SPECIES.map((s) => s.hp), [70, 52, 62, 50, 42, 60, 48, 66, 54, 64, 58, 46, 56, 44, 52]);
   ok(SPECIES.every((s) => s.types.length === 0), 'types');
-  eq(NATIVE_IDS.length, 6);
+  eq(NATIVE_IDS.length, 12);
 });
 
 const ALL_SPRITES = () => ({ ...SPRITES, 'keeper:down': KEEPER.down, 'keeper:up': KEEPER.up, 'keeper:right': KEEPER.right });
 
 test('sprites: everyone has pixel art at the size DESIGN.md gives', () => {
-  const small = ['murkglim', 'sobwing', 'smearling', 'fraycoil', 'unstrung'];
+  const small = ['murkglim', 'sobwing', 'smearling', 'fraycoil', 'valvesnail', 'quillbur', 'waxwick', 'stubbin', 'unstrung'];
   const needed = [...SPECIES.map((s) => s.id), ...FORGOTTEN.map((x) => x.id), ...Object.keys(CAST)];
   eq(needed.filter((id) => !SPRITES[id]), [], 'missing');
   for (const [id, sp] of Object.entries(ALL_SPRITES())) eq(sp.rows.length, small.includes(id) ? 16 : 24, id);
@@ -692,9 +693,9 @@ test('roster: team of 1 to 3, who goes first, and renaming rules', () => {
   r = removeFromTeam(r, 2).roster; r = removeFromTeam(r, 3).roster;
   eq([r.team, removeFromTeam(r, 1).reason, removeFromTeam(r, 3).reason], [[1], 'team_min', 'not_in_team']);
   eq(makeLead(r, 3).roster.team, [3, 1], 'make first also puts it in the team');
-  const four = { ...fullRoster(), members: [...fullRoster().members, { id: 4, species: 'origale', name: '' }], nextId: 5 };
+  const four = { ...fullRoster(), members: [...fullRoster().members, { id: 4, species: 'sobwing', name: '' }], nextId: 5 };
   eq([addToTeam(four, 4).reason, makeLead(four, 4).reason], ['team_full', 'team_full']);
-  eq([copyNumber(four, 2), copyNumber(four, 4)], [1, 2]);
+  eq([copyNumber(four, 2), copyNumber(four, 4)], [1, 1]);
   eq([labelFor({ name: '', number: 2 }, 'Origale'), labelFor({ name: '', number: 1 }, 'Origale'), labelFor({ name: 'Kite', number: 1 }, 'Origale')], ['Origale 2', 'Origale', 'Kite']);
   eq(rename(r, 1, '  돌돌 ').roster.members[0].name, '돌돌');
   eq(rename(rename(r, 1, 'Rocky').roster, 1, '').roster.members[0].name, '', 'empty brings the species name back');
@@ -903,7 +904,8 @@ test('UI fog: false readings are short and spaced out', () => {
 // ======================================================= the three dungeons
 test('dungeons: fixed identity, approved floors, pools, traps and fear events', () => {
   eq(DUNGEONS.map((d) => [d.name.en, d.floors]), [['Blackwater Undercroft', 3], ['The Mutterstacks', 4], ['Gloaming Carnival', 5]]);
-  eq(DUNGEONS.map((d) => Object.keys(d.enemyWeights[1])), [['murkglim', 'sobwing'], ['folioworm', 'smearling'], ['clatterkey', 'fraycoil']]);
+  eq(DUNGEONS.map((d) => Object.keys(d.enemyWeights[1])), [['murkglim', 'sobwing', 'pipetoad', 'valvesnail'], ['folioworm', 'smearling', 'quillbur', 'waxwick'], ['clatterkey', 'fraycoil', 'tatterkite', 'stubbin']]);
+  eq(DUNGEONS.flatMap((d) => Object.keys(d.enemyWeights[1])).sort(), NATIVE_IDS.slice().sort(), 'every native lives somewhere, once');
   eq(DUNGEONS.map((d) => Object.keys(d.events)), [['dark_rooms', 'fear_traps'], ['whispers'], ['horror_enemies', 'fear_traps']]);
   for (const key of ['tileset', 'music']) eq(new Set(DUNGEONS.map((d) => d[key])).size, 3, key);
   eq(new Set(DUNGEONS.map((d) => JSON.stringify(d.palette))).size, 3, 'palettes');
@@ -936,7 +938,7 @@ test('dungeons: 120 floors each are valid, with their own monsters, traps and ev
       eq(new Set(tiles).size, tiles.length, d.id + ': nothing shares a tile');
       ok((run.target !== null) === (run.floor === d.floors), d.id + ' target on the last floor');
     }
-    eq(seen.size, 2, d.id + ' both natives appear');
+    eq(seen.size, 4, d.id + ' all four natives appear');
   }
 });
 
@@ -1083,7 +1085,7 @@ test('save: an abandoned run in the job dungeon fails the job and costs rank', (
 function askRate(setup, kills = 4000) {
   let asked = 0;
   const run = quiet([], 'ask', { party: SOLO });
-  run.openSpots = 10;
+  run.recruitable = [...NATIVE_IDS];
   for (let i = 0; i < kills; i++) {
     const e = enemy(run, 'sobwing', 5, 0, 1);
     if (setup) setup(run, e);
@@ -1098,9 +1100,9 @@ test('recruiting: about 5% of beaten wild monsters ask; never the Forgotten, nev
   const rate = askRate();
   ok(Math.abs(rate - BALANCE.recruit.recruitChanceDefeat) < 0.015, 'rate ' + rate);
   eq(askRate((run, e) => { e.horror = true; }, 800), 0, 'the Forgotten');
-  eq(askRate((run) => { run.openSpots = 0; }, 800), 0, 'no room');
-  eq(askRate((run) => { run.recruits = Array(10).fill('sobwing'); }, 800), 0, 'room already promised');
-  const run = arena(); run.openSpots = 10; lead(run).sanity = 50;
+  eq(askRate((run) => { run.recruitable = NATIVE_IDS.filter((s) => s !== 'sobwing'); }, 800), 0, 'you already have one');
+  eq(askRate((run) => { run.recruits = ['sobwing']; }, 800), 0, 'one already said yes this trip');
+  const run = arena(); run.recruitable = [...NATIVE_IDS]; lead(run).sanity = 50;
   const fake = createWild('p1', 'sobwing', run.player.x + 1, run.player.y, C); run.phantoms.enemies.push(fake);
   for (let i = 0; i < 100; i++) { if (!run.phantoms.enemies.length) run.phantoms.enemies.push({ ...fake }); lead(run).focus.pebble_jab = 9; lead(run).sanity = 50; act(run, { type: 'skill', index: 0 }); }
   eq(run.offer, null, 'illusions never ask');
@@ -1124,9 +1126,11 @@ test('recruiting: accepted monsters come home unless the run is a defeat', () =>
 });
 
 test('rescue: the requester joins about 15% of the time INSTEAD of the reward; retrievals never', () => {
-  const finish = (type, i, openSpotsLeft = 5) => {
-    const run = quiet(); run.openSpots = openSpotsLeft; run.outcome = 'cleared';
+  const finish = (type, i, mine = false, promised = false) => {
+    const run = quiet(); run.outcome = 'cleared';
     run.job = { ...JOB_IN('blackwater_undercroft'), type, keepsake: type === 'rescue' ? null : 'ribbon' };
+    run.recruitable = mine ? [] : [...NATIVE_IDS];
+    run.recruits = promised ? [run.job.requester] : [];
     return applyOutcome(run, new Rng('rescue-' + i));
   };
   let joined = 0;
@@ -1136,28 +1140,66 @@ test('rescue: the requester joins about 15% of the time INSTEAD of the reward; r
     else ok(o.result.reward !== null && o.inventory.wallet === 500, 'normal reward');
   }
   ok(Math.abs(joined / 4000 - BALANCE.recruit.recruitChanceRescue) < 0.02, 'rate ' + joined / 4000);
-  for (let i = 0; i < 300; i++) { eq(finish('retrieval', i).result.requesterJoins, false); eq(finish('rescue', i, 0).result.requesterJoins, false, 'full roster: normal reward'); }
+  for (let i = 0; i < 300; i++) { eq(finish('retrieval', i).result.requesterJoins, false); eq(finish('rescue', i, true).result.requesterJoins, false, 'you have that kind: normal reward'); eq(finish('rescue', i, false, true).result.requesterJoins, false, 'already coming'); }
 });
 
-// ======================================================= roster: room, release, line-ups
-const withRecruits = (n) => { let r = fullRoster(); for (let i = 0; i < n; i++) r = addRecruit(r, 'sobwing').roster; return r; };
+// ======================================================= one of each species, release, line-ups
+const withRecruit = (r = fullRoster(), species = 'sobwing') => addRecruit(r, species).roster;
 
-test('roster: limit 36 with spots kept for the two starters still to come', () => {
+test('collection: one of each species; only dungeon species you lack can be recruited', () => {
   let r = createRoster('origale');
-  eq([reservedSpots(r), openSpots(r)], [2, 33]);
-  for (let i = 0; i < 33; i++) r = addRecruit(r, 'fraycoil').roster;
-  eq([r.members.length, openSpots(r), addRecruit(r, 'fraycoil').reason, r.team], [34, 0, 'roster_full', [1]]);
+  eq(recruitableSpecies(r), NATIVE_IDS);
+  for (const species of NATIVE_IDS) { r = addRecruit(r, species).roster; eq(addRecruit(r, species).reason, 'owned', species); }
+  eq([r.members.length, recruitableSpecies(r), r.team, owns(r, 'fraycoil'), owns(r, 'dolmoss')], [1 + NATIVE_IDS.length, [], [1], true, false]);
+  eq([addRecruit(r, 'dolmoss').reason, addRecruit(r, 'nope').reason], ['not_recruitable', 'unknown_member']);
   r = recordJobSuccess(recordJobSuccess(r).roster).roster;
-  eq([r.members.length, reservedSpots(r), isValidRoster(r)], [36, 0, true]);
+  eq([r.members.length, new Set(r.members.map((m) => m.species)).size, isValidRoster(r)], [SPECIES.length, SPECIES.length, true]);
+  ok(r.members.every((m) => m.name === ''), 'no names asked');
+  ok(!isValidRoster({ ...r, members: [...r.members, { ...r.members[1], id: 99 }], nextId: 100 }), 'two of a kind is not a valid roster');
 });
 
-test('roster: copies are numbered; recruits keep their species name', () => {
-  const r = withRecruits(3);
-  eq(r.members.slice(3).map((m) => [m.name, copyNumber(r, m.id)]), [['', 1], ['', 2], ['', 3]]);
+test('collection: after releasing one, another of its kind can join and the first stays in Farlamp', () => {
+  let r = withRecruit();
+  const first = r.members[r.members.length - 1].id;
+  r = release(rename(r, first, 'Drip').roster, first).roster;
+  ok(recruitableSpecies(r).includes('sobwing'), 'can be recruited again');
+  r = addRecruit(r, 'sobwing').roster;
+  const again = r.members[r.members.length - 1];
+  eq([again.name, again.xp, again.id !== first, r.departed.map((m) => m.name)], ['', 0, true, ['Drip']]);
 });
 
+test('older saves with copies: the strongest of each kind stays, the rest move to Farlamp', () => {
+  const grown = (id, species, xp, name = '') => ({ id, species, name, ...newGrowth(), xp });
+  const old = { members: [grown(1, 'dolmoss', 0), grown(2, 'sobwing', 40), grown(3, 'sobwing', 200, 'Big'), grown(4, 'sobwing', 10), grown(5, 'fraycoil', 0), grown(6, 'fraycoil', 0), grown(7, 'dolmoss', 900)],
+    team: [2, 6, 7], starterId: 1, nextId: 8, jobsDone: 2, pendingJoin: [4], departed: [], lineups: [[2, 4], [3, 1], null] };
+  const r = upgradeRoster(old);
+  eq(r.members.map((m) => m.id), [1, 3, 6], 'starter kept; most XP; then the one in the team');
+  eq([r.team, r.pendingJoin, r.lineups, r.departed.map((m) => m.id), isValidRoster(r)], [[6], [], [null, [3, 1], null], [2, 4, 5, 7], true]);
+  eq(old.members.length, 7, 'input untouched');
+  const lonely = upgradeRoster({ ...old, team: [2] });
+  eq(lonely.team, [1], 'never an empty team');
+  const clean = fullRoster();
+  eq(upgradeRoster(clean), clean);
+});
+
+test('the square: up to 4 of your companions, a different pick after each trip, the same after a reload', () => {
+  let r = { ...fullRoster(), pendingJoin: [] };    // their join scenes have played
+  eq(companionsOut(r, 'sq', 1).sort(), [1, 2, 3], 'fewer than 4: everyone');
+  for (const species of NATIVE_IDS) r = addRecruit(r, species).roster;
+  const seen = new Set(), picks = new Set();
+  for (let run = 0; run < 200; run++) {
+    const out = companionsOut(r, 'sq', run);
+    ok(out.length === BALANCE.team.shownInSquare && new Set(out).size === out.length && out.every((id) => memberById(r, id)), 'four of yours');
+    eq(out, companionsOut(r, 'sq', run), 'stable');
+    out.forEach((id) => seen.add(id)); picks.add(out.slice().sort().join());
+  }
+  eq(seen.size, r.members.length, 'everyone gets a turn, starters included');
+  ok(picks.size > 50, 'it really changes');
+  const waiting = { ...fullRoster(), pendingJoin: [2] };
+  eq(companionsOut(waiting, 'sq', 1).sort(), [1, 3], 'not before their join scene');
+});
 test('release: your first companion is protected; others leave for Farlamp and are remembered', () => {
-  let r = withRecruits(1);
+  let r = withRecruit();
   eq(release(r, r.starterId).reason, 'protected');
   r = saveLineup(r, 0).roster;
   const after = release(r, 2).roster;
@@ -1203,7 +1245,7 @@ test('balance: only the Mutterstacks has gentler wild monsters', () => {
 
 // ======================================================= the story
 test('story: every line exists in both languages, from a known speaker, with known placeholders', () => {
-  const all = [...Object.values(SCENES).flat(), ...Object.values(PLEAS).flatMap((x) => [x.rescue, x.retrieval]), ...Object.values(THANKS), ...Object.values(VISITS).flat()];
+  const all = [...Object.values(SCENES).flat(), ...Object.values(PLEAS).flatMap((x) => [x.rescue, x.retrieval]), ...Object.values(THANKS), ...Object.values(VISITS).flat(), ...Object.values(AT_HOME).flat()];
   ok(all.length > 80, 'lines ' + all.length);
   for (const l of all) {
     ok(l.en && /[가-힣]/.test(l.ko), 'both languages: ' + l.en);
@@ -1213,6 +1255,7 @@ test('story: every line exists in both languages, from a known speaker, with kno
   }
   ok(NATIVE_IDS.every((id) => PLEAS[id].rescue && PLEAS[id].retrieval && THANKS[id]), 'every native can ask and thank');
   ok(SPECIES.every((s) => VISITS[s.id] && VISITS[s.id].length >= 2), 'every species has its own visiting lines');
+  ok(SPECIES.every((s) => AT_HOME[s.id] && AT_HOME[s.id].length >= 2), 'and its own lines at home');
   eq(new Set(Object.values(VISITS).flat().map((l) => l.en)).size, Object.values(VISITS).flat().length, 'no shared lines');
   ok(SCENES.opening[SCENES.opening.length - 1].en.includes('What should I call you?'), 'the opening ends with the question');
   ok(SCENES.opening.every((l) => !l.en.includes('{name}')), 'the opening cannot use the name yet');
@@ -1235,7 +1278,7 @@ test('story job: counts in its dungeon, pays like a normal job, never recruits; 
   const job = storyJob(createStory());
   const run = enterDungeon(job.dungeon, 'story', job);
   eq(run.job.story, true);
-  run.openSpots = 5; run.outcome = 'cleared';
+  run.recruitable = [...NATIVE_IDS]; run.outcome = 'cleared';
   const o = applyOutcome(run, { chance: () => true });
   eq([o.result.requesterJoins, o.result.reward], [false, rewardFor(job)]);
   const r = resolveJob(BOARD, 'tests', job, 'success');
@@ -1345,7 +1388,7 @@ test('skill tree: every node changes what it says', () => {
   eq(lead(run).hp, 40 - Math.max(1, Math.round(SAN.zeroHpLoss * 0.5)));
 });
 
-test('signatures: all nine do what DESIGN.md says', () => {
+test('signatures: all fifteen do what DESIGN.md says', () => {
   eq(SIGNATURE_SPECIES, SPECIES.map((s) => s.id));
   const sig = { xp: MAXXP, moves: 3 };
   // Dolmoss: Tumbledown stuns
@@ -1373,7 +1416,7 @@ test('signatures: all nine do what DESIGN.md says', () => {
   // Smearling: Smudge hits sleepers harder
   run = ring('smearling', { moves: 3 }); e = sturdy(run, 'sobwing', 1, 0); skill(run, 'smudge'); const awake = 500 - e.hp;
   e.hp = 500; e.sleep = 3; skill(run, 'smudge');
-  eq(500 - e.hp - awake, BALANCE.signatures.smudgeBonus);
+  eq(500 - e.hp - awake, BALANCE.signatures.sleeperBonus);
   // Clatterkey: Wind Up costs no turn
   run = ring('clatterkey', sig); const t0 = run.turn; skill(run, 'wind_up');
   eq(run.turn, t0);
@@ -1382,9 +1425,34 @@ test('signatures: all nine do what DESIGN.md says', () => {
   eq(e.x - run.player.x, 2);
 });
 
+test('new natives: their signatures reuse the same upgrades and really apply', () => {
+  const sig = { xp: MAXXP, moves: 3 };
+  // Pipetoad: Pipe Spout passes through the first
+  let run = ring('pipetoad', sig); let a = sturdy(run, 'clatterkey', 1, 0), b = sturdy(run, 'clatterkey', 3, 0);
+  skill(run, 'pipe_spout'); eq([a.hp < 500, b.hp < 500], [true, true]);
+  // Valvesnail: Seal Tight lasts twice as long
+  for (const [tree, turns] of [[0, 4], [3, 8]]) { run = ring('valvesnail', { moves: tree }); skill(run, 'seal_tight'); eq([lead(run).buffs.guard.turns, lead(run).buffs.guard.amount], [turns, 4]); }
+  // Quillbur: Bristle stuns
+  run = ring('quillbur', sig); let e = sturdy(run, 'smearling', 1, 0); const hp = lead(run).hp; skill(run, 'bristle'); eq(lead(run).hp, hp, 'stunned');
+  // Waxwick: Wax Dab hits sleepers harder
+  run = ring('waxwick', { moves: 3 }); e = sturdy(run, 'sobwing', 1, 0); skill(run, 'wax_dab'); const awake = 500 - e.hp; e.hp = 500; e.sleep = 3; skill(run, 'wax_dab');
+  eq(500 - e.hp - awake, BALANCE.signatures.sleeperBonus);
+  // Tatterkite: Tail Snap pulls the target closer
+  run = ring('tatterkite', sig); e = sturdy(run, 'clatterkey', 3, 0); e.sleep = 9; skill(run, 'tail_snap'); eq(e.x - run.player.x, 2);
+  // Stubbin and Pipetoad: calming the team; only Stubbin's signature gives the bench the full amount
+  for (const [species, move, tree, want] of [['stubbin', 'encore', 0, [60, 56]], ['stubbin', 'encore', 3, [60, 60]], ['pipetoad', 'echo_croak', 3, [60, 55]]]) {
+    run = quiet([], 'calm', { party: [{ memberId: 1, species, tree: { moves: tree, stats: 0, mind: 0 } }, { memberId: 2, species: 'dolmoss' }] });
+    run.team.forEach((m) => { m.sanity = 50; }); skill(run, move);
+    eq(run.team.map((m) => m.sanity), want, species + ' ' + tree);
+  }
+  for (const [species, move, stat, amount] of [['quillbur', 'fresh_ink', 'power', 3], ['waxwick', 'harden', 'guard', 3], ['tatterkite', 'catch_wind', 'power', 4]]) {
+    run = ring(species); const before = statOf(lead(run), stat); skill(run, move); eq(statOf(lead(run), stat) - before, amount, species);
+  }
+});
+
 test('4th moves: stuns, sleep and weakening', () => {
   const hit = (species, move) => { const run = ring(species, { xp: MAXXP }); const e = sturdy(run, 'smearling', 1, 0); const before = lead(run).hp; skill(run, move); return { run, e, took: before - lead(run).hp }; };
-  for (const [species, move] of [['patchmere', 'blanket_roll'], ['folioworm', 'binding_coil'], ['fraycoil', 'tangle']]) eq(hit(species, move).took, 0, move + ' stuns');
+  for (const [species, move] of [['patchmere', 'blanket_roll'], ['folioworm', 'binding_coil'], ['fraycoil', 'tangle'], ['waxwick', 'seal_stamp']]) eq(hit(species, move).took, 0, move + ' stuns');
   const blot = hit('smearling', 'blot_out');
   eq([blot.e.weak.amount, blot.took > 0], [2, true]);
   for (let i = 0; i < 6; i++) { lead(blot.run).hp = 99; act(blot.run, { type: 'wait' }); }
@@ -1429,7 +1497,7 @@ test('passives: all six work', () => {
   const frights = (id) => { const run = withP(id); const out = []; for (let i = 0; i < 2; i++) { lead(run).sanity = 100; lead(run).dread = 0; run.traps = [{ x: 1, y: 1, type: 'fear_trap', spent: false }]; springTrap(run, 1, 1); out.push(100 - lead(run).sanity); } return out; };
   eq([frights(null), frights('light_sleeper')], [[18, 18], [9, 18]]);
   // Kind Words
-  const asks = (id) => { let n = 0; const run = withP(id, 'kind', {}); run.openSpots = 10; for (let i = 0; i < 4000; i++) { damageEnemy(run, enemy(run, 'sobwing', 5, 0, 1), 999); if (run.offer) { n++; run.offer = null; } run.log.length = 0; run.events.length = 0; } return n / 4000; };
+  const asks = (id) => { let n = 0; const run = withP(id, 'kind', {}); run.recruitable = [...NATIVE_IDS]; for (let i = 0; i < 4000; i++) { damageEnemy(run, enemy(run, 'sobwing', 5, 0, 1), 999); if (run.offer) { n++; run.offer = null; } run.log.length = 0; run.events.length = 0; } return n / 4000; };
   ok(Math.abs(asks(null) - 0.05) < 0.015 && Math.abs(asks('kind_words') - 0.10) < 0.018, 'kind words');
   // Cartographer
   const map = (id) => { const run = createRun({ rng: runRng(new Rng('map'), 1), inventory: inv.createInventory(), party: SOLO, passives: id ? [id] : [] }); const s = run.map.stairs; Object.assign(run.player, { x: s.x, y: s.y }); reveal(run); lead(run).sanity = 30; updateHallucinations(run); const view = minimapView(run); return view.stairs.x - run.warp.shift[view.stairs.y] === s.x && view.stairs.y === s.y; };

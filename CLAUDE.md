@@ -19,7 +19,8 @@ hunger. The plaza is 2.5D, dungeons are a 2D top-down grid, all pixel art. **Mon
 - The player **names themselves**. Party members are **renamed only at base** (the Lantern House). **No rename prompt when a monster joins.**
 - Terms: PP is **Focus** (ko: **집중력**). Bag/Toolbox is **Satchel** (ko: **봇짐**).
 - Approved English names: starters Dolmoss/고임돌, Origale/접바람, Patchmere/조각이불; monsters Murkglim, Sobwing, Folioworm,
-  Smearling, Clatterkey, Fraycoil; horror enemies the Forgotten (the Smiling Steward, the Unstrung; **not recruitable**); dungeons
+  Smearling, Clatterkey, Fraycoil, Pipetoad/관두꺼비, Valvesnail/밸브달팽이, Quillbur/깃펜밤송이, Waxwick/봉랍방울, Tatterkite/누더기연,
+  Stubbin/표딱지; horror enemies the Forgotten (the Smiling Steward, the Unstrung; **not recruitable**); dungeons
   Blackwater Undercroft, the Mutterstacks, Gloaming Carnival; places Waylight Square, the Lantern House, the Keeping House, Wick and
   Twine, the Plea Post, the Kindling Yard, the Threshold; all new item names in `DESIGN.md`. **Keep these English names unchanged.**
 - **All Korean names in `DESIGN.md` section 14 are approved** (2026-11-30), including 새살 고약, 귀환의 실, 올풀림뱀 and the new town Farlamp / 먼등 마을.
@@ -27,8 +28,10 @@ hunger. The plaza is 2.5D, dungeons are a 2D top-down grid, all pixel art. **Mon
 
 ## Phase 0 review decisions (approved 2026-11-30; details in `DESIGN.md`)
 - The Keeper is not a unit in dungeons. The Lantern House is the player's **base**; Waylight Square is the plaza.
-- **Duplicates allowed**; copies may share a team; unnamed copies are auto-numbered. **Roster limit 36**; release at the Lantern
-  House with confirmation (chosen starter protected). Full roster: nobody asks to join.
+- **One monster of each species** (changed after Phase 9, D-115; replaces duplicates and the 36 limit). Dungeon crawler **and**
+  creature collector. **Up to 4 of your companions walk around Waylight Square**, a random pick after each trip; all are listed
+  in the Lantern House. Release needs confirmation (chosen starter protected); a released dungeon species can join again.
+  There are **15 species** (3 starters, 4 natives per dungeon). New monster names always need the user's approval first.
 - **Released members** move to Farlamp (not back into dungeons). **Visitors:** three separate 20% rolls on each return (max 3),
   roaming anywhere in Waylight Square, leaving at the next dungeon; cannot rejoin; species-specific lines; the 36 most recent
   departed are remembered. **Releasing is built in Phase 6, visits and talk in Phase 7.**

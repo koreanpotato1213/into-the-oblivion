@@ -252,7 +252,12 @@ export function drawPlaza(g, scene, time) {
   label(g, t('town.home'), (h.x + h.w / 2) * TW, (h.y + h.h) * TD - 8);
   for (const c of TOWN.counters) label(g, t(c.labelKey), (c.x + c.w / 2) * TW, (c.y + c.h) * TD - 100);
   for (const n of TOWN.npcs) { const f = footOf(n.x, n.y); label(g, pick(CAST[n.id]), f.x, f.y - 50, '#ffd9a0', SMALL); }
-  for (const v of scene.visitors || []) { const f = footOf(v.x, v.y); label(g, memberLabel(v), f.x, f.y - 50, '#c9d6ff', SMALL); }
+  // your companions in warm white; visitors from Farlamp say so, in blue
+  for (const v of scene.visitors || []) {
+    const f = footOf(v.x, v.y);
+    const away = v.kind === 'visitor';
+    label(g, away ? t('town.fromFarlamp', { name: memberLabel(v) }) : memberLabel(v), f.x, f.y - 50, away ? '#a9c4ff' : '#f4ecd8', SMALL);
+  }
   g.restore();
   return cam;
 }

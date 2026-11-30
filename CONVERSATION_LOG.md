@@ -1,5 +1,13 @@
 # CONVERSATION LOG: Pack & Delve (RTDX_AI_Portfolio)
 
+> ## Current state (2026-11-30): read this first
+> **Into The Oblivion.** Phases 0-9, the final test pass, and the collection update (one monster per species, 4 companions in the
+> square, 15 species; D-115 to D-120) are all committed and pushed to the private repository. The user kept the Mutterstacks at wild
+> x0.35 and the join chance at 5% (act 2 simulates easy; collecting is slow). Next: the user plays through `PLAYTHROUGH.md`; fix what
+> they report. Package `into-the-oblivion.zip` only when asked.
+> Rules: `CLAUDE.md`. Design: `DESIGN.md`. Decisions: `DECISIONS.md`.
+> **Everything below down to section 10 describes the old A/B prototype and is history.**
+
 > **PIVOT (2026-11-30):** the project is now **"Into The Oblivion"**, a real game. Sections 1-9 below describe the old
 > "Pack & Delve" A/B prototype. For current rules read `CLAUDE.md`, the design in `DESIGN.md`, and section 10 at the bottom.
 
@@ -230,3 +238,7 @@ a script that builds the itch.io zip; telemetry timestamps.
   (`ui/motion.js`), townsfolk with lines. Rules 104/104, screens 232/232, audio 37/37, feedback 31/31, text 12/12.
   **Waiting for "go"**: then commit "Phase 9: ...", push, rebuild `/dist` (still Phase 8), and do the final step: all tests,
   fixes, full playthrough checklist. Package `into-the-oblivion.zip` only when asked.
+- **Phase 9 approved** ("go"): committed `f8d5e6f`, pushed, `/dist` rebuilt and checked. Final pass done (D-113, D-114).
+- **Collection change (D-115, D-116):** one of each species, 4 companions in the square, old copies merged, suspend version 8.
+  Rules 106/106, screens 237/237, stress test clean. Proposed 6 new species (2 per dungeon). Waiting for the user.
+- **Six more monsters built (D-117 to D-119).** Rules 107/107, screens 242/242. Waiting for the user: commit, and the library setting.

@@ -23,7 +23,7 @@ import { createMotion } from '../ui/motion.js';
 import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
 import { recordJobSuccess } from '../systems/roster.js';
 import { openRecruitMenu } from '../ui/recruit-menu.js';
-import { addRecruit, openSpots, applyRunGrowth, memberById } from '../systems/roster.js';
+import { addRecruit, recruitableSpecies, applyRunGrowth, memberById } from '../systems/roster.js';
 import { statsFor, skillPointsFor, choicesLeft } from '../systems/growth.js';
 import { resolveJob } from '../systems/jobs.js';
 import { completeAct, rollVisitors, ACTS } from '../systems/story.js';
@@ -117,7 +117,7 @@ export const dungeonScene = {
       state.visitors = [];   // visitors from Farlamp leave when you set out
       run = createRun({
         rng: runRng(new Rng(state.seed), state.runCount), inventory: state.inventory, party: partyFromRoster(state.roster),
-        job: acceptedJob(), dungeon: state.destination, openSpots: openSpots(state.roster), passives: state.passives
+        job: acceptedJob(), dungeon: state.destination, recruitable: recruitableSpecies(state.roster), passives: state.passives
       });
       persist({ runInProgress: true });
     }

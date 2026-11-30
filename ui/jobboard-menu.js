@@ -9,7 +9,7 @@ import { ZoneMenu, createShell, column } from './zonemenu.js';
 import { DUNGEON_BY_ID } from '../data/dungeons.js';
 import { PLEAS, STORY_JOBS } from '../data/story.js';
 import { rewardFor } from '../systems/jobs.js';
-import { openSpots } from '../systems/roster.js';
+import { owns } from '../systems/roster.js';
 import { storyJob, isUnlocked } from '../systems/story.js';
 import { REWARD_ITEM } from '../data/jobs.js';
 import { portrait } from './portrait.js';
@@ -46,7 +46,7 @@ export function openJobBoardMenu(ctx, onClose) {
       : [place,
         h('p', { class: 'plea' }, '“' + fillLine(PLEAS[j.requester][j.type], { requester: j.requester, keepsake: j.keepsake }) + '”'),
         h('p', { class: 'note' }, t('job.about.' + j.type, { who })), pay,
-        j.type === 'rescue' && openSpots(state.roster) > 0 ? h('p', { class: 'note' }, t('job.mayJoin', { who })) : null,
+        j.type === 'rescue' ? h('p', { class: 'note' }, t(owns(state.roster, j.requester) ? 'job.haveKind' : 'job.mayJoin', { who })) : null,
         h('p', { class: 'note' }, t('job.risk'))];
     detail.replaceChildren(portrait(j.story ? 'maud' : j.requester, 72), h('div', {}, ...words.filter(Boolean)));
   };

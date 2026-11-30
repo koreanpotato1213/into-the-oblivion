@@ -39,12 +39,18 @@ export const BALANCE = {
     folioworm:  { hp: 60, power: 3, guard: 3, nerve: 15 },
     smearling:  { hp: 48, power: 5, guard: 1, nerve: 5 },
     clatterkey: { hp: 66, power: 4, guard: 4, nerve: 20 },
-    fraycoil:   { hp: 54, power: 6, guard: 1, nerve: 10 }
+    fraycoil:   { hp: 54, power: 6, guard: 1, nerve: 10 },
+    pipetoad:   { hp: 64, power: 3, guard: 3, nerve: 15 },
+    valvesnail: { hp: 58, power: 3, guard: 4, nerve: 20 },
+    quillbur:   { hp: 46, power: 5, guard: 1, nerve: 10 },
+    waxwick:    { hp: 56, power: 4, guard: 2, nerve: 15 },
+    tatterkite: { hp: 44, power: 5, guard: 0, nerve: 10 },
+    stubbin:    { hp: 52, power: 4, guard: 2, nerve: 15 }
   },
 
   team: {
     size: 3,                  // companions on a team (one on the field, the rest on the bench)
-    rosterMax: 36,            // all companions you can keep
+    shownInSquare: 4,         // how many of your companions walk around the square at once
     nameMax: 10,              // a companion's name (empty = its species name)
     joinAfterJobs: [1, 2],    // the other two starters join after these successful jobs
     maxLineups: 3,            // saved team line-ups at the Lantern House
@@ -111,6 +117,36 @@ export const BALANCE = {
     streamer_whip: { power: 9, maxFocus: 16 },
     carousel_spin: { power: 12, maxFocus: 12 },
     tangle: { power: 18, maxFocus: 8 },
+    // pipetoad
+    pipe_spout: { power: 9, maxFocus: 16 },
+    heavy_flop: { power: 12, maxFocus: 12 },
+    echo_croak: { maxFocus: 4 },
+    flood_burst: { power: 9, maxFocus: 16 },
+    // valvesnail
+    shell_knock: { power: 12, maxFocus: 12 },
+    rust_spray: { power: 8, maxFocus: 18 },
+    seal_tight: { maxFocus: 5 },
+    pressure_release: { power: 18, maxFocus: 8 },
+    // quillbur
+    quill_jab: { power: 4, maxFocus: 10 },
+    bristle: { power: 9, maxFocus: 16 },
+    fresh_ink: { maxFocus: 6 },
+    quill_volley: { power: 12, maxFocus: 12 },
+    // waxwick
+    wax_dab: { power: 16, maxFocus: 9 },
+    hot_drip: { power: 9, maxFocus: 16 },
+    harden: { maxFocus: 5 },
+    seal_stamp: { power: 18, maxFocus: 8 },
+    // tatterkite
+    tail_snap: { power: 12, maxFocus: 12 },
+    gust: { power: 8, maxFocus: 18 },
+    catch_wind: { maxFocus: 6 },
+    nosedive: { power: 24, maxFocus: 6 },
+    // stubbin
+    ticket_flurry: { power: 3, maxFocus: 14 },
+    paper_cut: { power: 9, maxFocus: 16 },
+    encore: { maxFocus: 4 },
+    confetti_burst: { power: 12, maxFocus: 12 },
   },
 
   // What the status moves of your starters do
@@ -121,7 +157,13 @@ export const BALANCE = {
     spot_shine: { darkSight: 3, turns: 15 },   // how far you see in dark rooms
     rinse: { sanitySelf: 20 },
     hush: { turns: 10 },                      // whispers do nothing
-    wind_up: { multiplier: 2 }                // the next damaging move
+    wind_up: { multiplier: 2 },               // the next damaging move
+    echo_croak: { sanitySelf: 10, sanityBench: 5 },
+    seal_tight: { guard: 4, turns: 4 },
+    fresh_ink: { power: 3, turns: 5 },
+    harden: { guard: 3, turns: 5 },
+    catch_wind: { power: 4, turns: 3 },
+    encore: { sanitySelf: 10, sanityBench: 6 }
   },
 
   // Sanity: the one on the field slowly loses it; low Sanity makes the dungeon lie to you.
@@ -191,11 +233,12 @@ export const BALANCE = {
     blanket_roll: { stun: 1 },
     binding_coil: { stun: 1 },
     tangle: { stun: 1 },
-    blot_out: { weaken: 2, turns: 5 }
+    blot_out: { weaken: 2, turns: 5 },
+    seal_stamp: { stun: 1 }
   },
 
   // Signature upgrades (the third node of the Moves branch) that need a number
-  signatures: { smudgeBonus: 4, spotShineTurns: 30 },
+  signatures: { sleeperBonus: 4, spotShineTurns: 30, sealTightMult: 2 },
 
   // Pixel art animation and the 2.5D square
   pixelArt: {
@@ -238,7 +281,7 @@ export const BALANCE = {
   dungeons: {
     blackwater_undercroft: {
       floors: 3,
-      enemyWeights: { 1: { murkglim: 5, sobwing: 5 } },
+      enemyWeights: { 1: { murkglim: 5, sobwing: 5, pipetoad: 5, valvesnail: 5 } },
       lootWeights: {
         firefly_jar: 10, mending_paste: 14, sling_pebble: 12, hearth_brew: 7, keen_drop: 6, keen_flask: 2,
         ember_knot: 2, home_thread: 4, flashpowder_twist: 4, nodding_powder: 3, faded_crownpiece: 5, starglass_shard: 1
@@ -252,7 +295,7 @@ export const BALANCE = {
     mutterstacks: {
       floors: 4,
       wild: { hpMult: 0.35, damageMult: 0.35 },   // gentler here: you usually arrive with two companions
-      enemyWeights: { 1: { folioworm: 5, smearling: 5 } },
+      enemyWeights: { 1: { folioworm: 5, smearling: 5, quillbur: 5, waxwick: 5 } },
       lootWeights: {
         keen_drop: 14, keen_flask: 6, wax_stopples: 10, hearth_brew: 7, mending_paste: 8, ember_knot: 2,
         home_thread: 4, flashpowder_twist: 4, nodding_powder: 5, sling_pebble: 6, faded_crownpiece: 5, starglass_shard: 2
@@ -262,7 +305,7 @@ export const BALANCE = {
     },
     gloaming_carnival: {
       floors: 5,
-      enemyWeights: { 1: { clatterkey: 5, fraycoil: 5 } },
+      enemyWeights: { 1: { clatterkey: 5, fraycoil: 5, tatterkite: 5, stubbin: 5 } },
       lootWeights: {
         mending_paste: 14, ember_knot: 7, steadfast_pin: 9, flashpowder_twist: 11, hearth_brew: 7, keepsake_locket: 3,
         keen_drop: 6, keen_flask: 3, home_thread: 4, nodding_powder: 4, sling_pebble: 5, faded_crownpiece: 5, starglass_shard: 3

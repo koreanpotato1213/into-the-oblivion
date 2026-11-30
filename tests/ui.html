@@ -175,6 +175,7 @@ async function steps() {
   eq('Backspace closes the counter', [!!doc.querySelector('.menu-panel'), controls().textContent], [false, T('town.hint')]);
 
   G.main.scenes.go('town');
+  G.main.scenes.scene.visitors.list.length = 0;
   press('ArrowRight', 6); press('ArrowUp', 10); press('ArrowRight');
   eq('walking reaches the Threshold', text('.town-prompt'), 'Enter: The Threshold');
   press('Enter');
@@ -554,7 +555,7 @@ async function phaseSixSteps() {
   // ---- a beaten monster asks to join ----
   let run = await enter(null);
   const kill = wild(run, 'sobwing', 1, 0); kill.hp = 1;
-  run.enemies = [kill]; run.openSpots = 5; run.player.facing = 'right';
+  run.enemies = [kill]; run.recruitable = ['sobwing']; run.player.facing = 'right';
   run.map.tiles[run.player.y * run.map.w + run.player.x + 1] = 1;
   const realFork = run.rng.fork.bind(run.rng);
   run.rng.fork = (name) => (name.startsWith('recruit-') ? { chance: () => true } : realFork(name));   // force the 5% roll
@@ -661,7 +662,7 @@ async function phaseSevenSteps() {
     G.main.scenes.go('prep'); click(T('prep.enter'));
     await waitFor(() => scene() === 'dungeon', 'the story dungeon');
     const run = dungeon().run;
-    run.enemies = []; run.items = []; run.traps = []; run.dark = []; run.openSpots = 0;
+    run.enemies = []; run.items = []; run.traps = []; run.dark = []; run.recruitable = [];
     if (win_) {
       run.floor = run.cfg.floors; run.targetTaken = true; run.target = null;
       const x = run.player.x + 1, y = run.player.y;
@@ -734,15 +735,17 @@ async function phaseSevenSteps() {
   G.state.visitors = [id];
   G.main.scenes.go('town', { pos: { x: 2, y: 12 } });
   const town = G.main.scenes.scene;
-  const v = town.visitors.list[0];
+  const guests = () => G.main.scenes.scene.visitors.list.filter((x) => x.kind === 'visitor');
+  const v = guests()[0];
   const spots = await win.eval("import('/ui/visitors.js')");
-  eq('a visitor is in the square, away from places and your rug', [town.visitors.list.length, spots.visitorSpot(v.x, v.y)], [1, true]);
+  eq('a visitor is in the square, away from places and your rug', [guests().length, spots.visitorSpot(v.x, v.y)], [1, true]);
   let blocked = 0;
   for (let i = 0; i < 400; i++) { town.visitors.wander({ x: 0, y: 0 }); if (!spots.visitorSpot(v.x, v.y)) blocked++; }
   eq('it strolls, but never to a place or your rug', blocked, 0);
   // an open spot far from every place, so only the visitor is in reach (spots are otherwise random)
   G.main.scenes.go('town', { pos: { x: 5, y: 9 } });
-  const again = G.main.scenes.scene.visitors.list[0];
+  const again = guests()[0];
+  G.main.scenes.scene.visitors.list.splice(0, Infinity, again);   // only the visitor in reach
   Object.assign(again, { x: 7, y: 9 });
   press('ArrowRight');   // one step to (6, 9), right beside it
   eq('you can talk to it by the name you gave it', text('.town-prompt'), 'Enter: talk to Dewdrop');
@@ -751,7 +754,63 @@ async function phaseSevenSteps() {
   eq('it speaks about Farlamp, with a portrait', [text('.dialogue-name'), text('.dialogue-text').includes('Farlamp') || text('.dialogue-text').length > 20, !!doc.querySelector('.dialogue-face canvas')], ['Dewdrop', true, true]);
   press('Enter');
   eq('then you are back in the square', [!!doc.querySelector('.dialogue'), controls().textContent], [false, T('town.hint')]);
-  eq('it cannot rejoin', G.state.roster.members.some((m) => m.id === id), false);
+  eq('that one cannot rejoin', G.state.roster.members.some((m) => m.id === id), false);
+
+  // ---- your own companions in the square ----
+  const rr = await win.eval("import('/systems/roster.js')");
+  let big = G.state.roster;
+  for (const species of ['murkglim', 'sobwing', 'folioworm', 'smearling', 'clatterkey', 'fraycoil', 'pipetoad', 'valvesnail', 'quillbur', 'waxwick', 'tatterkite', 'stubbin']) { const added = rr.addRecruit(big, species); if (added.ok) big = added.roster; }
+  G.state.roster = big; G.state.visitors = [];
+  const out4 = () => G.main.scenes.scene.visitors.list.filter((x) => x.kind === 'companion');
+  const trips = new Set();
+  for (let i = 0; i < 12; i++) {
+    G.state.runCount++;
+    G.main.scenes.go('town');
+    const here = out4();
+    if (here.length !== 4 || !here.every((x) => spots.visitorSpot(x.x, x.y)) || new Set(here.map((x) => x.x + ',' + x.y)).size !== 4) eq('four companions on free tiles', here.map((x) => [x.species, x.x, x.y]), 4);
+    trips.add(here.map((x) => x.species).sort().join());
+  }
+  eq('four of your companions are out, and the pick changes between trips', [out4().length, trips.size > 3], [4, true]);
+  const same = out4().map((x) => x.species + x.x + ',' + x.y).join();
+  G.main.scenes.go('town');
+  eq('the same four until your next trip', out4().map((x) => x.species + x.x + ',' + x.y).join(), same);
+  const friend = out4()[0];
+  G.main.scenes.go('town', { pos: { x: 5, y: 9 } });
+  const buddy = out4().find((x) => x.memberId === friend.memberId);
+  G.main.scenes.scene.visitors.list.splice(0, Infinity, buddy);
+  Object.assign(buddy, { x: 7, y: 9 });
+  press('ArrowRight');
+  eq('you can talk to your own companion', text('.town-prompt').startsWith('Enter: talk to '), true);
+  press('Enter'); press('Enter');
+  const heardAtHome = text('.dialogue-text');
+  const story = await win.eval("import('/data/story.js')");
+  eq('it speaks as one of yours, not as a Farlamp visitor', [story.AT_HOME[buddy.species].some((l) => heardAtHome.startsWith(l.en.split('{')[0].slice(0, 12))), !!doc.querySelector('.dialogue-face canvas')], [true, true]);
+  press('Backspace');
+  // the Lantern House still shows everyone
+  G.main.scenes.go('town'); press('Enter');
+  eq('the Lantern House lists every companion with the collection count', [all('.menu-panel .list button').length >= big.members.length, text('.menu-panel').includes(`Kinds ${big.members.length}/15`)], [true, true]);
+  press('Backspace');
+  // a nearly full collection still fits: the roster list and the skill-tree list
+  const fits = () => { const box = doc.querySelector('.screen:not(.hidden) .menu-panel').getBoundingClientRect(), st = doc.getElementById('stage').getBoundingClientRect(); return box.top >= st.top - 1 && box.bottom <= st.bottom + 1; };
+  const added2 = await win.eval("import('/systems/roster.js')");
+  let all15 = added2.recordJobSuccess(added2.recordJobSuccess(G.state.roster).roster).roster;
+  all15 = { ...all15, pendingJoin: [] };
+  G.state.roster = all15;
+  for (const lang of ['en', 'ko']) {
+    settings.updateSettings({ lang });
+    G.main.scenes.go('town'); G.main.scenes.scene.visitors.list.length = 0; press('Enter');
+    eq('all kinds: the Lantern House fits on screen (' + lang + ')', [G.state.roster.members.length, fits()], [15, true]);
+    press('Backspace');
+    G.main.scenes.go('town', { pos: { x: 15, y: 10 } }); press('Enter'); all('.menu-panel .list button')[0].click();
+    eq('all kinds: skill trees fit on screen (' + lang + ')', fits(), true);
+    press('Backspace'); press('Backspace');
+  }
+  settings.updateSettings({ lang: 'en' });
+  G.main.scenes.go('town');
+  eq('every dungeon monster has a portrait, job lines and plaza lines', await win.eval(`(async () => {
+    const { portrait } = await import('/ui/portrait.js'); const { AT_HOME, VISITS, PLEAS, THANKS } = await import('/data/story.js'); const { NATIVE_IDS } = await import('/data/species.js');
+    return [NATIVE_IDS.length, NATIVE_IDS.filter((id) => !(portrait(id, 96).width > 0 && AT_HOME[id] && VISITS[id] && PLEAS[id] && THANKS[id]))];
+  })()`), [12, []]);
   eq('no raw text keys', rawKeys(), []);
   G.main.scenes.go('prep'); click(T('prep.enter'));
   await waitFor(() => scene() === 'dungeon', 'setting out');
@@ -803,7 +862,7 @@ async function phaseEightSteps() {
   G.main.scenes.go('prep'); click(T('prep.enter'));
   await waitFor(() => scene() === 'dungeon', 'the dungeon');
   const run = dungeon().run;
-  run.enemies = []; run.items = []; run.traps = []; run.dark = []; run.openSpots = 0;
+  run.enemies = []; run.items = []; run.traps = []; run.dark = []; run.recruitable = [];
   eq('level, tree bonus and passive come along', [run.team[0].level, run.team[0].maxHp, run.passives, text('.member.active .who'), slots()[0].includes('Pow 11'), slots()[3].includes('Lv 6')], [5, 70 + 4 * 4 + 8, ['cartographer'], 'Dolmoss Lv 5', true, true]);
   const foe = wild(run, 'sobwing', 1, 0); foe.hp = 1; run.enemies = [foe]; run.player.facing = 'right'; run.map.tiles[run.player.y * run.map.w + run.player.x + 1] = 1;
   press('Digit1');
@@ -847,6 +906,7 @@ async function phaseNineSteps() {
 
   G.main.scenes.go('town', { pos: { x: 2, y: 12 } });
   await waitFor(() => town().camera, 'a drawn square');
+  town().visitors.list.length = 0;
   const start = { ...town().camera };
   press('ArrowRight');
   eq('the Keeper turns, then walks (with step frames) to the next tile', [town().facing, town().keeperNow(win.performance.now()).walking, town().player.x], ['right', true, 3]);
@@ -883,7 +943,7 @@ async function phaseNineSteps() {
     const ids = [...Object.keys(SPRITES), 'keeper:down', 'keeper:up', 'keeper:right'];
     for (const id of ids) for (const walking of [false, true]) for (let t = 0; t < 2000; t += 90) drawSprite(g, id, 0, 0, 2, false, frameAt(t, { walking }));
     return ids.length;
-  })()`), 20);
+  })()`), 26);
   settings.updateSettings({ reduceDistortion: true });
   const still = await win.eval("import('/ui/sprite.js')");
   eq('reduce distortion keeps idle figures still (steps still show)', [[0, 600, 1200].map((t) => still.frameAt(t).index), still.frameAt(95, { walking: true }).index], [[0, 0, 0], 1]);

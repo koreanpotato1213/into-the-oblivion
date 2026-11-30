@@ -133,15 +133,14 @@ the first job must be fair for a single monster; the balance simulation will che
 - Typed names are shown exactly as typed in both languages. Korean dialogue will choose the right particle (을/를, 이/가, 은/는)
   from the name's last letter, and use a neutral wording when that cannot be worked out (for example an English name).
 
-**Roster, duplicates and releasing (approved).**
-- **Duplicates are allowed.** Any recruitable monster can ask to join and every successful rescue gets the 15% roll, even for a
-  species you own. Each copy has its own internal ID, name, level and skill tree. Two of one species may be on the same team.
-- **Unnamed copies are numbered automatically:** "Sobwing", "Sobwing 2", "Sobwing 3". Renaming at home replaces the numbered name.
-  No prompt ever appears on joining.
-- **Roster limit 36** (`balance.js`). When it is full, nobody asks to join and rescues give the normal reward. Spots for the two
-  other starters stay reserved until they join.
-- **Releasing** is done at the Lantern House, always with a confirmation. Your chosen starter cannot be released. (Phase 6.)
-
+**Collection, one of each species (changed by the user after Phase 9; replaces duplicates and the roster limit, D-115).**
+- The game is a **dungeon crawler and creature collector**. You keep **at most one monster of each species**.
+- A wild monster asks to join, or a rescued requester may stay, only if you do not have its species (and have not already said
+  yes to one on this trip). Otherwise a rescue pays the normal reward.
+- **In the square:** up to **4 of your companions** walk around Waylight Square, a random pick that changes after each trip. All of
+  them can be seen in the Lantern House, which counts the species you have collected.
+- **Releasing** is done at the Lantern House, always with a confirmation. Your chosen starter cannot be released. After releasing a
+  dungeon species, another of that kind can join later. Starter species do not live in dungeons, so a released one is not replaced.
 **Visitors (approved; built in Phase 7).**
 - Each time you return from a dungeon there are **three separate 20% rolls**; each success brings a different released member
   (at most 3 at once). All visitors leave when you next enter a dungeon. Chance and limit are in `balance.js`.
@@ -258,7 +257,7 @@ Each species and each move has a `types` field that stays **empty** for now. No 
 | 3 | Lullaby Hum / 자장가 | Status | - | 4 | Sanity +15 to itself, +8 to benched | start |
 | 4 | Blanket Roll / 이불 구르기 | Surround | 12 | 12 | enemies hit sleep 1 turn | Lv 6 |
 
-## 4. Dungeon natives (2 per dungeon; these are the enemies you can recruit)
+## 4. Dungeon natives (4 per dungeon; these are the enemies you can recruit)
 
 ### 4.1 Murkglim / 물밑반디 (Blackwater Undercroft)
 - **Look:** a pale, eyeless cave newt with a broad flat head, frilled gills and a row of softly glowing spots down its back.
@@ -334,6 +333,19 @@ Each species and each move has a `types` field that stays **empty** for now. No 
 | 2 | Streamer Whip / 장식끈 휘두르기 | Line | 9 | 16 | | start |
 | 3 | Carousel Spin / 회전목마 돌기 | Surround | 12 | 12 | | start |
 | 4 | Tangle / 휘감기 | Single | 18 | 8 | target stunned 1 turn | Lv 6 |
+
+### 4.7 Six more natives (approved after Phase 9, D-117)
+Four natives now live in each dungeon. The names and ideas were approved by the user; looks, numbers and moves below follow the
+rules of this document. All numbers live in `data/balance.js`.
+
+| Species (en / ko) | Dungeon | Look | HP / Power / Guard / Nerve | Moves (3 from the start, 4th at Lv 6) | Signature |
+|---|---|---|---|---|---|
+| Pipetoad / 관두꺼비 | Undercroft | squat toad wearing a rusty drainpipe (24x24) | 64 / 3 / 3 / 15 | Pipe Spout (Line 9), Heavy Flop (Surround 12), Echo Croak (calms the team), Flood Burst (Room 9) | Pipe Spout passes through |
+| Valvesnail / 밸브달팽이 | Undercroft | snail with a brass valve wheel for a shell (16x16) | 58 / 3 / 4 / 20 | Shell Knock (Single 12), Rust Spray (Surround 8), Seal Tight (Guard +4, 4 turns), Pressure Release (Line 18) | Seal Tight lasts twice as long |
+| Quillbur / 깃펜밤송이 | Mutterstacks | prickly ball of old quill pens (16x16) | 46 / 5 / 1 / 10 | Quill Jab (Multi-hit 4), Bristle (Surround 9), Fresh Ink (Power +3, 5 turns), Quill Volley (Line 12) | Bristle also stuns |
+| Waxwick / 봉랍방울 | Mutterstacks | drip of sealing wax with a brass seal (16x16) | 56 / 4 / 2 / 15 | Wax Dab (Single 16), Hot Drip (Line 9), Harden (Guard +3, 5 turns), Seal Stamp (Single 18, stuns) | Wax Dab +4 on sleepers |
+| Tatterkite / 누더기연 | Carnival | torn kite with a face and a string of bows (24x24) | 44 / 5 / 0 / 10 | Tail Snap (Line 12), Gust (Room 8), Catch Wind (Power +4, 3 turns), Nosedive (Single 24) | Tail Snap pulls closer |
+| Stubbin / 표딱지 | Carnival | walking stack of torn tickets (16x16) | 52 / 4 / 2 / 15 | Ticket Flurry (Multi-hit 3), Paper Cut (Single 9), Encore (calms the team), Confetti Burst (Surround 12) | Encore: full for the bench |
 
 ## 5. [PROPOSAL] The Forgotten / 잊힌 것들 (2 extra enemies, never recruitable)
 
@@ -506,9 +518,9 @@ X no longer means "wait". Esc always opens the options menu, so menus close with
 | # | Topic | Your decision |
 |---|---|---|
 | D1 | Keeper in dungeons | not a unit; only the active monster is on the grid |
-| D3 | Duplicates | allowed |
-| D3-1 | Roster | limit **36**; release at the Lantern House with confirmation; chosen starter protected; released members move to Farlamp and may visit |
-| D3-2 / D3-3 | Copies | may share a team; numbered automatically while unnamed |
+| D3 | Duplicates | ~~allowed~~ **one of each species** (D-115) |
+| D3-1 | Roster | ~~limit 36~~ one per species; release at the Lantern House with confirmation; chosen starter protected; released members move to Farlamp and may visit |
+| D3-2 / D3-3 | Copies | ~~may share a team; numbered~~ no copies (D-115) |
 | V1-V4 | Visitors | cannot rejoin; 20% chance, up to 3 at once, roaming; species-specific lines; release in Phase 6, visits in Phase 7 |
 | V5 / V6 | Visitors | three separate 20% rolls per return, leaving at your next dungeon; roam anywhere in Waylight Square |
 | D4 | Leaving mid-run | suspend save; any other exit is a failed run |
@@ -542,6 +554,12 @@ The English names stay as they are. All Korean names below were approved in the 
 | Monster | Smearling | 먹얼룩 |
 | Monster | Clatterkey | 태엽북 |
 | Monster | Fraycoil | 올풀림뱀 |
+| Monster | Pipetoad | 관두꺼비 |
+| Monster | Valvesnail | 밸브달팽이 |
+| Monster | Quillbur | 깃펜밤송이 |
+| Monster | Waxwick | 봉랍방울 |
+| Monster | Tatterkite | 누더기연 |
+| Monster | Stubbin | 표딱지 |
 | Horror group | the Forgotten | 잊힌 것들 |
 | Horror enemy | the Smiling Steward | 웃는 안내원 |
 | Horror enemy | the Unstrung | 줄 끊긴 인형 |

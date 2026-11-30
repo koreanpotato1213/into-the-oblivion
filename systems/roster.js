@@ -1,4 +1,5 @@
 // The companions you keep and the team you take down. Pure: every change returns a new roster.
+// You keep AT MOST ONE of each species (creature collecting).
 //
 // roster = { members: [{ id, species, name }], team: [memberId...] (first = starts on the field),
 //            starterId, nextId, jobsDone, pendingJoin: [memberId...] (join scene not shown yet),
@@ -6,7 +7,8 @@
 //            lineups: [null | [memberId...]] (saved teams at the Lantern House) }
 
 import { BALANCE } from '../data/balance.js';
-import { SPECIES_BY_ID, STARTER_IDS } from '../data/species.js';
+import { SPECIES_BY_ID, STARTER_IDS, NATIVE_IDS } from '../data/species.js';
+import { Rng } from '../core/rng.js';
 import { validateName } from './names.js';
 import { newGrowth, isValidGrowth, skillPointsFor, buyNode } from './growth.js';
 
@@ -15,10 +17,38 @@ const fail = (reason) => ({ ok: false, reason });
 const done = (roster) => ({ ok: true, roster });
 const emptyLineups = () => Array(T.maxLineups).fill(null);
 
-// Fills in fields that older saves do not have.
-export const upgradeRoster = (r) => (r && Array.isArray(r.members)
-  ? { ...r, departed: r.departed || [], lineups: r.lineups || emptyLineups(), members: r.members.map((m) => (m && m.tree ? m : { ...m, ...newGrowth() })) }
-  : r);
+// Fills in fields that older saves do not have, and applies "one of each species" to saves that
+// held copies: the strongest of each kind stays (your first companion always does); the others
+// have moved to Farlamp, where they are remembered and can still visit.
+export function upgradeRoster(r) {
+  if (!r || !Array.isArray(r.members)) return r;
+  const full = {
+    ...r, departed: r.departed || [], lineups: r.lineups || emptyLineups(),
+    members: r.members.map((m) => (m && m.tree ? m : { ...m, ...newGrowth() }))
+  };
+  return keepOnePerSpecies(full);
+}
+
+function keepOnePerSpecies(r) {
+  if (!Array.isArray(r.team) || !r.members.every(Boolean)) return r;   // damaged: validation will refuse it
+  const rank = (m) => [m.id === r.starterId ? 1 : 0, m.xp, r.team.includes(m.id) ? 1 : 0, -m.id];
+  const better = (a, b) => { const x = rank(a), y = rank(b); const i = x.findIndex((v, k) => v !== y[k]); return i >= 0 && x[i] > y[i]; };
+  const kept = new Map();
+  for (const m of r.members) if (!kept.has(m.species) || better(m, kept.get(m.species))) kept.set(m.species, m);
+  if (kept.size === r.members.length) return r;
+  const stays = new Set([...kept.values()].map((m) => m.id));
+  const only = (ids) => (ids || []).filter((id) => stays.has(id));
+  const leaving = r.members.filter((m) => !stays.has(m.id)).map((m) => ({ id: m.id, species: m.species, name: m.name }));
+  const team = only(r.team);
+  return {
+    ...r,
+    members: r.members.filter((m) => stays.has(m.id)),
+    team: team.length ? team : [r.starterId],
+    pendingJoin: only(r.pendingJoin),
+    lineups: r.lineups.map((l) => (l && only(l).length ? only(l) : null)),
+    departed: [...r.departed, ...leaving].slice(-BALANCE.recruit.rememberDeparted)
+  };
+}
 
 export function createRoster(species) {
   if (!STARTER_IDS.includes(species)) throw new Error('not a starter: ' + species);
@@ -73,19 +103,31 @@ export function rename(roster, id, raw) {
   return done({ ...roster, members: roster.members.map((m) => (m.id === id ? { ...m, name: checked.name } : m)) });
 }
 
-// Spots kept free for the two starters that have not joined yet.
-export const reservedSpots = (roster) => Math.max(0, T.joinAfterJobs.length - roster.jobsDone);
-// How many new companions can still join. At 0 nobody asks and rescues pay the normal reward.
-export const openSpots = (roster) => Math.max(0, T.rosterMax - roster.members.length - reservedSpots(roster));
+export const owns = (roster, species) => roster.members.some((m) => m.species === species);
+// The dungeon species you do not have yet: only these can ask to join (or stay after a rescue).
+export const recruitableSpecies = (roster) => NATIVE_IDS.filter((s) => !owns(roster, s));
 
-// Someone new (not a starter). They keep their species name; nothing ever asks for a name.
+// Someone new from the dungeons. They keep their species name; nothing ever asks for a name.
 export function addRecruit(roster, species) {
   if (!SPECIES_BY_ID[species]) return fail('unknown_member');
-  if (openSpots(roster) <= 0) return fail('roster_full');
+  if (!NATIVE_IDS.includes(species)) return fail('not_recruitable');
+  if (owns(roster, species)) return fail('owned');
   const member = { id: roster.nextId, species, name: '', ...newGrowth() };
   return { ok: true, id: member.id, roster: { ...roster, members: [...roster.members, member], nextId: roster.nextId + 1 } };
 }
 
+// Who is out in the square: up to shownInSquare of your companions, picked at random and different
+// after each trip. Worked out from the game seed and the number of trips, so reloading changes nothing.
+// A companion whose join scene has not played yet stays hidden.
+export function companionsOut(roster, seed, runCount) {
+  const dice = new Rng(seed);
+  return roster.members
+    .filter((m) => !roster.pendingJoin.includes(m.id))
+    .map((m) => ({ id: m.id, order: dice.fork(`square-${runCount}-${m.id}`).next() }))
+    .sort((a, b) => a.order - b.order)
+    .slice(0, T.shownInSquare)
+    .map((x) => x.id);
+}
 // Releasing: the companion leaves to live in Farlamp. Your first companion stays with you.
 export function release(roster, id) {
   const member = memberById(roster, id);
@@ -123,7 +165,7 @@ export function recordJobSuccess(roster) {
   if (turn < 0) return { roster: r, joined: null };
   const chosen = memberById(r, r.starterId).species;
   const species = STARTER_IDS.filter((s) => s !== chosen)[turn];
-  if (!species || r.members.length >= T.rosterMax) return { roster: r, joined: null };
+  if (!species || owns(r, species)) return { roster: r, joined: null };
   const member = { id: r.nextId, species, name: '', ...newGrowth() };
   r = { ...r, members: [...r.members, member], nextId: r.nextId + 1, pendingJoin: [...r.pendingJoin, member.id] };
   if (r.team.length < T.size) r = { ...r, team: [...r.team, member.id] };
@@ -141,7 +183,7 @@ export const clearPendingJoin = (roster, id) => ({ ...roster, pendingJoin: roste
 export function isValidRoster(r) {
   if (!r || !Array.isArray(r.members) || !Array.isArray(r.team) || !Array.isArray(r.pendingJoin)) return false;
   const ids = r.members.map((m) => m && m.id);
-  return r.members.length >= 1 && r.members.length <= T.rosterMax
+  return r.members.length >= 1 && new Set(r.members.map((m) => m && m.species)).size === r.members.length
     && r.members.every((m) => m && Number.isInteger(m.id) && SPECIES_BY_ID[m.species] && typeof m.name === 'string' && validateName(m.name, T.nameMax).ok && isValidGrowth(m))
     && new Set(ids).size === ids.length
     && r.team.length >= 1 && r.team.length <= T.size && new Set(r.team).size === r.team.length && r.team.every((id) => ids.includes(id))

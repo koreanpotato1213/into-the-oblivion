@@ -19,7 +19,13 @@ export const SPECIES = Object.freeze([
   def('folioworm', 'Folioworm', '갈피벌레'),
   def('smearling', 'Smearling', '먹얼룩'),
   def('clatterkey', 'Clatterkey', '태엽북'),
-  def('fraycoil', 'Fraycoil', '올풀림뱀')
+  def('fraycoil', 'Fraycoil', '올풀림뱀'),
+  def('pipetoad', 'Pipetoad', '관두꺼비'),
+  def('valvesnail', 'Valvesnail', '밸브달팽이'),
+  def('quillbur', 'Quillbur', '깃펜밤송이'),
+  def('waxwick', 'Waxwick', '봉랍방울'),
+  def('tatterkite', 'Tatterkite', '누더기연'),
+  def('stubbin', 'Stubbin', '표딱지')
 ]);
 
 export const SPECIES_BY_ID = Object.freeze(Object.fromEntries(SPECIES.map((s) => [s.id, s])));

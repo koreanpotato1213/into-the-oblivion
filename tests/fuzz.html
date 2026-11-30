@@ -1,0 +1,160 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>stress test</title></head>
+<body><pre id="out">running...</pre><iframe id="game" width="960" height="640"></iframe>
+<script type="module">
+// Dev-only stress test: thousands of random key presses over the whole game, plus forced rare
+// moments (wins, defeats, recruiting, low Sanity, story progress, reloads). After every step it
+// looks for script errors, screens that stop listening to keys, saves that no longer load,
+// untranslated text keys and impossible values.
+// Open http://localhost:8080/tests/fuzz.html?seed=1&steps=1500
+// Your own save and settings in this browser are put back when the test ends.
+const frame = document.getElementById('game');
+const out = document.getElementById('out');
+const Q = new URLSearchParams(location.search);
+const SEED = Number(Q.get('seed') || 1), STEPS = Number(Q.get('steps') || 1500);
+
+const mine = Object.keys(localStorage).filter((k) => k.startsWith('oblivion.')).map((k) => [k, localStorage.getItem(k)]);
+const wipe = () => Object.keys(localStorage).filter((k) => k.startsWith('oblivion.')).forEach((k) => localStorage.removeItem(k));
+const restore = () => { wipe(); mine.forEach(([k, v]) => localStorage.setItem(k, v)); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let a = SEED * 2654435761 >>> 0;
+const random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const pick = (list) => list[Math.floor(random() * list.length)];
+
+const problems = [];
+const visits = {};
+const forced = {};
+let win, doc, G, step = 0, trail = [];
+const problem = (what) => { if (problems.length < 25) problems.push(`step ${step} [${G ? G.main.scenes.name : '?'}] ${what}  <- ${trail.slice(-8).join(' ')}`); };
+
+async function boot() {
+  const loaded = new Promise((r) => { frame.onload = r; });
+  frame.src = '/index.html?t=' + Math.random();
+  await loaded;
+  win = frame.contentWindow; doc = frame.contentDocument;
+  win.addEventListener('error', (e) => problem('script error: ' + e.message));
+  win.addEventListener('unhandledrejection', (e) => problem('rejected: ' + e.reason));
+  const realError = win.console.error.bind(win.console);
+  win.console.error = (...args) => { problem('console.error: ' + args.join(' ')); realError(...args); };
+  const load = (p) => win.eval(`import('${p}')`);
+  G = {
+    main: await load('/main.js'), state: (await load('/core/state.js')).state, slot: await load('/core/save-slot.js'), input: (await load('/core/input.js')).input,
+    roster: await load('/systems/roster.js'), gen: await load('/systems/dungeon-gen.js'), story: await load('/systems/story.js'), strings: (await load('/data/strings.js')).STRINGS
+  };
+  for (let i = 0; i < 100 && G.main.scenes.name !== 'title'; i++) await sleep(20);
+}
+
+const press = (code, shiftKey = false) => {
+  const el = doc.activeElement && doc.activeElement.tagName === 'INPUT' ? doc.activeElement : win;
+  el.dispatchEvent(new win.KeyboardEvent('keydown', { code, shiftKey, bubbles: true, cancelable: true }));
+  trail.push((shiftKey ? 'S+' : '') + code.replace('Arrow', '').replace('Key', ''));
+};
+const KEYS = [['ArrowUp', 10], ['ArrowDown', 10], ['ArrowLeft', 10], ['ArrowRight', 10], ['Enter', 22], ['Backspace', 7], ['Escape', 4], ['Digit1', 5], ['Digit2', 3], ['Digit3', 3], ['Digit4', 2], ['Space', 5], ['KeyQ', 3], ['KeyC', 3], ['KeyI', 3]];
+const TOTAL = KEYS.reduce((s, [, w]) => s + w, 0);
+const randomKey = () => { let r = random() * TOTAL; for (const [k, w] of KEYS) { r -= w; if (r < 0) return k; } return 'Enter'; };
+
+// Rare moments that random keys would almost never reach.
+function force() {
+  const scene = G.main.scenes.name;
+  const note = (k) => { forced[k] = (forced[k] || 0) + 1; trail.push('!' + k); };
+  const overlayBusy = !!doc.querySelector('.menu-panel, .options-layer, .dialogue, .join-screen, .release-confirm');
+  if (scene === 'dungeon' && !overlayBusy) {
+    const run = G.main.scenes.scene.run;
+    const kind = pick(['win', 'win', 'lose', 'mind', 'offer', 'stock', 'monster', 'trap']);
+    if (kind === 'win' || kind === 'lose') {
+      if (kind === 'win') {
+        const open = [['ArrowRight', 1, 0], ['ArrowLeft', -1, 0], ['ArrowDown', 0, 1], ['ArrowUp', 0, -1]].find(([, x, y]) => run.map.tiles[(run.player.y + y) * run.map.w + run.player.x + x] === 1);
+        if (!open || run.offer) return;
+        run.floor = run.cfg.floors; run.targetTaken = true; run.target = null; run.enemies = []; run.traps = []; run.player.held = 0; run.phantoms.enemies = [];
+        run.map.stairs = { x: run.player.x + open[1], y: run.player.y + open[2] };
+        note('win');
+        if (G.main.scenes.scene.selected !== null) press('Backspace');
+        press(open[0]);
+      } else {
+        run.team.forEach((m) => { m.hp = 1; m.sanity = 0; });
+        run.inventory = { ...run.inventory, satchel: run.inventory.satchel.map(() => null) };
+        note('lose');
+      }
+    } else if (kind === 'mind') { run.team[run.active].sanity = pick([69, 54, 39, 24, 5]); note('lowSanity'); }
+    else if (kind === 'offer' && !run.offer) { run.offer = { species: pick(['sobwing', 'murkglim', 'folioworm', 'smearling', 'clatterkey', 'fraycoil', 'pipetoad', 'valvesnail', 'quillbur', 'waxwick', 'tatterkite', 'stubbin']) }; note('offer'); }
+    else if (kind === 'stock') { const ids = ['mending_paste', 'keen_drop', 'keen_flask', 'ember_knot', 'hearth_brew', 'firefly_jar', 'wax_stopples', 'steadfast_pin', 'home_thread', 'flashpowder_twist', 'nodding_powder', 'sling_pebble']; run.inventory = { ...run.inventory, satchel: run.inventory.satchel.map(() => (random() < 0.5 ? pick(ids) : null)) }; note('stock'); }
+    else if (kind === 'monster') { const type = pick(Object.keys(run.cfg.enemyWeights[1])); run.enemies.push(G.gen.createWild(7000 + step, type, run.player.x + pick([-1, 1]), run.player.y, run.cfg)); note('monster'); }
+    else if (kind === 'trap') { run.traps.push({ x: run.player.x + 1, y: run.player.y, type: pick(['fear_trap', 'slick_tile', 'paper_snare', 'ink_puddle', 'snap_rope']), spent: false }); note('trap'); }
+  } else if (scene === 'town' && !overlayBusy) {
+    const kind = pick(['enter', 'enter', 'enter', 'enter', 'visit', 'visit', 'visit', 'grow', 'story', 'recruits', 'rich']);
+    if (kind === 'enter') {
+      // take a job (sometimes), pick a destination and set out
+      const open = G.story.unlockedDungeons(G.state.story);
+      const jobs = [...(G.story.storyJob(G.state.story) ? [G.story.storyJob(G.state.story)] : []), ...G.state.board.jobs.filter((j) => open.includes(j.dungeon))];
+      const job = random() < 0.75 ? pick(jobs) : null;
+      G.state.job = job ? job.id : null;
+      G.state.destination = job ? job.dungeon : pick(open);
+      G.main.scenes.go('prep');
+      const go = Array.from(doc.querySelectorAll('#overlay button')).find((b) => b.textContent === G.strings[doc.documentElement.lang === 'ko' ? 'ko' : 'en']['prep.enter'] || b.textContent === G.strings.en['prep.enter'] || b.textContent === G.strings.ko['prep.enter']);
+      if (go) { note('enter'); go.click(); }
+    } else if (kind === 'visit') {
+      const spot = pick([[3, 4], [15, 4], [9, 8], [15, 10], [9, 2], [2, 12], [12, 1], [17, 4]]);
+      note('goto');
+      G.main.scenes.go('town', { pos: { x: spot[0], y: spot[1] } });
+      press('Enter');
+    } else if (kind === 'grow') { G.state.roster = { ...G.state.roster, members: G.state.roster.members.map((m) => ({ ...m, sp: m.sp + 2, xp: m.xp + 90 })) }; G.state.board = { ...G.state.board, rank: G.state.board.rank + 20, bestRank: Math.max(G.state.board.bestRank, G.state.board.rank + 20) }; note('grow'); }
+    else if (kind === 'story' && !G.story.isFinished(G.state.story)) { G.state.story = G.story.completeAct(G.state.story); note('story'); G.main.scenes.go('town'); }
+    else if (kind === 'recruits') { const added = G.roster.addRecruit(G.state.roster, pick(['sobwing', 'smearling', 'fraycoil', 'pipetoad', 'valvesnail', 'quillbur', 'waxwick', 'tatterkite', 'stubbin'])); if (added.ok) { G.state.roster = added.roster; if (random() < 0.5) { const gone = G.roster.release(added.roster, added.id); if (gone.ok) { G.state.roster = gone.roster; G.state.visitors = [added.id]; } } note('recruit'); } }
+    else if (kind === 'rich') { G.state.inventory = { ...G.state.inventory, wallet: G.state.inventory.wallet + 1000 }; note('money'); }
+  }
+}
+
+const KEY_HEADS = new Set();
+let quiet = 0;
+function check() {
+  const scene = G.main.scenes.name;
+  visits[scene] = (visits[scene] || 0) + 1;
+  // someone must be listening for keys (a dialogue, a menu or the scene itself)
+  if (!G.input.getHandler()) { if (++quiet > 3) { problem('nothing is listening to the keyboard'); quiet = 0; } } else quiet = 0;
+  const words = doc.getElementById('stage').textContent.match(/\b[a-z]+\.[a-z][A-Za-z0-9_.]*/g) || [];
+  const raw = words.filter((w) => KEY_HEADS.has(w.split('.')[0]));
+  if (raw.length) problem('untranslated key on screen: ' + raw.slice(0, 3).join(', '));
+  if (/undefined|\bNaN\b|\[object |\{\w+\}/.test(doc.getElementById('overlay').textContent)) problem('broken text: ' + doc.getElementById('overlay').textContent.match(/.{0,40}(undefined|NaN|\[object |\{\w+\}).{0,20}/)[0]);
+  const stored = win.localStorage.getItem('oblivion.save');
+  if (stored && !G.slot.readSave()) problem('the stored save no longer loads: ' + stored.slice(0, 160));
+  const inv = G.state.inventory;
+  if (inv.satchel.length !== 16 || inv.wallet < 0 || inv.bank < 0 || Object.values(inv.storage).some((n) => n < 0)) problem('impossible inventory');
+  if (G.state.roster && !G.roster.isValidRoster(G.state.roster)) problem('invalid roster ' + JSON.stringify(G.state.roster).slice(0, 200));
+  if (scene === 'dungeon') {
+    const run = G.main.scenes.scene.run;
+    if (run && run.team.some((m) => !Number.isFinite(m.hp) || !Number.isFinite(m.sanity) || m.sanity < 0 || m.sanity > 100 || m.hp > m.maxHp || Object.values(m.focus).some((f) => f < 0))) problem('impossible companion numbers ' + JSON.stringify(run.team.map((m) => [m.hp, m.maxHp, m.sanity, m.focus])));
+  }
+}
+
+try {
+  wipe();
+  localStorage.setItem('oblivion.settings', JSON.stringify({ lang: SEED % 2 ? 'en' : 'ko', textSpeed: 'fast' }));
+  await boot();
+  Object.keys(G.strings.en).forEach((k) => { if (k.includes('.')) KEY_HEADS.add(k.split('.')[0]); });
+  ['game', 'lang'].forEach((k) => KEY_HEADS.delete(k));
+  for (step = 1; step <= STEPS; step++) {
+    const scene = G.main.scenes.name;
+    if (scene === 'title' && random() < 0.5) {
+      // mostly continue; now and then start over
+      const wanted = G.slot.readSave() && random() < 0.85 ? 1 : 0;
+      const buttons = doc.querySelectorAll('.title-button');
+      if (buttons.length === 4) buttons[wanted].click(); else press('Enter');
+    } else if ((scene === 'story' || scene === 'taken' || doc.querySelector('.dialogue')) && random() < 0.35) press('Backspace');
+    else if (random() < 0.06) force();
+    else if (random() < 0.004) { trail.push('!reload'); forced.reload = (forced.reload || 0) + 1; await boot(); }
+    else if (random() < 0.03) { const buttons = Array.from(doc.querySelectorAll('#overlay button')).filter((b) => !b.closest('.hidden') && b.offsetParent); if (buttons.length) { const b = pick(buttons); trail.push('click:' + b.textContent.slice(0, 14)); b.click(); } }
+    else press(randomKey(), random() < 0.04);
+    if (trail.length > 40) trail = trail.slice(-20);
+    if (step % 12 === 0) G.main.scenes.render();
+    if (step % 40 === 0) await sleep(1);
+    check();
+    if (problems.length >= 12) break;
+  }
+} catch (e) {
+  problem('the test stopped: ' + e.message + '\n' + (e.stack || ''));
+} finally {
+  restore();
+}
+out.textContent = `RESULT problems=${problems.length} seed=${SEED} steps=${Math.min(step, STEPS)}\nscreens: ${JSON.stringify(visits)}\nforced: ${JSON.stringify(forced)}\n${problems.join('\n')}`;
+</script></body></html>

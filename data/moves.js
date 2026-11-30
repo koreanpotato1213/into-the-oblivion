@@ -49,7 +49,31 @@ export const MOVE_LIST = Object.freeze([
   def('fabric_snap', 'single', 1, 'fraycoil', 'Fabric Snap', '천 물기'),
   def('streamer_whip', 'line', 1, 'fraycoil', 'Streamer Whip', '장식끈 휘두르기'),
   def('carousel_spin', 'surround', 1, 'fraycoil', 'Carousel Spin', '회전목마 돌기'),
-  def('tangle', 'single', 6, 'fraycoil', 'Tangle', '휘감기')
+  def('tangle', 'single', 6, 'fraycoil', 'Tangle', '휘감기'),
+  def('pipe_spout', 'line', 1, 'pipetoad', 'Pipe Spout', '배관 물줄기'),
+  def('heavy_flop', 'surround', 1, 'pipetoad', 'Heavy Flop', '배치기'),
+  def('echo_croak', 'status', 1, 'pipetoad', 'Echo Croak', '메아리 울음'),
+  def('flood_burst', 'room', 6, 'pipetoad', 'Flood Burst', '물벼락'),
+  def('shell_knock', 'single', 1, 'valvesnail', 'Shell Knock', '껍데기 들이받기'),
+  def('rust_spray', 'surround', 1, 'valvesnail', 'Rust Spray', '녹물 뿌리기'),
+  def('seal_tight', 'status', 1, 'valvesnail', 'Seal Tight', '꽉 잠그기'),
+  def('pressure_release', 'line', 6, 'valvesnail', 'Pressure Release', '압력 분출'),
+  def('quill_jab', 'multi', 1, 'quillbur', 'Quill Jab', '깃촉 찌르기'),
+  def('bristle', 'surround', 1, 'quillbur', 'Bristle', '가시 세우기'),
+  def('fresh_ink', 'status', 1, 'quillbur', 'Fresh Ink', '새 먹물'),
+  def('quill_volley', 'line', 6, 'quillbur', 'Quill Volley', '깃촉 쏘기'),
+  def('wax_dab', 'single', 1, 'waxwick', 'Wax Dab', '밀랍 찍기'),
+  def('hot_drip', 'line', 1, 'waxwick', 'Hot Drip', '뜨거운 방울'),
+  def('harden', 'status', 1, 'waxwick', 'Harden', '굳히기'),
+  def('seal_stamp', 'single', 6, 'waxwick', 'Seal Stamp', '봉인 도장'),
+  def('tail_snap', 'line', 1, 'tatterkite', 'Tail Snap', '꼬리 후리기'),
+  def('gust', 'room', 1, 'tatterkite', 'Gust', '돌풍'),
+  def('catch_wind', 'status', 1, 'tatterkite', 'Catch Wind', '바람 타기'),
+  def('nosedive', 'single', 6, 'tatterkite', 'Nosedive', '곤두박질'),
+  def('ticket_flurry', 'multi', 1, 'stubbin', 'Ticket Flurry', '표 흩뿌리기'),
+  def('paper_cut', 'single', 1, 'stubbin', 'Paper Cut', '종이 베기'),
+  def('encore', 'status', 1, 'stubbin', 'Encore', '앙코르'),
+  def('confetti_burst', 'surround', 6, 'stubbin', 'Confetti Burst', '색종이 폭죽')
 ]);
 
 export const MOVES = Object.freeze(Object.fromEntries(MOVE_LIST.map((m) => [m.id, m])));

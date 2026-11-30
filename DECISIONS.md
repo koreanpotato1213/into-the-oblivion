@@ -919,6 +919,70 @@ Entries above belong to the "Pack & Delve" A/B prototype and are kept as history
   Tests check every place can still be reached and visitors never stand on them. Vesper appears only in story scenes.
 - **Alternatives:** Townsfolk as scenery without talk.
 - **Decided by:** AI.
+### D-113: Phase 9 approved, committed and pushed
+- **Date:** 2026-11-30
+- **Decision:** "go": commit `f8d5e6f` pushed to the private repository. `/dist` (98 files) runs on its own server and from a
+  sub-folder, holds no absolute paths or outside addresses, and matches the tested sources.
+- **Decided by:** User (approval).
+
+### D-114: Final pass: stress test and playthrough checklist
+- **Date:** 2026-11-30
+- **Decision:** Added `tests/fuzz.html` (random key presses over the whole game with forced wins, defeats, recruiting, low Sanity,
+  story steps and reloads; checks for script errors, a deaf keyboard, saves that stop loading, raw text keys, broken text and
+  impossible values) and `PLAYTHROUGH.md` (the manual checklist). Eight seeds of 5,000 steps found no problems; five planted
+  faults were each reported. With browser storage blocked the game plays, warns, and does not pretend to have saved.
+- **Limits:** the automated tests run in headless Edge only and use shortcuts (for example moving the stairs next to you). Nobody
+  has played the finished game by hand, listened to the sound, or watched the animation yet. Firefox, Safari and a live Netlify or
+  itch.io page are untested.
+- **Decided by:** AI.
+### D-115: One of each species, and companions in the square
+- **Date:** 2026-11-30
+- **Decision:** Recruit only one monster per species ("dungeon crawler + creature collecting"). Up to 4 of your companions show at
+  once, anywhere in the square, a random pick on each return; all can still be viewed where they are kept. After releasing one, its
+  species can join again. The user also asked for **more monster types**.
+- **Alternatives offered:** own at most 4; show them only near the Lantern House; player picks which 4, or team first; released
+  species gone for good, or remove releasing.
+- **Decided by:** User. Replaces D3 and the 36 limit (D-056).
+
+### D-116: How D-115 was built
+- **Date:** 2026-11-30
+- **Decision:** A species may ask only if you lack it and have not accepted one this trip. Older saves with copies keep one of each
+  (your first companion; else the most XP, then the one in the team); the others move to Farlamp, and their skill points go with
+  them. The 4 are worked out from the seed and the number of trips, so reloading does not reshuffle them; a companion whose join
+  scene has not played is hidden. Starters can be among them. **Farlamp visitors are not counted in the 4** (they are not yours
+  any more), so up to 7 monsters can be in the square; their name tags say Farlamp. Companions say two new lines per species.
+  The Lantern House shows "Kinds n/9" and who is out. A released starter species cannot be replaced, and the confirmation says so.
+  A run suspended before this change is dropped without penalty. New monster types are **not built yet**: names go to the user first.
+- **Decided by:** AI.
+### D-117: Six more monsters
+- **Date:** 2026-11-30
+- **Decision:** Add Pipetoad (관두꺼비), Valvesnail (밸브달팽이), Quillbur (깃펜밤송이), Waxwick (봉랍방울), Tatterkite (누더기연) and
+  Stubbin (표딱지), two per dungeon, 15 species in all.
+- **Decided by:** User ("approve all"). Names were not searched against other games or trademarks.
+
+### D-118: How the six were built
+- **Date:** 2026-11-30
+- **Decision:** Numbers, moves and signatures are in DESIGN.md 4.7 (AI), within the one Focus budget. Signatures reuse the existing
+  kinds of upgrade. Each dungeon spawns its four natives with equal weight; any of them can be a job's requester. Each has a
+  hand-drawn base sprite (frames built from it, as before), two plea lines, a thank-you, two plaza lines and two Farlamp lines.
+  One move was renamed before release from "Belly Flop" to **Heavy Flop** because the term check flagged "belly", the reference
+  series' word for hunger.
+- **Decided by:** AI.
+
+### D-119: Balance with four monsters per dungeon (no numbers changed; the user decides)
+- **Date:** 2026-11-30
+- **Finding** (`sim.html?n=100&compare=counters`, same healing kit), at the usual team size of each act, before -> now: act 1 (one
+  companion) 73% -> **62%**; act 2 (two) 68% -> **89%**; act 3 (three) 67% -> **77%**. The two new library natives are weaker than
+  the old pair on average, so the gentler x0.35 chosen in D-102 now overshoots.
+- **Option measured:** Mutterstacks back to wild x0.4: one 29%, **two 78%**, three 97%. At x0.45: 16% / 44% / 88%.
+- **AI recommendation:** x0.4 (the same as the other dungeons), giving 62% / 78% / 77%. **Status:** Open.
+### D-120: Collection update approved; both settings kept
+- **Date:** 2026-11-30
+- **Decision:** "commit": keep the Mutterstacks at wild x0.35 (answers D-119: no change) and the 5% join chance. Commit and push the
+  collection update (D-115 to D-118) with the final-pass files (D-113, D-114), and rebuild `/dist`.
+- **Alternatives:** library x0.4 (AI recommendation for difficulty); 10% join chance.
+- **Decided by:** User.
+
 ## Open questions for the user (OLD A/B questions, superseded by the pivot; current questions are DESIGN.md section 12) (blocking, so I won't guess)
 
 These are DX mechanics or rules the brief does not specify. I will not decide them without an answer.

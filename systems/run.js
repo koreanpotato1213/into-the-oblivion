@@ -17,6 +17,7 @@ import * as inv from './inventory.js';
 import * as mind from './mind.js';
 import * as fear from './fear.js';
 import { rewardFor } from './jobs.js';
+import { canStillJoin } from './combat.js';
 import { DEFAULT_DUNGEON, dungeonConfig } from '../data/dungeons.js';
 import { createTeam, lead, swapTo, benchRecovery, replaceFainted, tickBuffs } from './team.js';
 
@@ -28,11 +29,12 @@ export function runRng(baseRng, runIndex) {
 
 // party: the team to take down, first one on the field (see team.js partyFromRoster).
 // A job only counts in its own dungeon.
-export function createRun({ rng, inventory, party, job = null, openSpots = 0, passives = [], dungeon = DEFAULT_DUNGEON, cfg = dungeonConfig(dungeon) }) {
+// recruitable: the species that may still ask to join (the ones you do not have).
+export function createRun({ rng, inventory, party, job = null, recruitable = [], passives = [], dungeon = DEFAULT_DUNGEON, cfg = dungeonConfig(dungeon) }) {
   const run = {
     dungeon, cfg, rng, inventory, job: job && job.dungeon === dungeon ? job : null,
     team: createTeam(party), active: 0,
-    openSpots,            // how many new companions your roster can take
+    recruitable: recruitable.slice(),   // species that can still join you
     passives: passives.slice(),            // team passives in effect
     stairsCharted: false, sleeperUsed: false,   // per floor (Cartographer, Light Sleeper)
     offer: null,          // { species } while a beaten monster asks to join
@@ -223,7 +225,7 @@ export function act(run, a) {
 
 // Turn a finished run into the new town inventory and a result summary.
 //  defeat  -> loseAllOnDefeat (Satchel and wallet gone; Storage and bank kept); recruits are lost
-//  cleared -> Satchel kept; with a job: either the requester joins (rescue, 15%, if there is room)
+//  cleared -> Satchel kept; with a job: either the requester joins (rescue, 15%, if you lack its kind)
 //             or the normal reward (money to the wallet, the valuable to Storage)
 //  escaped -> Satchel kept, no reward
 // `joinRng` decides a rescued requester; without it nobody joins that way.
@@ -237,7 +239,7 @@ export function applyOutcome(run, joinRng = null) {
   } else {
     result.recruits = run.recruits.slice();
     if (run.outcome === 'cleared' && run.job) {
-      const room = run.openSpots - run.recruits.length > 0;
+      const room = canStillJoin(run, run.job.requester);
       if (run.job.type === 'rescue' && room && joinRng && joinRng.chance(BALANCE.recruit.recruitChanceRescue)) {
         result.requesterJoins = true;
       } else {

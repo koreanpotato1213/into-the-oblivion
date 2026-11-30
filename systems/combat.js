@@ -48,10 +48,13 @@ function gainXp(run, enemy) {
   });
 }
 
-// A wild monster you beat may ask to come with you (never the Forgotten, and only while there is
-// room). One asks at a time.
+// One of each species: a kind can join only if you do not have it and have not said yes to one
+// already on this trip.
+export const canStillJoin = (run, species) => run.recruitable.includes(species) && !run.recruits.includes(species);
+
+// A wild monster you beat may ask to come with you (never the Forgotten). One asks at a time.
 function mightJoin(run, enemy) {
-  if (enemy.horror || run.offer || run.openSpots - run.recruits.length <= 0) return;
+  if (enemy.horror || run.offer || !canStillJoin(run, enemy.type)) return;
   const rng = run.rng.fork('recruit-' + run.rolls);
   run.rolls++;
   const bonus = hasPassive(run, 'kind_words') ? BALANCE.growth.passives.kind_words.recruitBonus : 0;
@@ -73,13 +76,20 @@ export function damageEnemy(run, enemy, amount) {
   }
 }
 
-// Signature upgrades that let a Line move pass through the first monster it meets.
-const PIERCING = Object.freeze({ paper_dart: 'origale', droplet_shot: 'sobwing' });
+// Signature upgrades, by what they add: move id -> the species whose signature it is.
+const PIERCING = Object.freeze({ paper_dart: 'origale', droplet_shot: 'sobwing', pipe_spout: 'pipetoad' });   // a Line passes the first
+const STUNNING = Object.freeze({ tumbledown: 'dolmoss', bristle: 'quillbur' });
+const SLEEPER_BONUS = Object.freeze({ smudge: 'smearling', wax_dab: 'waxwick' });                            // harder on sleepers
+const PULLING = Object.freeze({ streamer_whip: 'fraycoil', tail_snap: 'tatterkite' });
+const FULL_BENCH = Object.freeze({ lullaby_hum: 'patchmere', encore: 'stubbin' });
+
+// Does the signature in `table` for this move belong to this companion?
+const upgraded = (member, table, moveId) => !!table[moveId] && hasSignature(member, table[moveId]);
 
 // The tiles a move of the companion on the field would cover right now (also used for the preview).
 export function previewTiles(run, moveId) {
   const member = lead(run);
-  let through = PIERCING[moveId] && hasSignature(member, PIERCING[moveId]) ? 1 : 0;   // monsters it passes
+  let through = upgraded(member, PIERCING, moveId) ? 1 : 0;   // monsters it passes
   const stopsAt = new Set();
   return moveTiles(run.map, run.player, run.player.facing, MOVES[moveId].category, (x, y) => {
     if (!targetAt(run, x, y)) return false;
@@ -96,12 +106,14 @@ function useStatus(run, member, moveId) {
 
   if (fx.guard || fx.power) {
     const stat = fx.guard ? 'guard' : 'power';
-    lasting(stat, fx.turns, fx[stat]);           // refreshes rather than stacks
-    log(run, 'log.buff.' + stat, { who: who(member), n: fx[stat], turns: fx.turns });
-  } else if (moveId === 'lullaby_hum') {
-    const bench = hasSignature(member, 'patchmere') ? fx.sanitySelf : fx.sanityBench;
+    // Valvesnail's signature: Seal Tight holds twice as long
+    const turns = moveId === 'seal_tight' && hasSignature(member, 'valvesnail') ? fx.turns * BALANCE.signatures.sealTightMult : fx.turns;
+    lasting(stat, turns, fx[stat]);              // refreshes rather than stacks
+    log(run, 'log.buff.' + stat, { who: who(member), n: fx[stat], turns });
+  } else if (fx.sanityBench !== undefined) {     // calms the whole team
+    const bench = upgraded(member, FULL_BENCH, moveId) ? fx.sanitySelf : fx.sanityBench;
     run.team.forEach((m) => { if (!m.fainted) calm(m, m === member ? fx.sanitySelf : bench); });
-    log(run, 'log.lullaby', { who: who(member) });
+    log(run, moveId === 'lullaby_hum' ? 'log.lullaby' : 'log.soothe', { who: who(member) });
   } else if (moveId === 'rinse') {
     calm(member, fx.sanitySelf);
     log(run, 'log.rinse', { who: who(member), n: fx.sanitySelf });
@@ -121,7 +133,7 @@ function useStatus(run, member, moveId) {
 // What a hit leaves behind on a monster that is still standing.
 function applyRiders(run, member, moveId, enemy) {
   const rider = BALANCE.moveRiders[moveId] || {};
-  const stun = rider.stun || (moveId === 'tumbledown' && hasSignature(member, 'dolmoss') ? 1 : 0);
+  const stun = rider.stun || (upgraded(member, STUNNING, moveId) ? 1 : 0);
   if (stun) {
     enemy.sleep = Math.max(enemy.sleep, stun);
     log(run, 'log.stun', { enemyKey: 'species.' + enemy.type });
@@ -130,7 +142,7 @@ function applyRiders(run, member, moveId, enemy) {
     enemy.weak = { amount: rider.weaken, turns: rider.turns };
     log(run, 'log.weaken', { enemyKey: 'species.' + enemy.type, n: rider.weaken });
   }
-  if (moveId === 'streamer_whip' && hasSignature(member, 'fraycoil')) pull(run, enemy);
+  if (upgraded(member, PULLING, moveId)) pull(run, enemy);
 }
 
 // Drag a monster one tile along the line toward you, if the tile is free.
@@ -174,8 +186,8 @@ export function useMove(run, index) {
   for (const enemy of targets) {
     if (isPhantom(run, enemy)) { popPhantom(run, enemy); continue; }   // the turn and Focus are lost
     let movePower = move.power + (member.powerBonus[moveId] || 0);
-    // Smearling's signature: Smudge hits harder against the sleeping or stunned
-    if (moveId === 'smudge' && enemy.sleep > 0 && hasSignature(member, 'smearling')) movePower += BALANCE.signatures.smudgeBonus;
+    // some signatures hit harder against the sleeping or stunned
+    if (enemy.sleep > 0 && upgraded(member, SLEEPER_BONUS, moveId)) movePower += BALANCE.signatures.sleeperBonus;
     const dmg = hitDamage({ ...move, power: movePower }, power, FOE_BY_ID[enemy.type].guard) * wound;
     const hits = move.category === 'multi' ? rollHits(run) : 1;
     if (move.category === 'multi') log(run, 'log.hits', { n: hits });

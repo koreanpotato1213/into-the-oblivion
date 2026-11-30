@@ -171,6 +171,43 @@ export const SPRITES = Object.freeze({
     '..occccccccccco.', '...oppppppppppbb', '....oooooooooobb', '................'
   ], { split: 8, legs: 13 }),
 
+  // ---------------------------------------------------------------- more dungeon natives
+  // a squat toad wearing a length of rusty drainpipe across its back (24x24)
+  pipetoad: sprite({ o: '#14201a', g: '#5f8a62', b: '#c9d39a', r: '#a0623a', e: '#ffd27a' }, mirror([
+    '............', '............', '............', '...ooooooooo', '..orrorrrrrr', '..orrorrrrrr', '...ooooooooo', '....oooo.ooo',
+    '...ogeegoggg', '...ogeoggggg', '..oggggggggg', '.ogggggggggg', '.oggoooooooo', 'oggggbbbbbbb', 'oggggbbbbbbb', 'ogggobbbbbbb',
+    'oggggobbbbbb', '.oggogoobbbb', '.ogoogggoooo', 'oggogoggo...', 'oooooooooo..', '............', '............', '............'
+  ]), { split: 13, legs: 18 }),
+  // a snail whose shell is an old brass valve wheel (16x16)
+  valvesnail: sprite({ o: '#1a1614', s: '#b7c4a8', r: '#c89a45', d: '#8a4b30', e: '#14111f' }, [
+    '................', '................', '.....oooooo.....', '....orrrrrro....', '...orrorrorro...', '...orrroorrro...', '...orooddooro...', '...orrroorrro...',
+    '...orrorrorro.o.', '....orrrrrro.oeo', '.....oooooo..oso', '....oddddddoosso', '..oosssssssssso.', '.osssssssssssoo.', '.ooooooooooooo..', '................'
+  ], { split: 11, legs: 13 }),
+  // a prickly ball of old quill pens with inky eyes (16x16)
+  quillbur: sprite({ o: '#17131c', k: '#4a3d5c', q: '#e8e2d0', i: '#3d6fb6' }, mirror([
+    '..q.....', '..oq..q.', 'q..oq.oq', 'oq..oqko', '.oqqkkkk', '..okkqkk', 'qqokqkkk', '..okkiqk',
+    'qqokkiik', '.ookkkkk', '..qokkoo', '.q.ookkk', '....oooo', '...oii.o', '...ooo..', '........'
+  ]), { split: 9, legs: 13 }),
+  // a drip of red sealing wax with a brass seal stuck on its head (16x16)
+  waxwick: sprite({ o: '#240d10', r: '#b8323a', h: '#e86a62', g: '#e6b84f', e: '#fff4e0' }, mirror([
+    '........', '......oo', '.....ogg', '.....ogg', '......oo', '.....orr', '....orhr', '...orhrr',
+    '...orrrr', '..orerrr', '..orerrr', '.orrrrrr', '.orrrroo', 'orrorrrr', 'ooo.oooo', '........'
+  ]), { split: 10, legs: 13 }),
+  // a torn kite with a face and a trailing string of bows (24x24)
+  tatterkite: sprite({ o: '#1b1420', y: '#d9a441', p: '#7a4a8a', c: '#e9e2d0', s: '#bfb6a6' }, [
+    '..........oo............', '.........oyyo...........', '........oycyyo..........', '.......oppccyyo.........',
+    '......opppccyyyo........', '.....oypoyccyoyyo.......', '....oyyyoyccyoyyyo......', '...occcccccccccccco.....',
+    '....oyyyoooooopppo......', '.....oyyocccopppo.......', '......oyyoooopp.o.......', '.......oyyccypo.........',
+    '........oyccyo..........', '.........occo...........', '..........oo............', '...........s............',
+    '..........pps...........', '.............s..........', '............spp.........', '...........s............',
+    '.........pps............', '............s...........', '.............s..........', '........................'
+  ], { split: 11, legs: 16 }),
+  // a walking stack of torn admission tickets (16x16)
+  stubbin: sprite({ o: '#1d1510', t: '#e3c9a0', r: '#c0483c', d: '#b89a70' }, mirror([
+    '........', '...ooooo', '..ottttt', '..orrrrr', '...ooooo', '..ottttt', '..ottott', '..otttto',
+    '...ooooo', '.ottttdd', '.otrrrrr', '..oooooo', '....od..', '....od..', '...ooo..', '........'
+  ]), { split: 8, legs: 12 }),
+
   // ---------------------------------------------------------------- the Forgotten
   // too tall and thin, a faded uniform, a painted smile that never faces quite the right way (24x24)
   smiling_steward: sprite({ o: '#0b0a10', u: '#3a3346', m: '#e9e2d0', r: '#b3374a' }, [

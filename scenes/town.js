@@ -19,7 +19,7 @@ import { openJoinScene } from '../ui/join-scene.js';
 import { state } from '../core/state.js';
 import { clearPendingJoin } from '../systems/roster.js';
 import { dequeueScene } from '../systems/story.js';
-import { SCENES, VISITS } from '../data/story.js';
+import { SCENES, VISITS, AT_HOME } from '../data/story.js';
 import { BALANCE } from '../data/balance.js';
 import { openDialogue } from '../ui/dialogue.js';
 import { toDialogue } from '../ui/story-lines.js';
@@ -137,7 +137,7 @@ export const townScene = {
     };
 
     const talkTo = (v) => {
-      const lines = VISITS[v.species];
+      const lines = (v.kind === 'visitor' ? VISITS : AT_HOME)[v.species];
       const line = lines[v.talked % lines.length];
       v.talked++;
       converse(toDialogue([line], { requester: v.species, who: memberLabel(v) }), resume);

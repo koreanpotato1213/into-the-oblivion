@@ -67,7 +67,7 @@ const families = [
   ...BRANCHES.map((b) => 'tree.branch.' + b), ...['moves.1', 'moves.2', 'stats.1', 'stats.2', 'stats.3', 'mind.1', 'mind.2', 'mind.3'].map((k) => 'tree.' + k), ...SIGNATURE_SPECIES.map((s) => 'sig.' + s),
   ...PASSIVE_IDS.flatMap((id) => ['passive.' + id, 'passive.' + id + '.desc']), ...['shine', 'hush', 'wound'].map((k) => 'dungeon.buff.' + k),
   ...['no_points', 'branch_done', 'unknown_branch', 'unknown_member', 'claimed', 'no_choice'].map((k) => 'trainer.err.' + k), 'tip.trainer', ...['rescue', 'retrieval'].flatMap((k) => ['job.title.' + k, 'job.about.' + k]), 'results.storyStays', 'results.jobFailed',
-  ...['protected', 'roster_full', 'empty_lineup', 'bad_slot'].map((k) => 'roster.err.' + k), 'lang.ko', 'lang.en',
+  ...['protected', 'owned', 'not_recruitable', 'empty_lineup', 'bad_slot'].map((k) => 'roster.err.' + k), 'lang.ko', 'lang.en',
   ...['defeat', 'cleared', 'escaped'].map((o) => 'results.outcome.' + o),
   ...['town', 'home', 'storage', 'shop', 'jobboard', 'prep', 'dungeon'].map((i) => 'tip.' + i),
   ...['slow', 'normal', 'fast'].map((s) => 'settings.speed.' + s),

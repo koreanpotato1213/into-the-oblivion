@@ -8,12 +8,14 @@ import { state } from '../core/state.js';
 import { ZoneMenu, createShell, column } from './zonemenu.js';
 import { setControls } from './controls.js';
 import { portrait } from './portrait.js';
+import { companionsOut } from '../systems/roster.js';
 import { rosterLabel } from './member-label.js';
 import { openLineupMenu } from './lineup-menu.js';
 import { Menu } from './menu.js';
 import { statsFor } from '../systems/growth.js';
 import { BALANCE } from '../data/balance.js';
 import * as roster from '../systems/roster.js';
+import { SPECIES, NATIVE_IDS } from '../data/species.js';
 
 export function openRosterMenu(ctx, onClose) {
   const list = column('');
@@ -62,7 +64,7 @@ export function openRosterMenu(ctx, onClose) {
     const yes = h('button', { class: 'wide' }, t('release.yes'));
     const confirm = h('div', { class: 'screen dim release-confirm' },
       h('div', { class: 'panel join-panel' },
-        portrait(species, 96), h('h2', {}, t('release.title', { who })), h('p', { class: 'note' }, t('release.note')), no, yes));
+        portrait(species, 96), h('h2', {}, t('release.title', { who })), h('p', { class: 'note' }, t(NATIVE_IDS.includes(species) ? 'release.note' : 'release.noteStarter')), no, yes));
     ctx.overlay.append(confirm);
     setControls('menu.confirm.hint');
     const done = (released) => {
@@ -97,7 +99,8 @@ export function openRosterMenu(ctx, onClose) {
       h('strong', {}, label(m)),
       h('span', { class: 'note' }, t('roster.species', { species: t('species.' + m.species) })),
       h('span', { class: 'note' }, t('roster.stats', { lv: grown.level, hp: grown.maxHp, power: grown.power, guard: grown.guard })),
-      h('span', { class: 'note' }, m.id === state.roster.starterId ? t('roster.starter') : ''));
+      h('span', { class: 'note' }, m.id === state.roster.starterId ? t('roster.starter') : ''),
+      h('span', { class: 'note out-now' }, companionsOut(state.roster, state.seed, state.runCount).includes(m.id) ? t('roster.outNow') : ''));
   };
 
   let menu = null;   // the list draws once while it is being built
@@ -124,7 +127,7 @@ export function openRosterMenu(ctx, onClose) {
     }
   ], {
     afterRender: () => {
-      list.title.textContent = t('roster.members', { n: state.roster.members.length, team: state.roster.team.length, max: BALANCE.team.size });
+      list.title.textContent = t('roster.members', { n: state.roster.members.length, kinds: SPECIES.length, team: state.roster.team.length, max: BALANCE.team.size });
       renderDetail();
     },
     onFocus: (zi, item) => {
