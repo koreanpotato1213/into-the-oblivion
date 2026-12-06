@@ -83,3 +83,70 @@ export function drawTile(g, dungeon, isWall, x, y, T) {
   const set = SETS[dungeon.tileset];
   (isWall ? set.wall : set.floor)(g, dungeon.palette, x * T, y * T, T, x, y);
 }
+// Solid stone: unexplored ground, rock between rooms and the space past the map's edge all look
+// alike, so nothing about the layout is given away.
+export function drawRock(g, dungeon, x, y, T) {
+  const P = dungeon.palette, px = x * T, py = y * T;
+  g.fillStyle = P.back; g.fillRect(px, py, T, T);
+  // rough stone blocks in the place's wall colour, so the dark still has texture
+  g.globalAlpha = 0.22;
+  g.fillStyle = P.wall;
+  const shift = (y % 2) * 12;
+  for (let row = 0; row < 2; row++) for (let i = -1; i < 2; i++) g.fillRect(px + i * 24 + shift + row * 12 + 1, py + row * 24 + 1, 22, 22);
+  g.globalAlpha = 1;
+  g.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  for (let row = 0; row < 2; row++) g.fillRect(px, py + row * 24 + 22, T, 2);
+}
+
+// Depth: a wall with open floor below it shows a lit front face; other walls show a darker top.
+// Floor tiles get a soft shadow along any wall beside them.
+export function drawDepth(g, isWall, x, y, T, wallAt) {
+  const px = x * T, py = y * T;
+  if (isWall) {
+    if (!wallAt(x, y + 1)) {
+      g.fillStyle = 'rgba(255, 240, 210, 0.10)'; g.fillRect(px, py + T * 0.35, T, T * 0.65);
+      g.fillStyle = 'rgba(0, 0, 0, 0.35)'; g.fillRect(px, py, T, T * 0.35);
+      g.fillStyle = 'rgba(255, 255, 255, 0.18)'; g.fillRect(px, py + T * 0.35, T, 2);
+    } else { g.fillStyle = 'rgba(0, 0, 0, 0.38)'; g.fillRect(px, py, T, T); }
+    return;
+  }
+  const edge = (cond, x0, y0, x1, y1, rx, ry, rw, rh) => {
+    if (!cond) return;
+    const s = g.createLinearGradient(x0, y0, x1, y1);
+    s.addColorStop(0, 'rgba(0, 0, 0, 0.42)'); s.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = s; g.fillRect(rx, ry, rw, rh);
+  };
+  edge(wallAt(x, y - 1), 0, py, 0, py + 16, px, py, T, 16);
+  edge(wallAt(x - 1, y), px, 0, px + 10, 0, px, py, 10, T);
+  edge(wallAt(x + 1, y), px + T, 0, px + T - 10, 0, px + T - 10, py, 10, T);
+}
+
+// Small lights that belong to each place: glowing moss by the water, candles among the books,
+// strings of bulbs on the tents. Returns the glow (x, y, colour) or null, drawn on top afterwards.
+export function drawDecor(g, dungeon, isWall, x, y, T, wallAt) {
+  const px = x * T, py = y * T, r = hash(x, y, 40);
+  const set = dungeon.tileset;
+  if (set === 'brick' && !isWall && r < 0.06 && wallAt(x, y - 1)) {
+    g.fillStyle = '#7df2d0';
+    for (let i = 0; i < 4; i++) g.fillRect(px + 8 + i * 9, py + 4 + (i % 2) * 4, 4, 4);
+    return { x: px + T / 2, y: py + 8, colour: '125, 242, 208' };
+  }
+  if (set === 'plank' && isWall && r < 0.1 && !wallAt(x, y + 1)) {
+    g.fillStyle = '#efe4c8'; g.fillRect(px + 20, py + 26, 8, 12);
+    g.fillStyle = '#ffcf6e'; g.fillRect(px + 22, py + 18, 4, 7);
+    return { x: px + 24, y: py + 22, colour: '255, 190, 100' };
+  }
+  if (set === 'tent' && isWall && !wallAt(x, y + 1)) {
+    const bulbs = ['#ff7a8a', '#ffd76a', '#8fe0a8', '#8ab8ff'];
+    g.strokeStyle = 'rgba(30, 20, 30, 0.8)'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, py + 18); g.quadraticCurveTo(px + T / 2, py + 26, px + T, py + 18); g.stroke();
+    for (let i = 0; i < 3; i++) { g.fillStyle = bulbs[(x + i) % 4]; g.fillRect(px + 8 + i * 14, py + 20 + (i === 1 ? 3 : 0), 4, 4); }
+    return r < 0.35 ? { x: px + T / 2, y: py + 22, colour: '255, 170, 140' } : null;
+  }
+  return null;
+}
+
+export function drawGlow(g, light, radius = 70) {
+  const s = g.createRadialGradient(light.x, light.y, 2, light.x, light.y, radius);
+  s.addColorStop(0, `rgba(${light.colour}, 0.28)`); s.addColorStop(1, `rgba(${light.colour}, 0)`);
+  g.fillStyle = s; g.fillRect(light.x - radius, light.y - radius, radius * 2, radius * 2);
+}

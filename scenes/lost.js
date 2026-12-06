@@ -5,6 +5,9 @@ import { t } from '../core/i18n.js';
 import { Menu } from '../ui/menu.js';
 import { setControls } from '../ui/controls.js';
 import { state } from '../core/state.js';
+import { icon } from '../ui/icon.js';
+import { coins, itemRow, rankMeter } from '../ui/meters.js';
+import { tally } from '../systems/prep.js';
 
 export const lostScene = {
   enter(ctx) {
@@ -14,10 +17,9 @@ export const lostScene = {
       h('div', { class: 'panel lost-panel' },
         h('h2', {}, t('lost.title')),
         h('p', {}, t('lost.body')),
-        h('p', {}, t('lost.items', { n: lost.items.length, money: t('money.fmt', { n: lost.money }) })),
-        lost.items.length ? h('p', { class: 'note' }, lost.items.map((id) => t('item.' + id)).join(t('prep.listSep'))) : null,
+        h('div', { class: 'result-row bad' }, h('span', {}, t('results.lost')), coins(t('money.fmt', { n: lost.money })), itemRow(tally(lost.items).map((e) => ({ id: e.id, qty: e.n })))),
         lost.failedJob ? h('p', {}, t(lost.failedJob.story ? 'results.storyStays' : 'results.jobFailed')) : null,
-        lost.rankChange ? h('p', { class: 'note' }, t('results.rank', { change: String(lost.rankChange), total: state.board.rank })) : null,
+        lost.rankChange ? h('div', { class: 'result-row bad' }, icon('down', 2), h('span', {}, t('results.rankDown')), rankMeter(state.board)) : null,
         h('p', { class: 'note' }, t('lost.safe')),
         ok)));
     setControls('lost.hint');

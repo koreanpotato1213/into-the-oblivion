@@ -3,8 +3,10 @@
 //   defines onLeft/onRight, acts on that row), Enter confirms, Backspace/X calls onCancel.
 //   (Esc belongs to the options menu.)
 //   Mouse: hover focuses, click confirms.
-// zone = { el, getItems(): item[], emptyKey? }
-// item = { left, right? (string or Node), itemId? (shows the category colour + shape), muted?, cls?,
+// zone = { el, getItems(): item[], emptyKey?, grid? }
+//   grid: n draws the items as picture tiles, n to a row (arrows move in both directions; past the
+//   side edge they go to the next list). The name is still there for screen readers and tooltips.
+// item = { left, right? (string or Node), itemId? (shows the item's picture), art? (a Node), muted?, cls?,
 //          onConfirm?, onLeft?, onRight?, skip? (non-selectable info row: shows `node` or `left`) }
 // onConfirm may return false to signal a refused action (plays the error sound, not the confirm one).
 // Lists are re-read from state after every confirm via render().
@@ -12,17 +14,10 @@
 import { input } from '../core/input.js';
 import { sfx } from '../core/audio.js';
 import { t } from '../core/i18n.js';
-import { styleOfItem } from '../data/categories.js';
+import { itemIcon } from './icon.js';
 import { h } from './dom.js';
 import { flash } from './feedback.js';
 import { setControls, getControls } from './controls.js';
-
-// Small coloured shape: the item's category, in the same colour/shape everywhere.
-export function categoryDot(itemId) {
-  const s = styleOfItem(itemId);
-  if (!s) return null;
-  return h('span', { class: 'dot dot-' + s.shape, style: 'background:' + s.color });
-}
 
 export class ZoneMenu {
   constructor(zones, opts = {}) {
@@ -53,12 +48,16 @@ export class ZoneMenu {
         ? items.map((it, i) => it.skip
           ? (it.node || h('div', { class: 'info ' + (it.cls || '') }, it.left || ''))
           : h('button', {
-            class: 'wide item' + (it.muted ? ' muted' : '') + (it.cls ? ' ' + it.cls : ''),
+            class: (z.grid ? 'tile' : 'wide') + ' item' + (it.muted ? ' muted' : '') + (it.cls ? ' ' + it.cls : ''),
+            title: z.grid ? it.left : undefined,
             onMouseEnter: () => this.setFocus(zi, i),
             onClick: () => { this.setFocus(zi, i); this.confirm(); }
-          }, h('span', { class: 'name' }, it.itemId ? categoryDot(it.itemId) : null, it.left),
-          it.right !== undefined ? h('span', { class: 'right' }, it.right) : null))
-        : [h('div', { class: 'empty' }, z.emptyKey ? t(z.emptyKey) : '')];
+          }, z.grid
+            ? [h('span', { class: 'sr-only' }, it.left), it.art || (it.itemId ? itemIcon(it.itemId, 3) : null)]
+            : h('span', { class: 'name' }, it.art || (it.itemId ? itemIcon(it.itemId, 2) : null), it.left),
+          it.right !== undefined ? h('span', { class: 'right' }, it.right) : null))        : [h('div', { class: 'empty' }, z.emptyKey ? t(z.emptyKey) : '')];
+      z.el.classList.toggle('grid', !!z.grid && items.length > 0);
+      if (z.grid) z.el.style.setProperty('--columns', z.grid);
       z.el.replaceChildren(...nodes);
     });
     if (this.opts.afterRender) this.opts.afterRender();
@@ -97,7 +96,28 @@ export class ZoneMenu {
     this.applyFocus();
   }
 
+  // Arrows inside a picture grid. Returns false when the move leaves the grid sideways.
+  stepGrid(action, columns) {
+    const n = this.cache[this.zi].length;
+    const c = this.cur[this.zi];
+    let next = c;
+    if (action === 'left') { if (c % columns === 0) return false; next = c - 1; }
+    else if (action === 'right') { if (c % columns === columns - 1 || c + 1 >= n) return false; next = c + 1; }
+    else {
+      const rows = Math.ceil(n / columns);
+      let row = Math.floor(c / columns);
+      do { row = (row + (action === 'up' ? rows - 1 : 1)) % rows; } while (row * columns + (c % columns) >= n);
+      next = row * columns + (c % columns);
+    }
+    this.cur[this.zi] = next;
+    sfx('tick');
+    this.applyFocus();
+    return true;
+  }
+
   handle(action) {
+    const { grid } = this.zones[this.zi];
+    if (grid && this.cache[this.zi].length && ['up', 'down', 'left', 'right'].includes(action) && this.stepGrid(action, grid)) return;
     if (action === 'up') this.step(-1);
     else if (action === 'down') this.step(1);
     else if (action === 'left' || action === 'right') {
@@ -113,18 +133,21 @@ export class ZoneMenu {
   }
 }
 
-// Full-screen dimmed overlay with a titled panel. The keys hint goes to the corner hint
-// (and is restored when the menu closes). Returns { root, say(text, isError), remove }.
-export function createShell(ctx, titleKey, bodyNodes, hintKey = 'menu.hint', titleText = null) {
+// A titled panel docked at the right edge, so the world stays in view beside it. The keys hint goes
+// to the corner hint (and is restored when the menu closes). Returns { root, say(text, isError), remove }.
+//   opts.narrow  the slim panel used in the dungeon
+//   opts.dim     centred over a dark background (over a screen that has no world behind it)
+//   opts.sign    a Node shown before the title
+export function createShell(ctx, titleKey, bodyNodes, hintKey = 'menu.hint', titleText = null, opts = {}) {
   const status = h('p', { class: 'status' });
-  const root = h('div', { class: 'screen dim' },
+  const root = h('div', { class: opts.dim ? 'screen dim' : 'side-shell' + (opts.narrow ? ' narrow' : '') },
     h('div', { class: 'panel menu-panel' },
-      h('h2', {}, titleText !== null ? titleText : t(titleKey)),
+      h('div', { class: 'panel-title' }, opts.sign || null, h('h2', {}, titleText !== null ? titleText : t(titleKey))),
       ...bodyNodes,
       status));
   ctx.overlay.append(root);
   const previous = getControls();
-  setControls(hintKey);
+  setControls(hintKey, { panel: !!opts.narrow });
   return {
     root,
     status,
@@ -132,7 +155,6 @@ export function createShell(ctx, titleKey, bodyNodes, hintKey = 'menu.hint', tit
     remove: () => { root.remove(); setControls(previous.key, { panel: previous.panel }); }
   };
 }
-
 // A titled column holding one zone list. Returns { col, list, title }.
 export function column(titleText) {
   const title = h('h3', {}, titleText);

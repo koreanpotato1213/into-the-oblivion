@@ -11,6 +11,7 @@ import { BALANCE } from '../data/balance.js';
 import { ITEM_BY_ID } from '../data/items.js';
 import { loseAllOnDefeat } from './inventory.js';
 import { PASSIVE_IDS } from '../data/growth.js';
+import { BESTIARY_IDS } from '../data/species.js';
 import { isValidRoster, upgradeRoster } from './roster.js';
 import { createBoard, isValidBoard, jobById, resolveJob } from './jobs.js';
 import { createStory, isValidStory, storyJob, isUnlocked, unlockedDungeons, STORY_JOB_ID } from './story.js';
@@ -32,7 +33,8 @@ export function snapshot(game, extra = {}) {
     board: game.board,             // the Plea Post (with your rank points)
     story: game.story,             // how far the story is
     visitors: game.visitors,       // companions visiting from Farlamp until your next dungeon
-    passives: game.passives,       // team passives claimed at the Kindling Yard
+    passives: game.passives,       // team passives claimed at the Training Yard
+    bestiary: game.bestiary,       // species defeated at least once
     presets: game.presets,
     lastRun: game.lastRun,
     runInProgress: false,
@@ -94,6 +96,7 @@ export function parseSave(text) {
     ...d,
     job: validJob(d),
     passives: Array.isArray(d.passives) ? PASSIVE_IDS.filter((id) => d.passives.includes(id)) : [],
+    bestiary: Array.isArray(d.bestiary) ? BESTIARY_IDS.filter((id) => d.bestiary.includes(id)) : [],
     visitors: Array.isArray(d.visitors) && d.roster ? d.visitors.filter((id) => d.roster.departed.some((m) => m.id === id)).slice(0, BALANCE.visitors.max) : [],
     // a run that is still going keeps its dungeon; otherwise only an open one can be chosen
     destination: DUNGEON_BY_ID[d.destination] && (d.runInProgress || isUnlocked(d.story, d.destination)) ? d.destination : unlockedDungeons(d.story).slice(-1)[0],

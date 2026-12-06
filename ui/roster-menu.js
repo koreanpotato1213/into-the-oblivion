@@ -11,18 +11,24 @@ import { portrait } from './portrait.js';
 import { companionsOut } from '../systems/roster.js';
 import { rosterLabel } from './member-label.js';
 import { openLineupMenu } from './lineup-menu.js';
+import { openBestiaryMenu } from './bestiary-menu.js';
 import { Menu } from './menu.js';
 import { statsFor } from '../systems/growth.js';
 import { BALANCE } from '../data/balance.js';
+import { dots, statBars } from './meters.js';
+import { icon } from './icon.js';
 import * as roster from '../systems/roster.js';
 import { SPECIES, NATIVE_IDS } from '../data/species.js';
+
+const COLUMNS = 4;   // portraits to a row
 
 export function openRosterMenu(ctx, onClose) {
   const list = column('');
   const actions = column(t('roster.actions'));
   const detail = h('div', { class: 'roster-detail' });
+  const collection = h('div', { class: 'collection', role: 'img' });   // every species: yours in colour, the rest as shadows
   const field = h('input', { type: 'text', class: 'hidden roster-input', autocomplete: 'off', spellcheck: 'false' });
-  const shell = createShell(ctx, 'roster.title', [h('div', { class: 'cols' }, list.col, actions.col, detail), field], 'roster.hint');
+  const shell = createShell(ctx, 'roster.title', [collection, h('div', { class: 'cols roster-cols' }, list.col, actions.col, detail), field], 'roster.hint');
   let selected = state.roster.team[0];
   const label = (m) => rosterLabel(state.roster, m);
   const member = () => roster.memberById(state.roster, selected);
@@ -86,9 +92,16 @@ export function openRosterMenu(ctx, onClose) {
     openLineupMenu(ctx, () => { shell.root.classList.remove('hidden'); setControls('roster.hint'); menu.activate(); menu.render(); });
   };
 
+  const openBestiary = () => {
+    shell.root.classList.add('hidden');
+    openBestiaryMenu(ctx, () => { shell.root.classList.remove('hidden'); setControls('roster.hint'); menu.activate(); menu.render(); });
+  };
+
   const position = (id) => {
     const i = state.roster.team.indexOf(id);
-    return i < 0 ? '' : i === 0 ? t('roster.lead') : t('roster.bench');
+    if (i < 0) return undefined;     // a star for the one who goes first, a tick for the rest of the team
+    const label = t(i === 0 ? 'roster.lead' : 'roster.bench');
+    return h('span', { role: 'img', 'aria-label': label, title: label }, icon(i === 0 ? 'star' : 'check', 2));
   };
 
   const renderDetail = () => {
@@ -98,7 +111,8 @@ export function openRosterMenu(ctx, onClose) {
       portrait(m.species, 96),
       h('strong', {}, label(m)),
       h('span', { class: 'note' }, t('roster.species', { species: t('species.' + m.species) })),
-      h('span', { class: 'note' }, t('roster.stats', { lv: grown.level, hp: grown.maxHp, power: grown.power, guard: grown.guard })),
+      dots(grown.level, BALANCE.growth.maxLevel, t('stat.level')),
+      statBars(grown),
       h('span', { class: 'note' }, m.id === state.roster.starterId ? t('roster.starter') : ''),
       h('span', { class: 'note out-now' }, companionsOut(state.roster, state.seed, state.runCount).includes(m.id) ? t('roster.outNow') : ''));
   };
@@ -107,8 +121,9 @@ export function openRosterMenu(ctx, onClose) {
   menu = new ZoneMenu([
     {
       el: list.list,
+      grid: COLUMNS,
       getItems: () => state.roster.members.map((m) => ({
-        left: label(m), right: position(m.id), muted: !roster.inTeam(state.roster, m.id), memberId: m.id,
+        left: label(m), art: portrait(m.species, 48), right: position(m.id), muted: !roster.inTeam(state.roster, m.id), memberId: m.id,
         onConfirm: () => { selected = m.id; menu.setFocus(1, 0); }
       }))
     },
@@ -121,13 +136,16 @@ export function openRosterMenu(ctx, onClose) {
         { left: t('roster.makeLead'), onConfirm: () => apply(roster.makeLead(state.roster, selected), 'roster.msg.lead') },
         { left: t('roster.rename'), onConfirm: startRename },
         { left: t('roster.lineups'), onConfirm: openLineups },
+        { left: t('bestiary.title'), onConfirm: openBestiary },
         { left: t('roster.release'), muted: selected === state.roster.starterId, onConfirm: startRelease },
         { left: t('common.back'), onConfirm: () => menu.setFocus(0, state.roster.members.findIndex((m) => m.id === selected)) }
       ]
     }
   ], {
     afterRender: () => {
-      list.title.textContent = t('roster.members', { n: state.roster.members.length, kinds: SPECIES.length, team: state.roster.team.length, max: BALANCE.team.size });
+      list.title.textContent = t('roster.members');
+      collection.setAttribute('aria-label', t('roster.collection', { n: state.roster.members.length, kinds: SPECIES.length }));
+      collection.replaceChildren(...SPECIES.map((s) => h('span', roster.owns(state.roster, s.id) ? { class: 'kind', title: t('species.' + s.id) } : { class: 'kind unknown' }, portrait(s.id, 24))));
       renderDetail();
     },
     onFocus: (zi, item) => {

@@ -4,6 +4,8 @@
 
 import { TOWN } from '../data/town.js';
 import { drawSprite, frameAt } from './sprite.js';
+import { drawArt } from './icon.js';
+import { ICONS } from '../data/icons.js';
 import { reducedMotion } from './feedback.js';
 import { t } from '../core/i18n.js';
 import { pick } from './story-lines.js';
@@ -23,11 +25,12 @@ const WORLD = Object.freeze({ left: -BORDER * TW, right: (TOWN.cols + BORDER) * 
 export const footOf = (x, y) => ({ x: x * TW + TW / 2, y: y * TD + TD * 0.72 });
 
 // Follows the Keeper (who may be between two tiles) and stops at the edges of the scenery.
-export function plazaCamera(pos) {
+// insetRight: the part of the screen a docked panel covers.
+export function plazaCamera(pos, insetRight = 0) {
   const clamp = (v, min, max) => (max < min ? (min + max) / 2 : Math.max(min, Math.min(v, max)));
   const f = footOf(pos.x, pos.y);
   return {
-    x: Math.round(clamp(f.x - VIEW_W / 2, WORLD.left, WORLD.right - VIEW_W)),
+    x: Math.round(clamp(f.x - (VIEW_W - insetRight) / 2, WORLD.left, WORLD.right - VIEW_W + insetRight)),
     y: Math.round(clamp(f.y - VIEW_H / 2 - 30, WORLD.top, WORLD.bottom - VIEW_H))
   };
 }
@@ -50,7 +53,7 @@ function glow(g, x, y, radius, colour, strength) {
 }
 
 // ---------------------------------------------------------------- the ground
-const PATHS = [[9, 2, 2, 10], [3, 4, 14, 2], [3, 10, 14, 1], [2, 11, 2, 2]];   // x, y, w, h in tiles
+const PATHS = [[9, 2, 2, 8], [7, 11, 6, 2], [3, 4, 6, 1], [3, 8, 6, 1], [11, 4, 6, 1], [11, 9, 5, 1]];   // x, y, w, h in tiles
 const onPath = (x, y) => PATHS.some(([px, py, w, h]) => x >= px && x < px + w && y >= py && y < py + h);
 
 function drawGround(g, cam) {
@@ -91,11 +94,10 @@ function drawGround(g, cam) {
   g.fillStyle = shade;
   g.fillRect(WORLD.left, -TD, WORLD.right - WORLD.left, TOWN.rows * TD + TD);
 
-  // the Lantern House rug (walkable)
-  const h = TOWN.home, rx = h.x * TW, ry = h.y * TD, rw = h.w * TW, rd = h.h * TD;
-  box(g, '#5a2f45', rx, ry, rw, rd);
-  box(g, '#7a4258', rx + 5, ry + 4, rw - 10, rd - 8);
-  for (let i = 0; i < 6; i++) box(g, '#ffc65c', rx + 14 + i * 22, ry + rd / 2 - 3, 6, 6);
+  // the Lantern House doormat, where you start
+  const s = TOWN.start, rx = s.x * TW, ry = s.y * TD;
+  box(g, '#5a2f45', rx + 4, ry + 4, TW * 2 - 8, TD - 8);
+  for (let i = 0; i < 4; i++) box(g, '#ffc65c', rx + 18 + i * 18, ry + TD / 2 - 3, 6, 6);
 }
 
 // ---------------------------------------------------------------- buildings and props
@@ -110,6 +112,12 @@ function house(g, left, base, w, { wall, wallDark, roof, roofLight }) {
 const lamp = (g, x, y, flicker) => { box(g, '#1a1520', x - 5, y - 8, 10, 14); box(g, flicker > 0.5 ? '#ffd88a' : '#f2b552', x - 3, y - 6, 6, 10); };
 
 const BUILDINGS = {
+  home(g, left, base, w, time) {              // the Lantern House: your own house, a lantern by the door
+    house(g, left - 18, base, w + 36, { wall: '#6a3f52', wallDark: '#4e2d3c', roof: '#3a2440', roofLight: '#5a3860' });
+    box(g, '#2a141c', left + w / 2 - 12, base - 36, 24, 36); box(g, '#ffc65c', left + w / 2 + 6, base - 20, 3, 3);
+    for (const x of [left - 6, left + w - 12]) { box(g, '#ffcf6e', x, base - 44, 18, 16); box(g, '#4e2d3c', x + 8, base - 44, 2, 16); }
+    lamp(g, left + w / 2 - 22, base - 42, reducedMotion() ? 1 : Math.sin(time / 210) * 0.5 + 0.5);
+  },
   storage(g, left, base, w, time) {           // the Keeping House: shutters and crates
     house(g, left, base, w, { wall: '#7a5a3a', wallDark: '#5a4029', roof: '#4a3040', roofLight: '#6a4658' });
     box(g, '#2a1c14', left + w / 2 - 11, base - 34, 22, 34); box(g, '#c9a25c', left + w / 2 + 5, base - 18, 3, 3);
@@ -147,7 +155,7 @@ const BUILDINGS = {
   }
 };
 
-const LIGHTS = { storage: ['255, 190, 90', 0.16], shop: ['255, 200, 120', 0.18], jobboard: ['210, 230, 180', 0.08], trainer: ['255, 150, 60', 0.28] };
+const LIGHTS = { home: ['255, 198, 92', 0.24], storage: ['255, 190, 90', 0.16], shop: ['255, 200, 120', 0.18], jobboard: ['210, 230, 180', 0.08], trainer: ['255, 150, 60', 0.28] };
 
 function lampPost(g, x, y, time, phase) {
   shadow(g, x, y, 10);
@@ -157,7 +165,7 @@ function lampPost(g, x, y, time, phase) {
 }
 
 // Lamp posts stand just outside the walkable square, and two at the back of your rug.
-const LAMPS = [[-0.6, 1], [-0.6, 7], [-0.6, 12.6], [20.6, 1], [20.6, 7], [20.6, 12.6], [5.5, -0.4], [14.5, -0.4], [1, 11], [4, 11]];
+const LAMPS = [[-0.6, 1], [-0.6, 7], [-0.6, 12.6], [20.6, 1], [20.6, 7], [20.6, 12.6], [5.5, -0.4], [14.5, -0.4], [7.6, 10.4], [12.4, 10.4]];
 
 // Dark roofs of the town beyond the square.
 const TOWNSCAPE = Array.from({ length: 13 }, (_, i) => ({ x: -BORDER * TW + i * 98 + hash(i, 1) * 24, w: 70 + hash(i, 2) * 40, h: 36 + hash(i, 3) * 40 }));
@@ -189,7 +197,7 @@ function figure(g, id, x, y, scale, size, flip, frame) {
 
 // scene: { keeper: { x, y, facing, walking }, visitors: [...], walking(key, x, y, time) }
 export function drawPlaza(g, scene, time) {
-  const cam = plazaCamera(scene.keeper);
+  const cam = plazaCamera(scene.keeper, scene.insetRight || 0);
   g.fillStyle = '#0b0a14';
   g.fillRect(0, 0, VIEW_W, VIEW_H);
   g.save();
@@ -248,9 +256,15 @@ export function drawPlaza(g, scene, time) {
   g.globalCompositeOperation = 'source-over';
 
   // names
-  const h = TOWN.home;
-  label(g, t('town.home'), (h.x + h.w / 2) * TW, (h.y + h.h) * TD - 8);
-  for (const c of TOWN.counters) label(g, t(c.labelKey), (c.x + c.w / 2) * TW, (c.y + c.h) * TD - 100);
+  // each name with a picture of what the place is for
+  for (const c of TOWN.counters) {
+    const x = (c.x + c.w / 2) * TW, y = (c.y + c.h) * TD - 100;
+    g.font = FONT;
+    const half = g.measureText(t(c.labelKey)).width / 2;
+    box(g, 'rgba(12, 11, 22, 0.8)', x - half - 34, y - 19, half * 2 + 46, 26);
+    drawArt(g, ICONS[c.sign], x - half - 15, y - 6, 2);
+    label(g, t(c.labelKey), x + 8, y);
+  }
   for (const n of TOWN.npcs) { const f = footOf(n.x, n.y); label(g, pick(CAST[n.id]), f.x, f.y - 50, '#ffd9a0', SMALL); }
   // your companions in warm white; visitors from Farlamp say so, in blue
   for (const v of scene.visitors || []) {

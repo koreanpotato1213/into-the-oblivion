@@ -69,6 +69,8 @@ export function damageEnemy(run, enemy, amount) {
   if (enemy.hp <= 0) {
     run.enemies = run.enemies.filter((e) => e !== enemy);
     run.kills++;
+    if (!run.defeated.includes(enemy.type)) run.defeated.push(enemy.type);
+    if (enemy.bounty) { run.targetTaken = true; log(run, 'log.bountyDone', { enemyKey: 'species.' + enemy.type }); }
     log(run, 'log.kill', { enemyKey: 'species.' + enemy.type });
     emit(run, 'kill');
     gainXp(run, enemy);
@@ -77,11 +79,12 @@ export function damageEnemy(run, enemy, amount) {
 }
 
 // Signature upgrades, by what they add: move id -> the species whose signature it is.
-const PIERCING = Object.freeze({ paper_dart: 'origale', droplet_shot: 'sobwing', pipe_spout: 'pipetoad' });   // a Line passes the first
-const STUNNING = Object.freeze({ tumbledown: 'dolmoss', bristle: 'quillbur' });
-const SLEEPER_BONUS = Object.freeze({ smudge: 'smearling', wax_dab: 'waxwick' });                            // harder on sleepers
-const PULLING = Object.freeze({ streamer_whip: 'fraycoil', tail_snap: 'tatterkite' });
-const FULL_BENCH = Object.freeze({ lullaby_hum: 'patchmere', encore: 'stubbin' });
+const PIERCING = Object.freeze({ paper_dart: 'origale', droplet_shot: 'sobwing', pipe_spout: 'pipetoad', sludge_spit: 'siltwhelk' });   // a Line passes the first
+const STUNNING = Object.freeze({ tumbledown: 'dolmoss', bristle: 'quillbur', clang: 'grateling' });
+const SLEEPER_BONUS = Object.freeze({ smudge: 'smearling', wax_dab: 'waxwick', ink_flare: 'inkwisp' });                            // harder on sleepers
+const PULLING = Object.freeze({ streamer_whip: 'fraycoil', tail_snap: 'tatterkite', pipe_blast: 'calliopede' });
+const FULL_BENCH = Object.freeze({ lullaby_hum: 'patchmere', encore: 'stubbin', quiet_wings: 'bindmoth' });
+const LONGER = Object.freeze({ seal_tight: 'valvesnail', plump_up: 'cottonmaw' });   // a status lasts twice as long
 
 // Does the signature in `table` for this move belong to this companion?
 const upgraded = (member, table, moveId) => !!table[moveId] && hasSignature(member, table[moveId]);
@@ -106,8 +109,7 @@ function useStatus(run, member, moveId) {
 
   if (fx.guard || fx.power) {
     const stat = fx.guard ? 'guard' : 'power';
-    // Valvesnail's signature: Seal Tight holds twice as long
-    const turns = moveId === 'seal_tight' && hasSignature(member, 'valvesnail') ? fx.turns * BALANCE.signatures.sealTightMult : fx.turns;
+    const turns = upgraded(member, LONGER, moveId) ? fx.turns * BALANCE.signatures.longerMult : fx.turns;
     lasting(stat, turns, fx[stat]);              // refreshes rather than stacks
     log(run, 'log.buff.' + stat, { who: who(member), n: fx[stat], turns });
   } else if (fx.sanityBench !== undefined) {     // calms the whole team

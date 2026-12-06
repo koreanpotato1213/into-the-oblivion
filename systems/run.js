@@ -7,8 +7,8 @@
 
 import { BALANCE } from '../data/balance.js';
 import { ITEM_BY_ID } from '../data/items.js';
-import { generateFloor, populateFloor } from './dungeon-gen.js';
-import { DIRS, inBounds, isFloor, roomIndexAt } from './grid.js';
+import { generateFloor, populateFloor, createWild } from './dungeon-gen.js';
+import { DIRS, FLOOR, inBounds, isFloor, roomIndexAt } from './grid.js';
 import { log, emit } from './log.js';
 import * as combat from './combat.js';
 import * as ai from './ai.js';
@@ -39,7 +39,7 @@ export function createRun({ rng, inventory, party, job = null, recruitable = [],
     stairsCharted: false, sleeperUsed: false,   // per floor (Cartographer, Light Sleeper)
     offer: null,          // { species } while a beaten monster asks to join
     recruits: [],         // accepted this run; they join if the run does not fail
-    floor: 0, turn: 0, kills: 0,
+    floor: 0, turn: 0, kills: 0, defeated: [],   // defeated: species beaten this run (for the bestiary)
     rolls: 0,             // dice used so far (Multi-hit counts, hallucinations)
     wards: { firefly: 0, stopples: 0, pinFloor: 0 },   // protection from items
     phantoms: mind.createPhantoms(), warp: null,
@@ -50,8 +50,41 @@ export function createRun({ rng, inventory, party, job = null, recruitable = [],
     dark: [], traps: [], whisperAt: 0,
     map: null, enemies: [], items: [], target: null, seen: null, visible: null
   };
+  // a delivery's parcel starts in the Satchel (Enter Dungeon makes sure there is room)
+  if (run.job && run.job.type === 'delivery') { const r = inv.add(run.inventory, 'parcel'); if (r.ok) run.inventory = r.state; }
   startFloor(run, 1);
   return run;
+}
+
+const BOUNTY_ID = 999;   // the marked monster's id (wild monsters are numbered from 1)
+
+// What waits on the last floor depends on the job (see data/jobs.js).
+function setGoal(run) {
+  const type = run.job && run.job.type;
+  if (type === 'survey') run.target = null;
+  if (type === 'bounty') {
+    const at = run.target;
+    run.target = null;
+    const e = createWild(BOUNTY_ID, run.job.quarry, at.x, at.y, run.cfg);
+    e.hp = e.maxHp = Math.round(e.maxHp * BALANCE.jobs.bountyHp);
+    e.bounty = true;
+    run.enemies.push(e);
+  }
+}
+
+// How much of this floor you have seen, from 0 to 1.
+export function exploredShare(run) {
+  let floor = 0, seen = 0;
+  run.map.tiles.forEach((tile, i) => { if (tile === FLOOR) { floor++; seen += run.seen[i]; } });
+  return floor ? seen / floor : 0;
+}
+
+function checkSurvey(run) {
+  if (run.targetTaken || !run.job || run.job.type !== 'survey' || run.floor !== run.cfg.targetFloor) return;
+  if (exploredShare(run) < BALANCE.jobs.surveyShare) return;
+  run.targetTaken = true;
+  log(run, 'log.surveyed');
+  emit(run, 'target');
 }
 
 export function startFloor(run, n) {
@@ -63,6 +96,7 @@ export function startFloor(run, n) {
   run.enemies = spawn.enemies;
   run.items = spawn.items;
   run.target = spawn.target;
+  if (n === cfg.targetFloor) setGoal(run);
   run.phantoms = mind.createPhantoms();   // illusions do not follow you down the stairs
   run.warp = null;
   run.player.x = run.map.start.x;
@@ -108,11 +142,17 @@ function enterTile(run, x, y) {
   run.player.x = x; run.player.y = y;
   reveal(run);
 
+  checkSurvey(run);
   if (run.target && run.target.x === x && run.target.y === y) {
-    run.target = null;
-    run.targetTaken = true;
-    log(run, 'log.targetTaken');
-    emit(run, 'target');
+    const parcel = run.inventory.satchel.indexOf('parcel');
+    if (run.job && run.job.type === 'delivery' && parcel < 0) log(run, 'log.needParcel');
+    else {
+      if (parcel >= 0) run.inventory = inv.remove(run.inventory, parcel).state;
+      run.target = null;
+      run.targetTaken = true;
+      log(run, parcel >= 0 ? 'log.delivered' : 'log.targetTaken');
+      emit(run, 'target');
+    }
   }
 
   const floorItem = run.items.find((i) => i.x === x && i.y === y);
@@ -215,8 +255,11 @@ export function act(run, a) {
     case 'wait': r = { ok: true, turn: true }; break;
     case 'swap': r = swapTo(run, a.to); break;
     case 'use': r = itemfx.useItem(run, a.slot, a); break;
-    case 'drop': r = itemfx.dropItem(run, a.slot); break;
-    case 'throw': r = itemfx.throwItem(run, a.slot); break;
+    case 'drop':
+    case 'throw':
+      if (run.inventory.satchel[a.slot] === 'parcel') { log(run, 'log.keepParcel'); emit(run, 'error'); return { ok: false, turn: false, reason: 'parcel' }; }
+      r = a.type === 'drop' ? itemfx.dropItem(run, a.slot) : itemfx.throwItem(run, a.slot);
+      break;
     default: return { ok: false, turn: false, reason: 'unknown_action' };
   }
   if (r.ok && r.turn && !run.outcome) endTurn(run);
@@ -230,7 +273,8 @@ export function act(run, a) {
 //  escaped -> Satchel kept, no reward
 // `joinRng` decides a rescued requester; without it nobody joins that way.
 export function applyOutcome(run, joinRng = null) {
-  let s = run.inventory;
+  // an undelivered parcel goes back to its owner
+  let s = { ...run.inventory, satchel: run.inventory.satchel.map((id) => (id === 'parcel' ? null : id)) };
   const result = { outcome: run.outcome, floor: run.floor, turns: run.turn, kills: run.kills, cause: run.cause, reward: null, lost: null, requesterJoins: false, recruits: [] };
   if (run.outcome === 'defeat') {
     const r = inv.loseAllOnDefeat(s);

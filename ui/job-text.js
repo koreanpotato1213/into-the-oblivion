@@ -6,5 +6,6 @@ import { pick } from './story-lines.js';
 
 export const jobTitle = (job) => (job.story ? pick(STORY_JOBS[job.act - 1].title) : t('job.title.' + job.type, {
   who: t('species.' + job.requester),
-  keepsake: job.keepsake ? t('keepsake.' + job.keepsake) : ''
+  keepsake: job.keepsake ? t('keepsake.' + job.keepsake) : '',
+  quarry: job.quarry ? t('species.' + job.quarry) : ''
 }));

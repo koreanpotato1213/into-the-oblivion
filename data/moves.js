@@ -73,13 +73,36 @@ export const MOVE_LIST = Object.freeze([
   def('ticket_flurry', 'multi', 1, 'stubbin', 'Ticket Flurry', '표 흩뿌리기'),
   def('paper_cut', 'single', 1, 'stubbin', 'Paper Cut', '종이 베기'),
   def('encore', 'status', 1, 'stubbin', 'Encore', '앙코르'),
-  def('confetti_burst', 'surround', 6, 'stubbin', 'Confetti Burst', '색종이 폭죽')
+  def('confetti_burst', 'surround', 6, 'stubbin', 'Confetti Burst', '색종이 폭죽'),
+  def('sludge_spit', 'line', 1, 'siltwhelk', 'Sludge Spit', '진흙 뱉기'),
+  def('shell_spin', 'surround', 1, 'siltwhelk', 'Shell Spin', '껍데기 돌기'),
+  def('mud_coat', 'status', 1, 'siltwhelk', 'Mud Coat', '진흙 두르기'),
+  def('undertow', 'room', 6, 'siltwhelk', 'Undertow', '역류'),
+  def('bar_bite', 'single', 1, 'grateling', 'Bar Bite', '창살 물기'),
+  def('rattle', 'multi', 1, 'grateling', 'Rattle', '덜컹덜컹'),
+  def('scrape_up', 'status', 1, 'grateling', 'Scrape Up', '녹 긁기'),
+  def('clang', 'surround', 6, 'grateling', 'Clang', '쾅쾅'),
+  def('wing_dust', 'room', 1, 'bindmoth', 'Wing Dust', '날개 가루'),
+  def('paper_flutter', 'line', 1, 'bindmoth', 'Paper Flutter', '종이 날갯짓'),
+  def('quiet_wings', 'status', 1, 'bindmoth', 'Quiet Wings', '고요한 날개'),
+  def('spine_snap', 'single', 6, 'bindmoth', 'Spine Snap', '책등 꺾기'),
+  def('ink_flare', 'single', 1, 'inkwisp', 'Ink Flare', '먹불 튀기기'),
+  def('spatter', 'multi', 1, 'inkwisp', 'Spatter', '먹 흩뿌리기'),
+  def('flicker', 'status', 1, 'inkwisp', 'Flicker', '일렁이기'),
+  def('blot_wave', 'surround', 6, 'inkwisp', 'Blot Wave', '번짐 물결'),
+  def('seam_bite', 'single', 1, 'cottonmaw', 'Seam Bite', '솔기 물기'),
+  def('stuffing_burst', 'surround', 1, 'cottonmaw', 'Stuffing Burst', '솜 터뜨리기'),
+  def('plump_up', 'status', 1, 'cottonmaw', 'Plump Up', '빵빵해지기'),
+  def('big_hug', 'single', 6, 'cottonmaw', 'Big Hug', '꽉 껴안기'),
+  def('pipe_blast', 'line', 1, 'calliopede', 'Pipe Blast', '파이프 울림'),
+  def('march', 'multi', 1, 'calliopede', 'March', '행진'),
+  def('tune_up', 'status', 1, 'calliopede', 'Tune Up', '조율'),
+  def('crescendo', 'line', 6, 'calliopede', 'Crescendo', '크레셴도')
 ]);
 
 export const MOVES = Object.freeze(Object.fromEntries(MOVE_LIST.map((m) => [m.id, m])));
 
 export const CATEGORIES = Object.freeze(['single', 'multi', 'surround', 'line', 'room', 'status']);
-export const CATEGORY_ICONS = Object.freeze({ single: '●', multi: '⠿', surround: '✳', line: '➤', room: '▣', status: '◇' });
 
 // The moves a monster knows at a level (the 4th arrives at level 6), in slot order 1-4.
 export const knownMoves = (species, level = 1) => MOVE_LIST.filter((m) => m.species === species && m.level <= level).map((m) => m.id);

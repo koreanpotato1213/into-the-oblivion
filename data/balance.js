@@ -45,7 +45,13 @@ export const BALANCE = {
     quillbur:   { hp: 46, power: 5, guard: 1, nerve: 10 },
     waxwick:    { hp: 56, power: 4, guard: 2, nerve: 15 },
     tatterkite: { hp: 44, power: 5, guard: 0, nerve: 10 },
-    stubbin:    { hp: 52, power: 4, guard: 2, nerve: 15 }
+    stubbin:    { hp: 52, power: 4, guard: 2, nerve: 15 },
+    siltwhelk:  { hp: 60, power: 4, guard: 3, nerve: 15 },
+    grateling:  { hp: 50, power: 5, guard: 2, nerve: 10 },
+    bindmoth:   { hp: 46, power: 5, guard: 1, nerve: 10 },
+    inkwisp:    { hp: 42, power: 6, guard: 0, nerve: 10 },
+    cottonmaw:  { hp: 66, power: 3, guard: 3, nerve: 20 },
+    calliopede: { hp: 50, power: 4, guard: 2, nerve: 15 }
   },
 
   team: {
@@ -147,6 +153,36 @@ export const BALANCE = {
     paper_cut: { power: 9, maxFocus: 16 },
     encore: { maxFocus: 4 },
     confetti_burst: { power: 12, maxFocus: 12 },
+    // siltwhelk
+    sludge_spit: { power: 12, maxFocus: 12 },
+    shell_spin: { power: 9, maxFocus: 16 },
+    mud_coat: { maxFocus: 5 },
+    undertow: { power: 9, maxFocus: 16 },
+    // grateling
+    bar_bite: { power: 16, maxFocus: 9 },
+    rattle: { power: 4, maxFocus: 10 },
+    scrape_up: { maxFocus: 6 },
+    clang: { power: 12, maxFocus: 12 },
+    // bindmoth
+    wing_dust: { power: 8, maxFocus: 18 },
+    paper_flutter: { power: 12, maxFocus: 12 },
+    quiet_wings: { maxFocus: 4 },
+    spine_snap: { power: 18, maxFocus: 8 },
+    // inkwisp
+    ink_flare: { power: 16, maxFocus: 9 },
+    spatter: { power: 3, maxFocus: 14 },
+    flicker: { maxFocus: 6 },
+    blot_wave: { power: 12, maxFocus: 12 },
+    // cottonmaw
+    seam_bite: { power: 12, maxFocus: 12 },
+    stuffing_burst: { power: 8, maxFocus: 18 },
+    plump_up: { maxFocus: 5 },
+    big_hug: { power: 24, maxFocus: 6 },
+    // calliopede
+    pipe_blast: { power: 12, maxFocus: 12 },
+    march: { power: 3, maxFocus: 14 },
+    tune_up: { maxFocus: 6 },
+    crescendo: { power: 18, maxFocus: 8 },
   },
 
   // What the status moves of your starters do
@@ -163,7 +199,13 @@ export const BALANCE = {
     fresh_ink: { power: 3, turns: 5 },
     harden: { guard: 3, turns: 5 },
     catch_wind: { power: 4, turns: 3 },
-    encore: { sanitySelf: 10, sanityBench: 6 }
+    encore: { sanitySelf: 10, sanityBench: 6 },
+    mud_coat: { guard: 3, turns: 5 },
+    scrape_up: { power: 3, turns: 5 },
+    quiet_wings: { sanitySelf: 10, sanityBench: 5 },
+    flicker: { power: 4, turns: 3 },
+    plump_up: { guard: 4, turns: 4 },
+    tune_up: { power: 3, turns: 5 }
   },
 
   // Sanity: the one on the field slowly loses it; low Sanity makes the dungeon lie to you.
@@ -181,7 +223,9 @@ export const BALANCE = {
 
   // The Plea Post: always one job per dungeon; a finished or failed one is replaced.
   jobs: {
-    rescueShare: 0.5,         // chance that a new job is a rescue (otherwise a retrieval)
+    typeWeights: { rescue: 3, retrieval: 2, bounty: 2, delivery: 2, survey: 2 },   // how often each kind of job is posted
+    bountyHp: 2.5,            // a bounty's marked monster has this many times its usual HP
+    surveyShare: 0.7,         // share of the last floor to explore for a survey
     reward: {                 // money by dungeon (the valuable is set in data/jobs.js)
       blackwater_undercroft: 200,
       mutterstacks: 300,
@@ -238,7 +282,22 @@ export const BALANCE = {
   },
 
   // Signature upgrades (the third node of the Moves branch) that need a number
-  signatures: { sleeperBonus: 4, spotShineTurns: 30, sealTightMult: 2 },
+  signatures: { sleeperBonus: 4, spotShineTurns: 30, longerMult: 2 },
+
+  // Showing amounts without numbers
+  visual: {
+    lowShare: 0.3,            // bars and Focus marks change colour at or below this share
+    strengthSteps: [1, 11, 15],   // power needed for 1, 2 and 3 strength marks
+    statMax: { hp: 120, power: 12, guard: 8 },   // a full bar in the companion strength display
+    endingTurns: 2,           // a timer ring pulses when this few turns are left
+    maxSigns: 12,             // most repeated signs shown in a row
+    sanityShown: 3,           // Sanity changes at least this big get an effect on the map
+    effectMs: 560,            // how long an effect on the map lasts
+    // space the dungeon camera keeps clear for the panels around the edges (px)
+    hud: { left: 240, right: 190, top: 48, bottom: 120 },
+    satchelWidth: 296,        // the side panel (px): the camera keeps you out from under it
+    townPanelWidth: 640
+  },
 
   // Pixel art animation and the 2.5D square
   pixelArt: {
@@ -281,7 +340,7 @@ export const BALANCE = {
   dungeons: {
     blackwater_undercroft: {
       floors: 3,
-      enemyWeights: { 1: { murkglim: 5, sobwing: 5, pipetoad: 5, valvesnail: 5 } },
+      enemyWeights: { 1: { murkglim: 5, sobwing: 5, pipetoad: 5, valvesnail: 5, siltwhelk: 5, grateling: 5 } },
       lootWeights: {
         firefly_jar: 10, mending_paste: 14, sling_pebble: 12, hearth_brew: 7, keen_drop: 6, keen_flask: 2,
         ember_knot: 2, home_thread: 4, flashpowder_twist: 4, nodding_powder: 3, faded_crownpiece: 5, starglass_shard: 1
@@ -295,7 +354,7 @@ export const BALANCE = {
     mutterstacks: {
       floors: 4,
       wild: { hpMult: 0.35, damageMult: 0.35 },   // gentler here: you usually arrive with two companions
-      enemyWeights: { 1: { folioworm: 5, smearling: 5, quillbur: 5, waxwick: 5 } },
+      enemyWeights: { 1: { folioworm: 5, smearling: 5, quillbur: 5, waxwick: 5, bindmoth: 5, inkwisp: 5 } },
       lootWeights: {
         keen_drop: 14, keen_flask: 6, wax_stopples: 10, hearth_brew: 7, mending_paste: 8, ember_knot: 2,
         home_thread: 4, flashpowder_twist: 4, nodding_powder: 5, sling_pebble: 6, faded_crownpiece: 5, starglass_shard: 2
@@ -305,7 +364,7 @@ export const BALANCE = {
     },
     gloaming_carnival: {
       floors: 5,
-      enemyWeights: { 1: { clatterkey: 5, fraycoil: 5, tatterkite: 5, stubbin: 5 } },
+      enemyWeights: { 1: { clatterkey: 5, fraycoil: 5, tatterkite: 5, stubbin: 5, cottonmaw: 5, calliopede: 5 } },
       lootWeights: {
         mending_paste: 14, ember_knot: 7, steadfast_pin: 9, flashpowder_twist: 11, hearth_brew: 7, keepsake_locket: 3,
         keen_drop: 6, keen_flask: 3, home_thread: 4, nodding_powder: 4, sling_pebble: 5, faded_crownpiece: 5, starglass_shard: 3
@@ -383,6 +442,7 @@ export const BALANCE = {
     nodding_powder:    { buy: 150,  sell: 75,  sleepTurns: 5 },
     sling_pebble:      { buy: 20,   sell: 10,  damage: 10, range: 5 },
     faded_crownpiece:  { buy: null, sell: 300 },
+    parcel:            { buy: null, sell: 0 },      // a delivery job's parcel: never kept after the run
     starglass_shard:   { buy: null, sell: 800 },
     // Sanity and counter items
     hearth_brew:       { buy: 60,   sell: 30,  sanity: 25 },

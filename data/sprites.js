@@ -208,6 +208,38 @@ export const SPRITES = Object.freeze({
     '...ooooo', '.ottttdd', '.otrrrrr', '..oooooo', '....od..', '....od..', '...ooo..', '........'
   ]), { split: 8, legs: 12 }),
 
+  // ---------------------------------------------------------------- natives added with the bestiary (16x16)
+  // a mud-covered spiral sea snail on a slug foot
+  siltwhelk: sprite({ o: '#17140f', s: '#6e5a3e', h: '#b59a68', m: '#4a5530', b: '#8d9a6a', e: '#f2e6a0' }, [
+    '................', '.........o......', '......ooosooo...', '.....omsssssso..', '....omsshhhssso.', '....osshhhhhsso.', '..o.oshhhsshhso.', '.oeoeshhshmshsso',
+    '.obobshhhsshhso.', '.obobsshhhhhsmo.', '.obobssshhhsmso.', 'obbbbbsmsssssbbo', 'obbbbbbbbsbbbbbo', 'obbbbbbbbbbbbbbo', 'omooooooooooommo', '.o...........oo.'
+  ], { split: 10, legs: 13 }),
+  // a square sewer grate on little legs, eyes glowing between the bars
+  grateling: sprite({ o: '#121417', i: '#7b828f', d: '#262a33', e: '#ffd257', r: '#a35a2e' }, [
+    '................', '..oooooooooooo..', '.oiiiiiiiiiiiio.', '.oiiddiddrddiio.', '.oiiddrddiddiio.', '.oiiddiddiddiio.', '.oiieeiddieeiio.', '.oriddiddiddiio.',
+    '.oiiddiddiddiio.', '.oirddiddiddiio.', '.oiiddiddiddiio.', '.oiiddiddiddrio.', '.oiiiiiiiiiiiio.', '..oiiooiiooiio..', '..oiio.oo.oiio..', '...oo......oo...'
+  ], { split: 9, legs: 13 }),
+  // a moth whose wings are two leather book covers with page edges
+  bindmoth: sprite({ o: '#1a1216', c: '#8c3a3a', p: '#efe4c8', g: '#d8b04a', b: '#5b4a3e', e: '#ffffff' }, [
+    '....obo..obo....', '.....oboobo.....', '.oooooobboooooo.', 'occccccbbcccccco', 'occcccceecccccco', 'occgcccbbcccgcco', 'occgcccbbcccgcco', 'occgcccbbcccgcco',
+    'occgcccbbcccgcco', 'occccccbbcccccco', 'occccccbbcccccco', 'oppppppbbppppppo', '.oooooobboooooo.', '......obbo......', '.......oo.......', '................'
+  ], { split: 9, legs: 12 }),
+  // a flickering flame of ink with a blue heart
+  inkwisp: sprite({ o: '#07070f', k: '#26244a', i: '#4f7fd6', w: '#ffffff', e: '#0d0c1c' }, [
+    '.......ooko.....', '......okko......', '.....okkkko.....', '....okkkkkko....', '....okkkkkko....', '...okkkkkkkko...', '..okkkkkkkkkko..', '...okkkkkkkko...',
+    '..okkwwiiwwkko..', '..okkkeiiekkko..', '..okkiiiiiikko..', '..okkkiiiikkko..', '...okkkiikkko...', '....okkkkkko....', '....oooooooo....', '...oko....oko...'
+  ], { split: 7, legs: 13 }),
+  // a stuffed prize doll whose seam has split into a cotton-filled mouth
+  cottonmaw: sprite({ o: '#1e1418', f: '#d88aa0', x: '#1b1a24', w: '#f5f1e6', d: '#7a3b52', r: '#e8c04a' }, [
+    '.......oo.......', '.....ooffoo.....', '....offffffo....', '...offffffffo...', '...ofxffffxfo...', '..offffffffffo..', '...offffffffo...', '...owdwwwdwwo...',
+    '...owwwdwwwdo...', '.oo.offffffo.oo.', 'offoffffffffoffo', '.oooffffffffooo.', '...offdfdfdfo...', '...offffffffo...', '...offffffffo...', '...offooooffo...'
+  ], { split: 9, legs: 13 }),
+  // a centipede whose back is a row of brass organ pipes
+  calliopede: sprite({ o: '#140f0c', h: '#6c3d2a', b: '#8a4a32', p: '#e0b04c', d: '#2a1a10', e: '#ffe9a0' }, [
+    '................', '........o.......', '.......odo......', '.....o.opo......', '....odoopo.o....', '....opoopoodo...', '....opoopoopo...', '..ooopoopoopo...',
+    '.ohhopoopoopo...', 'ohehbbbbbbbbbo..', 'ohhhbbbbbbbbbbo.', 'ohhhbbbbbbbbbbo.', '.ohhbbbbbbbbbbo.', '..oobobbobbobo..', '....o.oo.oo.o...', '................'
+  ], { split: 9, legs: 12 }),
+
   // ---------------------------------------------------------------- the Forgotten
   // too tall and thin, a faded uniform, a painted smile that never faces quite the right way (24x24)
   smiling_steward: sprite({ o: '#0b0a10', u: '#3a3346', m: '#e9e2d0', r: '#b3374a' }, [

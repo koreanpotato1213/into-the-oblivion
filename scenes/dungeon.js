@@ -1,8 +1,9 @@
 // Dungeon scene: Canvas rendering and input only. All rules live in /systems
 // (run.js turn engine, dungeon-gen.js, combat.js, ai.js, itemfx.js, inventory.js).
 //
-// Layout (960x640): an 800x560 view on the map (48px tiles, the camera follows you, minimap in the
-// corner), the move bar and message log under it, the status panel on the right.
+// Layout (960x640): the map fills the screen (48px tiles, the camera follows you and keeps you clear of
+// the panels). Over it float the team (top left), the place and floor (top), the minimap, Satchel and
+// protections (right), and the messages and move bar (bottom). Amounts are shown as pictures.
 // Keys: arrows/WASD move or turn (turning toward a wall or enemy is free), Shift+arrows turn in place,
 // 1-4 use a move at once, Q choose a move first (arrows, Enter; Backspace/X cancels), C swap
 // companion, Space wait, I or Tab Satchel, Esc options. Moving into an enemy never attacks (no free attack).
@@ -24,34 +25,38 @@ import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
 import { recordJobSuccess } from '../systems/roster.js';
 import { openRecruitMenu } from '../ui/recruit-menu.js';
 import { addRecruit, recruitableSpecies, applyRunGrowth, memberById } from '../systems/roster.js';
-import { statsFor, skillPointsFor, choicesLeft } from '../systems/growth.js';
+import { statsFor, skillPointsFor, choicesLeft, levelProgress } from '../systems/growth.js';
 import { resolveJob } from '../systems/jobs.js';
 import { completeAct, rollVisitors, ACTS } from '../systems/story.js';
 import { DUNGEON_BY_ID } from '../data/dungeons.js';
-import { drawTile } from '../ui/tileset.js';
+import { BESTIARY_IDS } from '../data/species.js';
+import { drawTile, drawRock, drawDepth, drawDecor, drawGlow } from '../ui/tileset.js';
 import { inDarkRoom } from '../systems/fear.js';
 import { moveHud } from '../ui/move-hud.js';
 import { previewTiles, targetAt } from '../systems/combat.js';
-import { troubles } from '../systems/mind.js';
+import { troubles, stageLevel } from '../systems/mind.js';
 import { cameraFor } from '../ui/camera.js';
 import { drawMinimap } from '../ui/minimap.js';
-import { glitchEpisode, fogText, drawFogEdges } from '../ui/mind-fog.js';
-import { ITEM_BY_ID } from '../data/items.js';
+import { glitchEpisode, fogDisplay, drawFogEdges } from '../ui/mind-fog.js';
+import { createEffects, snapshotRun, changesSince, drawEdges } from '../ui/effects.js';
+import { icon, itemIcon, drawItemArt, drawArt } from '../ui/icon.js';
+import { dots, timer } from '../ui/meters.js';
+import { ICONS } from '../data/icons.js';
 import { DIRS, FLOOR } from '../systems/grid.js';
-import { createRun, act, applyOutcome, runRng } from '../systems/run.js';
+import { createRun, act, applyOutcome, runRng, exploredShare } from '../systems/run.js';
 import { MOVES } from '../data/moves.js';
 import * as inv from '../systems/inventory.js';
 import { openSatchelMenu } from '../ui/satchel-menu.js';
 import { sfx } from '../core/audio.js';
-import { CATEGORY_STYLE } from '../data/categories.js';
 import { BALANCE } from '../data/balance.js';
 import { setControls } from '../ui/controls.js';
 import { showTip } from '../ui/tips.js';
 import { flash, reducedMotion } from '../ui/feedback.js';
 
 const T = 48;                       // tile size in px (16 art pixels at x3)
-const U = T / 20;                   // the placeholder shapes are designed on a 20px tile
-const VIEW_W = 800, VIEW_H = 560;
+const U = T / 20;                   // small signs are designed on a 20px tile
+const VIEW_W = 960, VIEW_H = 640;
+const HUD = BALANCE.visual.hud;
 const LOG_LINES = 3;
 
 const COLORS = {
@@ -68,24 +73,6 @@ function onTile(g, x, y, draw) {
   g.restore();
 }
 
-// Item icon by category: the same colour and shape as in every menu (data/categories.js).
-function drawItem(g, category, x, y) {
-  const style = CATEGORY_STYLE[category];
-  onTile(g, x, y, () => {
-    g.fillStyle = style.color;
-    g.beginPath();
-    if (style.shape === 'circle') g.arc(0, 0, 4, 0, Math.PI * 2);
-    else if (style.shape === 'plus') { g.rect(-1.5, -4.5, 3, 9); g.rect(-4.5, -1.5, 9, 3); }
-    else if (style.shape === 'diamond') { g.moveTo(0, -5); g.lineTo(4, 0); g.lineTo(0, 5); g.lineTo(-4, 0); g.closePath(); }
-    else if (style.shape === 'square') g.rect(-3, -3, 6, 6);
-    else if (style.shape === 'triangle') { g.moveTo(0, -4); g.lineTo(4, 3); g.lineTo(-4, 3); g.closePath(); }
-    else if (style.shape === 'ring') { g.arc(0, 0, 4.5, 0, Math.PI * 2); g.arc(0, 0, 2, 0, Math.PI * 2, true); }
-    else if (style.shape === 'star') { for (let i = 0; i < 10; i++) { const a = Math.PI / 5 * i - Math.PI / 2, r = i % 2 ? 2.2 : 5; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); }
-    else { for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 4.5, Math.sin(a) * 4.5); } g.closePath(); }
-    g.fill();
-  });
-}
-
 // A wild monster (or an illusion of one: they are drawn exactly alike). It looks toward you.
 // 16px art at x3 and 24px art at x2 both fill one 48px tile.
 function drawEnemy(g, e, player, now, walking) {
@@ -97,7 +84,12 @@ function drawEnemy(g, e, player, now, walking) {
     g.fillStyle = '#000'; g.fillRect(e.x * T + 4, e.y * T - 5, T - 8, 5);
     g.fillStyle = '#7bd88f'; g.fillRect(e.x * T + 5, e.y * T - 4, (T - 10) * (e.hp / e.maxHp), 3);
   }
+  // signs for its state: asleep or stunned, weakened
+  if (e.sleep > 0) drawArt(g, ICONS.moon, e.x * T + T - 8, e.y * T + 6, 2);
+  if (e.weak) drawArt(g, ICONS.down, e.x * T + 8, e.y * T + 6, 2);
+  if (e.bounty) drawArt(g, ICONS.star, e.x * T + T / 2, e.y * T - 12, 2);   // a bounty's marked quarry
 }
+
 export const dungeonScene = {
   pause() {
     return {
@@ -129,21 +121,23 @@ export const dungeonScene = {
     this.glitch = null;       // low-Sanity false reading now showing (episode number)
     this.fogSince = null;
 
-    // ---- DOM: status panel (right) and message log (below the map) ----
+    // ---- DOM: everything floats over the map ----
+    this.effects = createEffects();   // what just happened, drawn on the map
+    this.insetRight = HUD.right;      // space kept clear at the right (grows when a side panel opens)
     const team = teamPanel(run);
     const hud = moveHud(run, { onUse: (i) => { if (!this.finished && !ctx.overlay.querySelector('.menu-panel')) useSlot(i); } });
-    const floorEl = h('div', { class: 'floorline' });
-    const satchelEl = h('div', {});
-    const targetEl = h('div', { class: 'note' });
-    const statusEl = h('div', { class: 'note dstatus' });   // dark room and protections
+    const floorEl = h('span', { class: 'floorline' });
+    const targetEl = h('span', { class: 'target-sign' });
+    const bagFill = h('div', { class: 'bag-fill' });
+    const satchelEl = h('div', { class: 'bag-sign', role: 'img' }, bagFill, icon('bag', 4), h('kbd', {}, 'I'));
+    const statusEl = h('div', { class: 'dstatus' });   // dark room and protections
     const logEl = h('div', { class: 'dlog' });
+    const shown = new Map();          // log entry -> its line (so an old line keeps fading)
     ctx.overlay.append(
-      h('div', { class: 'dpanel' },
-        h('h2', { class: 'place-name' }, t('place.' + run.dungeon)),
-        floorEl, team.el,
-        satchelEl, targetEl, statusEl),
-      hud.el, logEl);
-    this.fogTargets = [team.el, hud.el];
+      h('div', { class: 'place-sign' }, h('h2', { class: 'place-name' }, t('place.' + run.dungeon)), floorEl, targetEl),
+      team.el,
+      h('div', { class: 'right-signs' }, satchelEl, statusEl),
+      logEl, hud.el);    this.fogTargets = [team.el, hud.el];
     this.shakeUntil = 0;   // screen shake end time (ms)
     this.fullUntil = 0;    // "Satchel full" flash end time (ms)
 
@@ -156,28 +150,55 @@ export const dungeonScene = {
       return t(e.key, params);
     };
 
+    const survey = (share) => {   // a filling ring, not a countdown, so it never pulses
+      const ring = timer(icon('star', 2), share, BALANCE.jobs.surveyShare, t('dungeon.goal.find'));
+      ring.classList.remove('ending');
+      return ring;
+    };
     const refresh = () => {
-      floorEl.textContent = t('dungeon.floor', { n: run.floor, max: run.cfg.floors });
       team.update();
       hud.update(this.selected);
-      statusEl.textContent = [
-        inDarkRoom(run) ? t('dungeon.dark') : '',
-        run.wards.firefly > 0 ? t('dungeon.ward.firefly', { n: run.wards.firefly }) : '',
-        run.wards.stopples > 0 ? t('dungeon.ward.stopples', { n: run.wards.stopples }) : '',
-        run.wards.pinFloor === run.floor ? t('dungeon.ward.pin') : ''
-      ].filter(Boolean).join(' · ');
-      const i = run.inventory;
-      satchelEl.textContent = t('dungeon.satchel', { used: i.satchel.length - inv.freeSlots(i), total: i.satchel.length });
-      satchelEl.classList.toggle('full', inv.isFull(i));
-      const st = run.targetTaken ? 'dungeon.targetHave' : (run.floor === run.cfg.targetFloor ? 'dungeon.targetFind' : 'dungeon.targetNone');
-      targetEl.textContent = t('dungeon.target', { state: t(st) });
-      logEl.replaceChildren(...run.log.slice(-LOG_LINES).map((e) => h('div', {}, logText(e))));
-    };
+      floorEl.replaceChildren(dots(run.floor, run.cfg.floors, t('dungeon.floor', { n: run.floor, max: run.cfg.floors })));
 
+      // the goal: a tick once you have it, a bright star on the floor where it waits, dim before that
+      const goal = run.targetTaken ? 'have' : run.floor === run.cfg.targetFloor ? 'find' : 'none';
+      targetEl.className = 'target-sign goal-' + goal;
+      targetEl.title = t('dungeon.goal.' + goal);
+      targetEl.setAttribute('role', 'img');
+      targetEl.setAttribute('aria-label', targetEl.title);
+      // a survey's star fills up as you explore
+      const surveying = !run.targetTaken && run.job && run.job.type === 'survey' && goal === 'find';
+      targetEl.replaceChildren(surveying ? survey(exploredShare(run)) : icon(run.targetTaken ? 'check' : 'star', 2));
+
+      const bag = run.inventory;
+      const used = bag.satchel.length - inv.freeSlots(bag);
+      bagFill.style.height = 100 * used / bag.satchel.length + '%';
+      satchelEl.classList.toggle('full', inv.isFull(bag));
+      satchelEl.setAttribute('aria-label', t('dungeon.satchel', { used, total: bag.satchel.length }));
+
+      const w = run.wards, B = BALANCE.items;
+      const steady = BALANCE.visual.endingTurns + 1;   // a full ring that does not pulse
+      statusEl.replaceChildren(...[
+        inDarkRoom(run) ? timer(icon('moon', 2), steady, steady, t('dungeon.dark')) : null,
+        w.firefly > 0 ? timer(itemIcon('firefly_jar', 2), w.firefly, B.firefly_jar.wardTurns, t('dungeon.ward.firefly')) : null,
+        w.stopples > 0 ? timer(itemIcon('wax_stopples', 2), w.stopples, B.wax_stopples.wardTurns, t('dungeon.ward.stopples')) : null,
+        w.pinFloor === run.floor ? timer(itemIcon('steadfast_pin', 2), steady, steady, t('dungeon.ward.pin')) : null
+      ].filter(Boolean));
+
+      const latest = run.log.slice(-LOG_LINES);
+      for (const [entry, line] of shown) if (!latest.includes(entry)) { line.remove(); shown.delete(entry); }
+      for (const entry of latest) {
+        if (shown.has(entry)) continue;
+        const line = h('div', {}, logText(entry));
+        shown.set(entry, line);
+        logEl.append(line);
+      }
+    };
     const finish = () => {
       this.finished = true;
       const out = applyOutcome(run, new Rng(state.seed).fork('rescue-' + (run.job ? run.job.id : 0)));
       state.inventory = out.inventory;
+      state.bestiary = BESTIARY_IDS.filter((id) => state.bestiary.includes(id) || run.defeated.includes(id));
       const success = out.result.outcome === 'cleared' && !!run.job;
       const failure = out.result.outcome === 'defeat' && !!run.job;
 
@@ -186,7 +207,7 @@ export const dungeonScene = {
       const growth = run.team.map((m) => {
         const before = memberById(state.roster, m.memberId), after = memberById(grown, m.memberId);
         const was = statsFor(before.species, before), now = statsFor(after.species, after);
-        return { species: m.species, name: m.name, number: m.number, xp: m.gained, level: now.level, levelUp: now.level > was.level, learned: now.moves.filter((id) => !was.moves.includes(id)) };
+        return { species: m.species, name: m.name, number: m.number, xp: m.gained, progress: levelProgress(after.xp), level: now.level, levelUp: now.level > was.level, learned: now.moves.filter((id) => !was.moves.includes(id)) };
       });
       let roster = grown, joined = null;
       if (success) {
@@ -235,7 +256,9 @@ export const dungeonScene = {
     };
 
     const perform = (a) => {
+      const before = snapshotRun(run);
       const r = act(run, a);
+      this.effects.add(changesSince(before, run), performance.now());
       feedback(run.events.splice(0));
       refresh();
       if (run.outcome) finish();
@@ -322,19 +345,25 @@ export const dungeonScene = {
       ox = Math.sin(now * 0.09) * fb.shakePx * k;
       oy = Math.cos(now * 0.11) * fb.shakePx * k;
     }
-    const cam = cameraFor(run.map, run.player, T, VIEW_W, VIEW_H);
+    // slide the view aside while a side panel is open
+    const wanted = this.ctx.overlay.querySelector('.side-shell') ? BALANCE.visual.satchelWidth : HUD.right;
+    const gap = wanted - this.insetRight;
+    this.insetRight = reducedMotion() || Math.abs(gap) < 1 ? wanted : this.insetRight + gap * 0.25;
+    const cam = cameraFor(run.map, run.player, T, VIEW_W, VIEW_H, { ...HUD, right: this.insetRight });
     this.camera = cam;
     g.save();
-    g.beginPath(); g.rect(0, 0, VIEW_W, VIEW_H); g.clip();
     g.translate(ox - cam.x, oy - cam.y);
     this.drawMap(g);
+    this.effects.draw(g, now, T);
     g.restore();
 
-    const foggy = troubles(lead(run), 'fog');
+    const who = lead(run);
+    const foggy = troubles(who, 'fog');
+    drawEdges(g, VIEW_W, VIEW_H, { danger: who.hp > 0 && who.hp <= who.maxHp * BALANCE.visual.lowShare, unease: stageLevel(who.sanity, who.thresholdShift) }, now);
     if (foggy) drawFogEdges(g, VIEW_W, VIEW_H);
-    drawMinimap(g, run, VIEW_W - 10, 10);
+    const aside = (this.insetRight - HUD.right) / (BALANCE.visual.satchelWidth - HUD.right);   // 0: no side panel, 1: fully open
+    drawMinimap(g, run, VIEW_W - 10 - aside * BALANCE.visual.satchelWidth, 10 + aside * HUD.top);
     this.updateFog(now, foggy);
-
     const font = '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -342,8 +371,8 @@ export const dungeonScene = {
       const label = t('sanity.steadyWarning');
       g.font = 'bold 15px ' + font;
       const w = g.measureText(label).width + 20;
-      g.fillStyle = 'rgba(40, 16, 60, 0.92)'; g.fillRect(VIEW_W / 2 - w / 2, VIEW_H - 34, w, 26);
-      g.fillStyle = '#e6d6ff'; g.fillText(label, VIEW_W / 2, VIEW_H - 21);
+      g.fillStyle = 'rgba(40, 16, 60, 0.92)'; g.fillRect(VIEW_W / 2 - w / 2, 56, w, 26);
+      g.fillStyle = '#e6d6ff'; g.fillText(label, VIEW_W / 2, 69);
     }
 
     // flashing "Satchel full" above the companion
@@ -362,7 +391,7 @@ export const dungeonScene = {
     }
   },
 
-  // Show a false reading for a moment, then put the true numbers back.
+  // Show a false reading for a moment, then put the truth back.
   updateFog(now, foggy) {
     const menuOpen = !!this.ctx.overlay.querySelector('.menu-panel, .options-layer');
     if (!foggy || menuOpen || this.finished || reducedMotion()) {
@@ -375,7 +404,7 @@ export const dungeonScene = {
     if (episode === this.glitch) return;
     this.glitch = episode;
     this.restoreTruth();
-    if (episode !== null) fogText(this.fogTargets, this.run.rng.seedStr, episode);
+    if (episode !== null) fogDisplay(this.fogTargets, this.run.rng.seedStr, episode);
   },
   drawMap(g) {
     const run = this.run;
@@ -391,18 +420,27 @@ export const dungeonScene = {
 
     const place = DUNGEON_BY_ID[run.dungeon];
     const view = this.camera || { x: 0, y: 0 };
-    const x0 = Math.max(0, Math.floor(view.x / T) - 1), x1 = Math.min(map.w - 1, Math.ceil((view.x + VIEW_W) / T) + 1);
-    const y0 = Math.max(0, Math.floor(view.y / T) - 1), y1 = Math.min(map.h - 1, Math.ceil((view.y + VIEW_H) / T) + 1);
+    const x0 = Math.floor(view.x / T) - 1, x1 = Math.ceil((view.x + VIEW_W) / T) + 1;
+    const y0 = Math.floor(view.y / T) - 1, y1 = Math.ceil((view.y + VIEW_H) / T) + 1;
+    const inside = (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h;
+    // only what you have seen counts as open, so the shading never gives the layout away
+    const wallAt = (x, y) => !(inside(x, y) && seen[at(x, y)] && map.tiles[at(x, y)] === FLOOR);
+    const lights = [];
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const i = at(x, y);
-        if (!seen[i]) continue;
-        const floor = map.tiles[i] === FLOOR;
-        if (!floor && !near(x, y)) continue;
+        const floor = inside(x, y) && map.tiles[i] === FLOOR;
+        if (!inside(x, y) || !seen[i] || (!floor && !near(x, y))) { drawRock(g, place, x, y, T); continue; }
         drawTile(g, place, !floor, x, y, T);
+        drawDepth(g, !floor, x, y, T, wallAt);
+        const light = drawDecor(g, place, !floor, x, y, T, wallAt);
+        if (light && visible[i]) lights.push(light);
         if (!visible[i]) { g.fillStyle = COLORS.remembered; g.fillRect(x * T, y * T, T, T); }
       }
     }
+    g.globalCompositeOperation = 'lighter';
+    lights.forEach((light) => drawGlow(g, light));
+    g.globalCompositeOperation = 'source-over';
     // dark rooms are shaded (you only see far into them with a Firefly Jar)
     for (const index of run.dark) {
       const r = map.rooms[index];
@@ -444,6 +482,8 @@ export const dungeonScene = {
         g.fillStyle = '#1a1030'; g.beginPath(); g.moveTo(-5, -4); g.lineTo(5, -4); g.lineTo(0, 5); g.closePath(); g.fill();
       });
     }
+    // a delivery's requester waits where the goal is
+    if (run.target && run.job && run.job.type === 'delivery' && seen[at(run.target.x, run.target.y)]) drawSprite(g, run.job.requester, run.target.x * T, run.target.y * T - 2, T / spriteSize(run.job.requester), false, frameAt(performance.now()));
     // target (ring)
     if (run.target && seen[at(run.target.x, run.target.y)]) {
       onTile(g, run.target.x, run.target.y, () => {
@@ -452,13 +492,20 @@ export const dungeonScene = {
       });
     }
     // items, real and imagined
-    for (const it of [...run.items, ...run.phantoms.items]) if (seen[at(it.x, it.y)]) drawItem(g, ITEM_BY_ID[it.id].category, it.x, it.y);
+    for (const it of [...run.items, ...run.phantoms.items]) if (seen[at(it.x, it.y)]) drawItemArt(g, it.id, it.x * T + T / 2, it.y * T + T / 2, 3);
     // monsters, real and imagined (only where you can currently see)
     // (back to front, so a taller picture overlaps the one behind it)
     const now = performance.now();
     for (const e of [...run.enemies, ...run.phantoms.enemies].sort((a, b) => a.y - b.y)) if (visible[at(e.x, e.y)]) drawEnemy(g, e, p, now, this.walking('e' + e.id, e.x, e.y, now));
     // the companion on the field, standing in the lantern's light
     const cx = p.x * T + T / 2, cy = p.y * T + T / 2;
+    // your lantern: warm near you, the far side of the room fades into the dark
+    const lantern = g.createRadialGradient(cx, cy, T * 0.4, cx, cy, T * 6);
+    lantern.addColorStop(0, 'rgba(255, 198, 92, 0.16)');
+    lantern.addColorStop(0.35, 'rgba(255, 198, 92, 0.04)');
+    lantern.addColorStop(1, 'rgba(2, 2, 10, 0.26)');
+    g.fillStyle = lantern;
+    g.fillRect(cx - VIEW_W * 1.5, cy - VIEW_H * 1.5, VIEW_W * 3, VIEW_H * 3);
     g.fillStyle = COLORS.light;
     g.beginPath(); g.arc(cx, cy, T * 0.9, 0, Math.PI * 2); g.fill();
     // one tile wide; it looks left or right with you
@@ -466,6 +513,11 @@ export const dungeonScene = {
     g.fillStyle = 'rgba(0, 0, 0, 0.35)';
     g.beginPath(); g.ellipse(cx, cy + 19, 16, 5, 0, 0, Math.PI * 2); g.fill();
     drawSprite(g, species, cx - 24, cy - 28, T / spriteSize(species), p.facing === 'left', frameAt(now, { walking: this.walking('lead', p.x, p.y, now) }));
+    // protected: a shield ring; stronger: rising marks; caught in a snare: a band around the feet
+    const buffs = lead(run).buffs;
+    if (buffs.guard) { g.strokeStyle = 'rgba(143, 180, 232, 0.85)'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, T * 0.56, 0, Math.PI * 2); g.stroke(); }
+    if (buffs.power || buffs.wound) drawArt(g, ICONS.up, cx + 20, cy - 24, 2);
+    if (p.held > 0) { g.strokeStyle = '#f2ead8'; g.lineWidth = 4; g.setLineDash([6, 4]); g.beginPath(); g.ellipse(cx, cy + 17, 21, 8, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); }
     const [fx, fy] = DIRS[p.facing];
     g.fillStyle = COLORS.facing;
     g.beginPath();

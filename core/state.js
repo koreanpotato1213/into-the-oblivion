@@ -23,6 +23,7 @@ export const state = {
   story: createStory(),           // systems/story.js
   visitors: [],                   // released companions visiting the square
   passives: [],                   // team passives claimed
+  bestiary: [],                   // species you have defeated at least once
   destination: DEFAULT_DUNGEON,   // the dungeon chosen at the Threshold
   presets: emptyPresets(),        // null | { name, items:[{id,qty}] }
   lastRun: { items: [] },         // automatic "Last run" preset
@@ -33,14 +34,14 @@ export const state = {
 export function newGame(name) {
   const seed = randomSeedString();
   Object.assign(state, {
-    name, seed, board: createBoard(seed), story: createStory(), visitors: [], passives: [], runCount: 0, roster: null, inventory: createInventory(), job: null, destination: DEFAULT_DUNGEON,
+    name, seed, board: createBoard(seed), story: createStory(), visitors: [], passives: [], bestiary: [], runCount: 0, roster: null, inventory: createInventory(), job: null, destination: DEFAULT_DUNGEON,
     presets: emptyPresets(), lastRun: { items: [] }, lastResult: null, lostRun: null
   });
 }
 
 export function applySave(data) {
   Object.assign(state, {
-    name: data.name, seed: data.seed, runCount: data.runCount, roster: data.roster, inventory: data.inventory, job: data.job, board: data.board, story: data.story, visitors: data.visitors, passives: data.passives, destination: data.destination,
+    name: data.name, seed: data.seed, runCount: data.runCount, roster: data.roster, inventory: data.inventory, job: data.job, board: data.board, story: data.story, visitors: data.visitors, passives: data.passives, bestiary: data.bestiary, destination: data.destination,
     presets: data.presets, lastRun: data.lastRun, lastResult: null, lostRun: null
   });
 }

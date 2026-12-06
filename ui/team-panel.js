@@ -1,5 +1,6 @@
-// The dungeon team display: every companion with HP, Sanity and Focus; the one on the field is
-// highlighted. (The full move details of that one are in the move bar.)
+// The dungeon team display (top left): the companion on the field large, the others small.
+// A heart bar, a Sanity bar with a notch where each kind of trouble begins, and rings for anything
+// temporary. No numbers.
 
 import { h } from './dom.js';
 import { t } from '../core/i18n.js';
@@ -7,41 +8,58 @@ import { BALANCE } from '../data/balance.js';
 import { portrait } from './portrait.js';
 import { memberLabel } from './member-label.js';
 import { stageLevel } from '../systems/mind.js';
+import { icon, itemIcon } from './icon.js';
+import { bar, timer } from './meters.js';
 
-function meter(cls) {
-  const value = h('span', { class: 'mono' });
-  const fill = h('div', { class: 'fill ' + cls });
-  return { row: h('div', { class: 'meter' }, h('div', { class: 'bar' }, fill), value), set: (cur, max, text) => { value.textContent = text; fill.style.width = (100 * cur / max) + '%'; } };
-}
+const MAX = BALANCE.team.sanityMax;
+const BUFF_SIGN = {
+  power: () => icon('sword', 2), guard: () => icon('shield', 2), wound: () => icon('wound', 2),
+  shine: () => itemIcon('firefly_jar', 1), hush: () => itemIcon('wax_stopples', 1)
+};
 
 export function teamPanel(run) {
+  const longest = new Map();   // the fullest each timer has been, so its ring can empty from there
+
   const cards = run.team.map((m) => {
     const name = h('span', { class: 'who' });
     const tag = h('span', { class: 'tag' });
-    const hp = meter('hp');
-    const sanity = meter('sanity');
-    const focus = h('div', { class: 'focus' });
-    const el = h('div', { class: 'member' }, h('div', { class: 'member-top' }, portrait(m.species, 24), h('div', {}, name, tag)), hp.row, sanity.row, focus);
-    return { el, name, tag, hp, sanity, focus };
+    const hp = bar('hp', { sign: 'heart', label: t('stat.hp'), cls: 'big' });
+    const sanity = bar('sanity', { sign: 'mind', label: t('stat.sanity'), cls: 'big' });
+    for (const at of Object.values(BALANCE.sanity.thresholds)) {
+      sanity.el.querySelector('.bar').append(h('i', { class: 'notch', style: `left:${100 * (at - m.thresholdShift) / MAX}%` }));
+    }
+    const buffs = h('span', { class: 'buffs' });
+    const el = h('div', { class: 'member' },
+      h('div', { class: 'face' }, portrait(m.species, 48)),
+      h('div', { class: 'member-body' }, h('div', { class: 'member-top' }, name, tag, buffs), hp.el, sanity.el));
+    return { el, name, tag, hp, sanity, buffs };
   });
+  const bench = h('div', { class: 'bench' });
+  const el = h('div', { class: 'team' }, bench);
 
   const update = () => {
     run.team.forEach((m, i) => {
       const c = cards[i];
       const active = i === run.active;
-      c.el.classList.toggle('active', active);
-      c.el.classList.toggle('fainted', m.fainted);
-      c.name.textContent = memberLabel(m) + ' ' + t('growth.lv', { n: m.level });
-      const buffs = Object.entries(m.buffs).map(([stat, b]) => t('dungeon.buff.' + stat, { n: b.amount, turns: b.turns }));
-      c.tag.textContent = [m.fainted ? t('dungeon.fainted') : active ? t('dungeon.onField') : t('dungeon.benched'), ...buffs].join(' · ');
-      c.hp.set(m.hp, m.maxHp, t('dungeon.hpValue', { cur: m.hp, max: m.maxHp }));
       const level = stageLevel(m.sanity, m.thresholdShift);
-      c.sanity.set(m.sanity, BALANCE.team.sanityMax, t('dungeon.sanityValue', { cur: m.sanity }) + (level ? ' · ' + t('sanity.state.' + level) : ''));
-      c.el.classList.toggle('uneasy', level > 0);
-      c.focus.textContent = t('dungeon.focusSummary', { list: m.moves.map((id) => m.focus[id]).join(' · ') });
-      c.focus.classList.toggle('empty', m.moves.every((id) => m.focus[id] === 0));
+      c.el.className = 'member mind-' + level + (active ? ' active' : '') + (m.fainted ? ' fainted' : '')
+        + (!m.fainted && m.hp <= m.maxHp * BALANCE.visual.lowShare ? ' hurt' : '');
+      c.name.textContent = memberLabel(m);
+      c.tag.textContent = m.fainted ? t('dungeon.fainted') : level ? t('sanity.state.' + level) : '';
+      c.hp.set(m.hp, m.maxHp);
+      c.sanity.set(m.sanity, MAX);
+      c.buffs.replaceChildren(...Object.entries(m.buffs).map(([stat, b]) => {
+        const key = i + stat;
+        longest.set(key, Math.max(b.turns, longest.get(key) || 0));
+        return timer(BUFF_SIGN[stat](), b.turns, longest.get(key), t('dungeon.buff.' + stat));
+      }));
+      for (const stat of Object.keys(BUFF_SIGN)) if (!m.buffs[stat]) longest.delete(i + stat);
     });
+    // the one on the field first, then the bench
+    const waiting = cards.filter((c, i) => i !== run.active).map((c) => c.el);
+    bench.replaceChildren(...(waiting.length ? [h('kbd', { title: t('controls.swap') }, 'C'), ...waiting] : []));
+    if (el.firstChild !== cards[run.active].el) el.replaceChildren(cards[run.active].el, bench);
   };
 
-  return { el: h('div', { class: 'team' }, cards.map((c) => c.el)), update, activeEl: () => cards[run.active].el };
+  return { el, update, activeEl: () => cards[run.active].el };
 }

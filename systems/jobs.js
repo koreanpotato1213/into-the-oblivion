@@ -6,16 +6,18 @@ import { JOB_TYPES, KEEPSAKES, REWARD_ITEM } from '../data/jobs.js';
 import { DUNGEONS, DUNGEON_BY_ID } from '../data/dungeons.js';
 import { SPECIES_BY_ID } from '../data/species.js';
 import { Rng } from '../core/rng.js';
+import { weightedPick } from './dungeon-gen.js';
 
 // A new job for a dungeon. From the game seed and the job's number only.
 export function createJob(seed, id, dungeon) {
   const rng = new Rng(seed).fork('job-' + id);
-  const type = rng.chance(BALANCE.jobs.rescueShare) ? 'rescue' : 'retrieval';
+  const type = weightedPick(rng, BALANCE.jobs.typeWeights);
   const natives = Object.keys(DUNGEON_BY_ID[dungeon].enemyWeights[1]);
+  const requester = rng.pick(natives);
   return {
-    id, type, dungeon,
-    requester: rng.pick(natives),
-    keepsake: type === 'retrieval' ? rng.pick(KEEPSAKES) : null
+    id, type, dungeon, requester,
+    keepsake: type === 'retrieval' ? rng.pick(KEEPSAKES) : null,
+    quarry: type === 'bounty' ? rng.pick(natives.filter((s) => s !== requester)) : null
   };
 }
 
@@ -39,7 +41,8 @@ export function resolveJob(board, seed, job, result) {
 }
 
 const isJob = (j) => !!j && Number.isInteger(j.id) && JOB_TYPES.includes(j.type) && !!DUNGEON_BY_ID[j.dungeon]
-  && !!SPECIES_BY_ID[j.requester] && (j.type === 'rescue' ? j.keepsake === null : KEEPSAKES.includes(j.keepsake));
+  && !!SPECIES_BY_ID[j.requester] && (j.type === 'retrieval' ? KEEPSAKES.includes(j.keepsake) : !j.keepsake)
+  && (j.type === 'bounty' ? !!SPECIES_BY_ID[j.quarry] : !j.quarry);
 
 export function isValidBoard(b) {
   return !!b && Array.isArray(b.jobs) && b.jobs.length === DUNGEONS.length && b.jobs.every(isJob)

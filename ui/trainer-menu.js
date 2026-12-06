@@ -12,8 +12,12 @@ import { rosterLabel } from './member-label.js';
 import { nodeText } from './tree-text.js';
 import { BRANCHES, PASSIVE_IDS } from '../data/growth.js';
 import { BALANCE } from '../data/balance.js';
-import { levelOf, xpToNext, nextNode, choicesLeft, claimPassive } from '../systems/growth.js';
+import { levelOf, levelProgress, nextNode, choicesLeft, claimPassive } from '../systems/growth.js';
+import { bar, dots, signs, rankMeter } from './meters.js';
+import { icon } from './icon.js';
 import { memberById, trainMember } from '../systems/roster.js';
+
+const COLUMNS = 5;   // portraits to a row
 
 export function openTrainerMenu(ctx, onClose) {
   const options = column(t('trainer.what'));
@@ -47,15 +51,17 @@ function openTreeMenu(ctx, onClose) {
 
   const renderTree = () => {
     const m = member();
-    const toGo = xpToNext(m.xp);
     tree.replaceChildren(
-      h('p', {}, t('trainer.summary', { who: rosterLabel(state.roster, m), lv: levelOf(m.xp), sp: m.sp }), ' ',
-        h('span', { class: 'note' }, toGo ? t('trainer.toNext', { n: toGo }) : t('trainer.maxLevel'))),
+      h('div', { class: 'tree-who' }, portrait(m.species, 48),
+        h('div', {}, h('strong', {}, rosterLabel(state.roster, m)),
+          dots(levelOf(m.xp), BALANCE.growth.maxLevel, t('stat.level')),
+          bar('xp', { label: t('stat.xp') }).set(levelProgress(m.xp) * 100, 100).el),
+        h('div', { class: 'points' }, h('span', { class: 'note' }, t('stat.points')), m.sp ? signs('spark', m.sp, t('stat.points'), 2) : h('span', { class: 'note' }, '—'))),
       h('div', { class: 'tree-grid' }, ...BRANCHES.map((branch) => h('div', { class: 'tree-branch' },
         h('strong', {}, t('tree.branch.' + branch)),
         ...BALANCE.growth.nodeCosts.map((cost, i) => h('div', { class: 'tree-node' + (m.tree[branch] > i ? ' owned' : m.tree[branch] === i ? ' next' : '') },
-          h('span', {}, (m.tree[branch] > i ? '✓ ' : '') + nodeText(m.species, branch, i + 1)),
-          h('em', {}, t('trainer.cost', { n: cost }))))))));
+          h('span', {}, nodeText(m.species, branch, i + 1)),
+          m.tree[branch] > i ? icon('check', 2) : signs('spark', cost, t('stat.points'))))))));
   };
 
   const buy = (branch) => () => {
@@ -68,8 +74,9 @@ function openTreeMenu(ctx, onClose) {
   menu = new ZoneMenu([
     {
       el: members.list,
+      grid: COLUMNS,
       getItems: () => state.roster.members.map((m) => ({
-        left: rosterLabel(state.roster, m), right: t('trainer.short', { lv: levelOf(m.xp), sp: m.sp }), memberId: m.id,
+        left: rosterLabel(state.roster, m), art: portrait(m.species, 48), right: m.sp ? icon('spark', 2) : undefined, memberId: m.id,
         onConfirm: () => { selected = m.id; menu.setFocus(1, 0); }
       }))
     },
@@ -78,8 +85,8 @@ function openTreeMenu(ctx, onClose) {
       getItems: () => BRANCHES.map((branch) => {
         const node = nextNode(member(), branch);
         return {
-          left: t('tree.branch.' + branch) + ' ' + member().tree[branch] + '/' + BALANCE.growth.nodeCosts.length,
-          right: node ? t('trainer.cost', { n: node.cost }) : t('trainer.complete'),
+          left: t('tree.branch.' + branch),
+          right: node ? signs('spark', node.cost, t('stat.points'), 2) : icon('check', 2),
           muted: !node || member().sp < node.cost,
           onConfirm: buy(branch)
         };
@@ -100,14 +107,12 @@ function openPassiveMenu(ctx, onClose) {
   const list = column(t('trainer.passives'));
   const info = h('p', { class: 'note' });
   const detail = h('p', { class: 'passive-detail' });
-  const shell = createShell(ctx, 'trainer.passives', [info, h('div', { class: 'cols' }, list.col), detail], 'menu.hintSingle');
+  const shell = createShell(ctx, 'trainer.passives', [rankMeter(state.board), info, h('div', { class: 'cols' }, list.col), detail], 'menu.hintSingle');
   let menu = null;
 
   const status = () => {
-    const left = choicesLeft(state.board.bestRank, state.passives);
-    const every = BALANCE.growth.passiveEvery;
-    const next = (Math.floor(state.board.bestRank / every) + 1) * every;
-    return left > 0 ? t('passive.choices', { n: left }) : state.passives.length >= PASSIVE_IDS.length ? t('passive.all') : t('passive.next', { rank: next, best: state.board.bestRank });
+    if (choicesLeft(state.board.bestRank, state.passives) > 0) return t('passive.choices');
+    return t(state.passives.length >= PASSIVE_IDS.length ? 'passive.all' : 'passive.next');
   };
 
   // claiming cannot be undone, so it is always confirmed

@@ -13,7 +13,7 @@ export function settingsPanel({ onBack, onChange = () => {} }) {
   const cycle = (list, cur, dir) => list[(list.indexOf(cur) + dir + list.length) % list.length];
   const volume = (key) => ({
     label: 'settings.' + key,
-    value: () => '■'.repeat(getSettings()[key]) + '□'.repeat(MAX - getSettings()[key]) + ' ' + getSettings()[key],
+    value: () => '■'.repeat(getSettings()[key]) + '□'.repeat(MAX - getSettings()[key]),
     step: (dir) => updateSettings({ [key]: Math.max(0, Math.min(MAX, getSettings()[key] + dir)) }),
     next: () => updateSettings({ [key]: (getSettings()[key] + 1) % (MAX + 1) })
   });

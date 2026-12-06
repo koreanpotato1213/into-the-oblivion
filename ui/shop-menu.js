@@ -6,14 +6,18 @@ import { t } from '../core/i18n.js';
 import { h } from './dom.js';
 import { ZoneMenu, createShell, column } from './zonemenu.js';
 import { ITEMS, ITEM_BY_ID } from '../data/items.js';
+import { itemDetail, coins } from './meters.js';
 import * as inv from '../systems/inventory.js';
+
+const COLUMNS = 4;
 
 export function openShopMenu(ctx, onClose) {
   const buy = column(t('shop.buy'));
   const sell = column(t('shop.sell'));
   const wallet = h('p', { class: 'note' });
+  const detail = itemDetail();
 
-  const shell = createShell(ctx, 'town.shop', [wallet, h('div', { class: 'cols' }, buy.col, sell.col)]);
+  const shell = createShell(ctx, 'town.shop', [wallet, h('div', { class: 'cols' }, buy.col, sell.col), detail.el]);
   const name = (id) => t('item.' + id);
   const fmt = (n) => t('money.fmt', { n });
 
@@ -26,15 +30,18 @@ export function openShopMenu(ctx, onClose) {
   const zones = [
     {
       el: buy.list,
+      grid: COLUMNS,
       getItems: () => ITEMS.filter((i) => i.buy !== null).map((i) => ({
         left: name(i.id),
         itemId: i.id,
+        cls: 'priced',
         right: fmt(i.buy),
         onConfirm: () => apply(inv.buy(state.inventory, i.id), 'msg.bought', { name: name(i.id), price: fmt(i.buy) })
       }))
     },
     {
       el: sell.list,
+      grid: COLUMNS,
       emptyKey: 'shop.sellEmpty',
       getItems: () => state.inventory.satchel
         .map((id, slot) => ({ id, slot }))
@@ -42,6 +49,7 @@ export function openShopMenu(ctx, onClose) {
         .map((e) => ({
           left: name(e.id),
           itemId: e.id,
+          cls: 'priced',
           right: fmt(ITEM_BY_ID[e.id].sell),
           onConfirm: () => apply(inv.sell(state.inventory, 'satchel', e.slot), 'msg.sold', { name: name(e.id), price: fmt(ITEM_BY_ID[e.id].sell) })
         }))
@@ -49,7 +57,8 @@ export function openShopMenu(ctx, onClose) {
   ];
 
   new ZoneMenu(zones, {
-    afterRender: () => { wallet.textContent = t('money.wallet', { n: fmt(state.inventory.wallet) }); },
+    afterRender: () => { wallet.replaceChildren(coins(t('money.wallet', { n: fmt(state.inventory.wallet) }))); },
+    onFocus: (zi, item) => detail.show(item && item.itemId),
     onCancel: () => { shell.remove(); onClose(); }
   });
 }

@@ -1,20 +1,22 @@
-// In-dungeon Satchel menu (I or Tab): pick an item, then Use / Throw / Drop.
-// Shows only the Satchel. Using, throwing or dropping spends the player's turn (the menu closes);
-// an action that does not spend a turn (e.g. "cannot use") also closes it so the log message is visible.
+// The Satchel in the dungeon (I or Tab): a slim panel at the side, so the map stays in view.
+// Pick an item from the pictures, then Use / Throw / Drop. Those spend the turn (the panel closes);
+// an action that does not spend a turn (e.g. "cannot use") also closes it so its message is visible.
 
 import { t } from '../core/i18n.js';
 import { h } from './dom.js';
 import { ZoneMenu, createShell, column } from './zonemenu.js';
-import * as inv from '../systems/inventory.js';
 import { lead } from '../systems/team.js';
+import { icon } from './icon.js';
+import { itemDetail, ticks } from './meters.js';
+
+const COLUMNS = 4;
 
 // perform(action) runs run actions and returns the result; onClose() hands control back to the dungeon.
 export function openSatchelMenu(ctx, run, { perform, onClose }) {
-  const items = column('');
-  const actions = column(t('tbmenu.actions'));
-  const shell = createShell(ctx, 'dungeon.satchel', [h('div', { class: 'cols' }, items.col, actions.col)], 'satchel.hint',
-    t('dungeon.satchel', { used: 0, total: 0 }));
-  const title = shell.root.querySelector('h2');
+  const items = h('div', { class: 'list' });
+  const actions = column('');
+  const detail = itemDetail();
+  const shell = createShell(ctx, 'stat.satchel', [items, detail.el, actions.col], 'satchel.hint', null, { narrow: true, sign: icon('bag', 3) });
 
   let picked = null;        // Satchel slot being acted on
   let choosingMove = false; // Keen Drop: which move to restore?
@@ -24,10 +26,11 @@ export function openSatchelMenu(ctx, run, { perform, onClose }) {
 
   const zones = [
     {
-      el: items.list,
+      el: items,
+      grid: COLUMNS,
       getItems: () => run.inventory.satchel.map((id, slot) => id
-        ? { left: name(id), itemId: id, onConfirm: () => { picked = slot; choosingMove = false; menu.setFocus(1, 0); } }
-        : { left: t('storage.emptySlot'), muted: true })
+        ? { left: name(id), itemId: id, cls: slot === picked ? 'picked' : '', onConfirm: () => { picked = slot; choosingMove = false; menu.setFocus(1, 0); } }
+        : { left: t('storage.emptySlot'), muted: true, cls: 'empty-slot' })
     },
     {
       el: actions.list,
@@ -37,7 +40,7 @@ export function openSatchelMenu(ctx, run, { perform, onClose }) {
         if (choosingMove) {
           return lead(run).moves.map((m) => ({
             left: t('move.' + m),
-            right: `${lead(run).focus[m]}/${lead(run).maxFocus[m]}`,
+            right: ticks(lead(run).focus[m], lead(run).maxFocus[m]),
             onConfirm: () => finish(perform({ type: 'use', slot: picked, move: m }))
           }));
         }
@@ -50,12 +53,10 @@ export function openSatchelMenu(ctx, run, { perform, onClose }) {
     }
   ];
 
-  const menu = new ZoneMenu(zones, {
-    afterRender: () => {
-      const i = run.inventory;
-      title.textContent = t('dungeon.satchel', { used: i.satchel.length - inv.freeSlots(i), total: i.satchel.length });
-      actions.title.textContent = choosingMove ? t('tbmenu.pickMove') : t('tbmenu.actions');
-    },
+  let menu = null;   // the lists draw once while the menu is being built
+  menu = new ZoneMenu(zones, {
+    afterRender: () => { actions.title.textContent = choosingMove ? t('tbmenu.pickMove') : ''; },
+    onFocus: (zi, item) => { if (zi === 0) detail.show(item && item.itemId); else if (picked !== null) detail.show(run.inventory.satchel[picked]); },
     onSatchel: () => close(),
     onCancel: () => {
       if (menu.zi === 1) { choosingMove = false; menu.setFocus(0, picked === null ? 0 : picked); menu.render(); } else close();

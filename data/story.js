@@ -30,9 +30,9 @@ export const TAKEN = Object.freeze({
   retrieval: Object.freeze([
     [
       line('requester', 'You did not bring it back. I thought I could go and look. Just for a moment.', '못 가져오셨군요. 잠깐이면 직접 찾아볼 수 있을 줄 알았어요.'),
-      line('narrator', 'By the time you reach the Threshold, a second lantern mark is already on the stair, going down.', '문턱에 닿았을 때는, 내려가는 계단에 이미 또 하나의 자국이 나 있다.'),
+      line('narrator', 'By the time you reach the dungeon entrance, a second lantern mark is already on the stair, going down.', '던전 입구에 닿았을 때는, 내려가는 계단에 이미 또 하나의 자국이 나 있다.'),
       line('voice', 'Come and find it. Come and find it. What was it again?', '와서 찾아. 와서 찾아. 그런데 뭐였더라?'),
-      line('narrator', 'At the Plea Post, one request has no name on it any more.', '부탁의 기둥에 붙은 부탁 하나에, 이제 이름이 없다.')
+      line('narrator', 'At the Quest Board, one request has no name on it any more.', '의뢰 게시판에 붙은 부탁 하나에, 이제 이름이 없다.')
     ],
     [
       line('requester', '{name}, if it is gone, then what was it that I loved?', '{name}, 그게 사라졌다면, 내가 아꼈던 건 대체 뭐였을까요?'),
@@ -43,6 +43,27 @@ export const TAKEN = Object.freeze({
       line('narrator', 'That night someone knocks at the Lantern House, three times, very politely.', '그날 밤, 누군가 등불의 집 문을 세 번, 아주 정중하게 두드린다.'),
       line('requester', 'I am only going to fetch it. Please do not worry.', '가지러 가는 것뿐이에요. 걱정 마세요.'),
       line('narrator', 'When you open the door, the street is empty, and the nearest lamp is out.', '문을 열자 거리는 비어 있고, 가장 가까운 등불이 꺼져 있다.')
+    ]
+  ]),
+  bounty: Object.freeze([
+    [
+      line('requester', 'It is still down there, frightening everyone. I will go and calm it myself.', '아직도 저 아래에서 다들 겁주고 있어요. 제가 직접 가서 달래 볼게요.'),
+      line('voice', 'Brave little thing. Come closer. We are very calm down here.', '용감하기도 하지. 더 가까이 오렴. 여기 아래는 아주 고요하단다.'),
+      line('narrator', 'The frightened one is quiet the next day. So is the one who went to help.', '다음 날, 겁에 질렸던 그것은 조용하다. 도우러 간 이도 조용하다.')
+    ]
+  ]),
+  delivery: Object.freeze([
+    [
+      line('requester', 'Is that you with my parcel? ...No. That is not your lantern.', '소포를 가져온 거예요? ...아니네요. 그건 당신 등불이 아니에요.'),
+      line('voice', 'We brought you something better than a parcel. We brought you quiet.', '소포보다 좋은 걸 가져왔단다. 고요를 가져왔지.'),
+      line('narrator', 'Somewhere on the last floor, someone stops waiting. Nobody can say for whom.', '마지막 층 어딘가에서 누군가 기다림을 멈춘다. 누구를 기다렸는지는 아무도 모른다.')
+    ]
+  ]),
+  survey: Object.freeze([
+    [
+      line('narrator', 'The map you were making is still in the asker\'s paws when they go down to finish it.', '그리던 지도를 그대로 쥔 채, 부탁한 이가 마저 그리려고 내려간다.'),
+      line('voice', 'Draw us a door. Any door. We will be on the other side.', '문 하나만 그려 주렴. 아무 문이나. 우리는 그 너머에 있을게.'),
+      line('narrator', 'The map comes back up the stairs on its own. Every room on it is the same room.', '지도만 혼자 계단을 올라온다. 그려진 방은 모두 같은 방이다.')
     ]
   ])
 });
@@ -62,7 +83,7 @@ export const CAST = Object.freeze({
 });
 
 // ================================================================ story jobs (one per act)
-// Clearing one unlocks the next dungeon. A failed story job stays on the Plea Post.
+// Clearing one unlocks the next dungeon. A failed story job stays on the Quest Board.
 export const STORY_JOBS = Object.freeze([
   Object.freeze({
     title: { en: 'Reopen the oil sluice', ko: '기름 수문 다시 열기' },
@@ -100,7 +121,7 @@ export const SCENES = Object.freeze({
   welcome: [
     line('isolde', 'You are the new keeper? I read the pleas aloud here, so the ones asking are not forgotten.', '새로 온 지기인가요? 저는 여기서 부탁을 소리 내어 읽어요. 부탁한 이들이 잊히지 않도록요.'),
     line('maud', '{name}, the lamps are starving. Their oil comes from the old waterworks, down in the Blackwater Undercroft.', '{name}, 등불들이 굶고 있어. 등유는 검은물 지하묘의 오래된 수로에서 오는데 말이야.'),
-    line('maud', 'Take the story job from the Plea Post when you are ready. Pack well first. Whatever you drop down there stays forgotten.', '준비되면 부탁의 기둥에서 이야기 의뢰를 받으렴. 먼저 짐을 잘 챙기고. 아래에서 떨어뜨린 것은 영영 잊히니까.')
+    line('maud', 'Take the story job from the Quest Board when you are ready. Pack well first. Whatever you drop down there stays forgotten.', '준비되면 의뢰 게시판에서 이야기 의뢰를 받으렴. 먼저 짐을 잘 챙기고. 아래에서 떨어뜨린 것은 영영 잊히니까.')
   ],
   after_act1: [
     line('narrator', 'Oil moves through the old pipes again. One by one, the lamps drink and brighten.', '오래된 관으로 기름이 다시 흐른다. 등불들이 하나씩 목을 축이며 밝아진다.'),
@@ -137,12 +158,12 @@ export const SCENES = Object.freeze({
     line('isolde', 'I read three new names at the Post this morning. Nobody had to ask me to.', '오늘 아침 기둥에서 새 이름 셋을 읽었어요. 누가 부탁하지 않았는데도요.'),
     line('vesper', 'I will tend the lamps for a while. It is a thing I can do and still remember.', '당분간은 내가 등불을 돌볼게. 기억한 채로도 할 수 있는 일이니까.'),
     line('maud', 'The Oblivion has drawn back, {name}. It has not gone. People will always forget things.', '망각이 물러났어, {name}. 사라진 건 아니야. 사람은 늘 무언가를 잊으니까.'),
-    line('maud', 'So the Plea Post will keep filling. And you will keep your lantern lit.', '그러니 부탁의 기둥은 계속 채워지겠지. 너는 네 등불을 계속 켜 두고.'),
+    line('maud', 'So the Quest Board will keep filling. And you will keep your lantern lit.', '그러니 의뢰 게시판은 계속 채워지겠지. 너는 네 등불을 계속 켜 두고.'),
     line('narrator', 'The story is complete. Every dungeon stays open, and new pleas keep arriving.', '이야기가 끝났습니다. 모든 던전은 계속 열려 있고, 새 부탁이 계속 찾아옵니다.')
   ],
   // a failed story job: unsettling, and the story can still go on
   story_fail_1: [
-    line('narrator', 'You wake on the stair above the Threshold with no oil on your hands and a gap where the walk down should be.', '문턱 위 계단에서 눈을 뜬다. 손에는 기름 한 방울 없고, 내려갔던 기억이 비어 있다.'),
+    line('narrator', 'You wake on the stair above the dungeon entrance with no oil on your hands and a gap where the walk down should be.', '던전 입구 위 계단에서 눈을 뜬다. 손에는 기름 한 방울 없고, 내려갔던 기억이 비어 있다.'),
     line('voice', 'Leave the lamps to sleep. They are so tired of being looked at.', '등불들은 자게 내버려 둬. 누가 쳐다보는 데 지쳤어.'),
     line('maud', 'Another lamp went out while you were gone. The sluice is still there. Rest, then try again.', '네가 없는 동안 등불이 하나 더 꺼졌어. 수문은 아직 거기 있어. 쉬었다가 다시 가 보렴.')
   ],
@@ -159,7 +180,14 @@ export const SCENES = Object.freeze({
 });
 
 // ================================================================ ordinary jobs
-// What the asker says on the Plea Post (a rescue is asked by their kin).
+// What the asker says for the newer kinds of job (the same words for every species).
+export const JOB_PLEAS = Object.freeze({
+  bounty: line('requester', 'A {quarry} down there has gone wild with fear. It frightens everyone who comes near. Please calm it down for good.', '저 아래 {quarry} 하나가 두려움에 사나워졌어요. 다가오는 누구에게나 겁을 줘요. 부디 완전히 진정시켜 주세요.'),
+  delivery: line('requester', 'I am waiting on the last floor and cannot climb out yet. Bring me this parcel? It is from home.', '마지막 층에서 기다리는데 아직 올라갈 수가 없어요. 이 소포를 가져다주실래요? 집에서 온 거예요.'),
+  survey: line('requester', 'The last floor keeps changing and we keep getting lost. Walk most of it, so we know what is there now.', '마지막 층이 자꾸 바뀌어서 다들 길을 잃어요. 대부분을 걸어 보고, 지금 무엇이 있는지 알려 주세요.')
+});
+
+// What the asker says on the Quest Board (a rescue is asked by their kin).
 export const PLEAS = Object.freeze({
   murkglim: { rescue: line('requester', 'One of ours followed a drip into the dark and did not come back to the glow.', '우리 중 하나가 물방울 소리를 따라 어둠에 들어가서, 빛으로 돌아오지 않았어요.'), retrieval: line('requester', 'My {keepsake} sank under the black water. I can still just about picture it.', '{keepsake} — 검은 물 밑으로 가라앉았어요. 아직은 어렴풋이 모습이 떠올라요.') },
   sobwing: { rescue: line('requester', 'My sibling flew down to see where the water goes. Please, before their name feels strange to say.', '동생이 물이 어디로 가는지 보러 내려갔어요. 부디, 그 이름이 낯설어지기 전에.'), retrieval: line('requester', 'I cried over my {keepsake} so long I am forgetting why. Please bring it, so I can remember.', '{keepsake} 때문에 너무 오래 울어서 이유를 잊어 가요. 다시 기억할 수 있게 찾아 주세요.') },
@@ -172,7 +200,13 @@ export const PLEAS = Object.freeze({
   quillbur: { rescue: line('requester', 'My nestmate went to fix a spelling mistake. The mistake keeps getting longer.', '한 둥지 친구가 틀린 글자를 고치러 갔어요. 틀린 곳이 자꾸 길어진대요.'), retrieval: line('requester', 'I used my {keepsake} to hold my place. Please. All my quills are standing up.', '{keepsake} — 제 자리를 표시해 두던 거예요. 부탁해요. 가시가 전부 곤두섰어요.') },
   waxwick: { rescue: line('requester', 'One of ours went to seal a letter nobody remembers writing.', '우리 중 하나가, 누가 썼는지 아무도 모르는 편지를 봉하러 갔어요.'), retrieval: line('requester', 'My {keepsake} was sealed away with a stack of old files. I have gone quite soft over it.', '{keepsake} — 오래된 서류 더미와 함께 봉해졌어요. 생각만 해도 마음이 녹아내려요.') },
   tatterkite: { rescue: line('requester', 'The wind at the fair took one of us up and has not put them down.', '유원지의 바람이 우리 중 하나를 데려가서 아직 내려놓지 않았어요.'), retrieval: line('requester', 'My {keepsake} was tied to my tail. Now I have only the knot.', '{keepsake} — 꼬리에 묶어 두었는데, 지금은 매듭만 남았어요.') },
-  stubbin: { rescue: line('requester', 'One of us queued for the last ride. The line has not moved since.', '우리 중 하나가 마지막 놀이기구 줄에 섰어요. 그 뒤로 줄이 한 칸도 안 줄어요.'), retrieval: line('requester', 'I dropped my {keepsake} at the ticket booth. No refunds, the sign says. Please prove it wrong.', '{keepsake} — 매표소 앞에서 떨어뜨렸어요. 환불 불가라고 쓰여 있지만, 틀렸다고 보여 주세요.') }
+  stubbin: { rescue: line('requester', 'One of us queued for the last ride. The line has not moved since.', '우리 중 하나가 마지막 놀이기구 줄에 섰어요. 그 뒤로 줄이 한 칸도 안 줄어요.'), retrieval: line('requester', 'I dropped my {keepsake} at the ticket booth. No refunds, the sign says. Please prove it wrong.', '{keepsake} — 매표소 앞에서 떨어뜨렸어요. 환불 불가라고 쓰여 있지만, 틀렸다고 보여 주세요.') },
+  siltwhelk: { rescue: line('requester', 'One of us went down to taste the deep silt. The silt has not let go.', '우리 중 하나가 깊은 진흙 맛을 보러 내려갔어요. 진흙이 놓아주질 않아요.'), retrieval: line('requester', 'My {keepsake} sank into the mud. I would dig, but I am very slow.', '{keepsake} — 진흙 속으로 가라앉았어요. 파 보고 싶지만 제가 너무 느려요.') },
+  grateling: { rescue: line('requester', 'My twin slid under a drain and forgot which way is up.', '제 쌍둥이가 배수구 밑으로 미끄러져서 위가 어딘지 잊어버렸대요.'), retrieval: line('requester', 'My {keepsake} slipped between my bars. It always does. This time it did not stop.', '{keepsake} — 제 창살 사이로 빠졌어요. 늘 그래요. 이번엔 멈추지 않았고요.') },
+  bindmoth: { rescue: line('requester', 'A friend flew into a closed book and the book will not open.', '친구가 덮인 책 속으로 날아들었는데, 책이 열리지 않아요.'), retrieval: line('requester', 'My {keepsake} was pressed between two pages. Somebody shelved the book.', '{keepsake} — 책장 사이에 끼워 두었는데, 누가 그 책을 꽂아 버렸어요.') },
+  inkwisp: { rescue: line('requester', 'One of us flickered too close to the dark. It went out, but not gone. Please.', '우리 중 하나가 어둠에 너무 가까이 일렁였어요. 꺼졌지만 사라진 건 아니에요. 부탁해요.'), retrieval: line('requester', 'I wrote my name on my {keepsake} so I would remember. Now I cannot find either.', '{keepsake} — 잊지 않으려고 제 이름을 써 두었어요. 이제 둘 다 못 찾겠어요.') },
+  cottonmaw: { rescue: line('requester', 'Another prize from my shelf was carried off. Nobody won it. It was just taken.', '제 선반의 다른 경품이 끌려갔어요. 아무도 따지 않았는데, 그냥 가져갔어요.'), retrieval: line('requester', 'My {keepsake} was the only thing anyone ever gave me. It is somewhere in the tents.', '{keepsake} — 누가 저한테 준 유일한 거예요. 천막들 어딘가에 있어요.') },
+  calliopede: { rescue: line('requester', 'One of my pipes rolled away and is playing alone somewhere. Out of tune.', '제 파이프 하나가 굴러가서 어딘가에서 혼자 울리고 있어요. 음도 안 맞게요.'), retrieval: line('requester', 'My {keepsake} fell into the music. I can hear it under every waltz.', '{keepsake} — 음악 속으로 떨어졌어요. 왈츠마다 그 아래에서 들려요.') }
 });
 
 // A word of thanks on Results.
@@ -188,7 +222,13 @@ export const THANKS = Object.freeze({
   quillbur: line('requester', 'My quills are lying flat again. That means thank you.', '가시가 다시 누웠어요. 고맙다는 뜻이에요.'),
   waxwick: line('requester', 'Consider this sealed with my gratitude.', '이 고마움은 제 도장으로 꼭 봉해 둘게요.'),
   tatterkite: line('requester', 'I could fly on this for a week. Thank you!', '이 기분이면 일주일은 날 수 있어요. 고마워요!'),
-  stubbin: line('requester', 'Admit one grateful friend. That is me.', '고마워하는 친구 한 명 입장. 그게 저예요.')
+  stubbin: line('requester', 'Admit one grateful friend. That is me.', '고마워하는 친구 한 명 입장. 그게 저예요.'),
+  siltwhelk: line('requester', 'Slow thanks are still thanks. Thank you.', '느린 고마움도 고마움이에요. 고마워요.'),
+  grateling: line('requester', 'Nothing slipped through this time. Thank you.', '이번엔 아무것도 빠져나가지 않았어요. 고마워요.'),
+  bindmoth: line('requester', 'I will press this day between my pages.', '오늘을 제 책장 사이에 꼭 끼워 둘게요.'),
+  inkwisp: line('requester', 'I am burning a little brighter. That is you.', '조금 더 밝게 타고 있어요. 당신 덕분이에요.'),
+  cottonmaw: line('requester', 'You won something after all. My gratitude.', '결국 뭔가를 따셨네요. 제 고마움이요.'),
+  calliopede: line('requester', 'All my pipes are in tune again. Listen.', '파이프가 전부 다시 음이 맞아요. 들어 보세요.')
 });
 
 // ================================================================ visitors from Farlamp
@@ -209,7 +249,13 @@ export const VISITS = Object.freeze({
   quillbur: [visit('I write the shop signs in Farlamp. Most of them are spelled.', '먼등 마을에서 가게 간판을 써. 대부분은 맞춤법이 맞아.'), visit('I still sign my work {who}. People ask who named me. I say a keeper.', '아직도 글 끝에 {who}(이)라고 서명해. 누가 지어 줬냐고 하면 어떤 지기라고 해.')],
   waxwick: [visit('In Farlamp, every letter waits for my stamp. I am quite important now.', '먼등 마을의 편지는 전부 내 도장을 기다려. 이제 나 꽤 중요해.'), visit('I sealed a letter to you, {name}. Then I thought I would just come.', '{name}에게 쓴 편지를 봉했다가, 그냥 직접 오기로 했어.')],
   tatterkite: [visit('The children in Farlamp patched me with five colours. Look.', '먼등 마을 아이들이 다섯 가지 색으로 나를 기워 줬어. 봐.'), visit('On a clear night I fly high enough to see your square, {name}.', '맑은 밤에는 네 광장이 보일 만큼 높이 날아, {name}.')],
-  stubbin: [visit('I run the door at the Farlamp playhouse. Nobody gets turned away.', '먼등 마을 극장에서 문을 맡고 있어. 아무도 돌려보내지 않아.'), visit('I saved you a seat there, {name}. The ticket says {who}. That is from me.', '{name}, 네 자리를 맡아 뒀어. 표에는 {who}(이)라고 적었어. 내가 주는 거야.')]
+  stubbin: [visit('I run the door at the Farlamp playhouse. Nobody gets turned away.', '먼등 마을 극장에서 문을 맡고 있어. 아무도 돌려보내지 않아.'), visit('I saved you a seat there, {name}. The ticket says {who}. That is from me.', '{name}, 네 자리를 맡아 뒀어. 표에는 {who}(이)라고 적었어. 내가 주는 거야.')],
+  siltwhelk: [visit('Farlamp has a mud pond. I have been in it all month. Do not tell anyone, {name}.', '먼등 마을엔 진흙 연못이 있어. 한 달 내내 거기 있었어. 비밀이야, {name}.'), visit('My shell still says {who} on the inside. I scratched it there myself.', '내 껍데기 안쪽엔 아직 {who}(이)라고 쓰여 있어. 내가 직접 긁어 새겼어.')],
+  grateling: [visit('I guard the cellar door in Farlamp now. Nothing gets through me. Mostly.', '이제 먼등 마을 지하실 문을 지켜. 아무것도 못 지나가. 대체로.'), visit('I came to see if your drains are tidy, {name}. They are not.', '{name}, 네 배수구가 깨끗한지 보러 왔어. 아니더라.')],
+  bindmoth: [visit('The Farlamp library leaves a window open for me. I read by moonlight.', '먼등 마을 도서관이 날 위해 창문을 열어 둬. 달빛으로 책을 읽어.'), visit('I found a book with a keeper like you in it, {name}. It ends well.', '{name}, 너 같은 지기가 나오는 책을 찾았어. 끝이 좋아.')],
+  inkwisp: [visit('I light the reading lamps in Farlamp. They burn blue now. People like it.', '먼등 마을 독서등을 내가 켜. 이제 파랗게 타. 다들 좋아해.'), visit('I still write {who} at the top of every page. It keeps me lit.', '아직도 모든 쪽 맨 위에 {who}(이)라고 써. 그래야 꺼지지 않아.')],
+  cottonmaw: [visit('A child in Farlamp sleeps with me every night. I am finally someone\'s prize.', '먼등 마을의 한 아이가 매일 밤 나랑 같이 자. 드디어 누군가의 경품이 됐어.'), visit('They sewed my mouth a little smaller, {name}. I can still smile.', '{name}, 사람들이 내 입을 조금 작게 꿰매 줬어. 그래도 웃을 수 있어.')],
+  calliopede: [visit('I play the Farlamp dances. Every song in tune, every Saturday.', '먼등 마을 무도회에서 연주해. 토요일마다, 모든 곡을 음 맞춰서.'), visit('I wrote a tune called {who}. It is short but cheerful, {name}.', '{who}(이)라는 곡을 썼어. 짧지만 밝아, {name}.')]
 });
 
 // ================================================================ a word in the square
@@ -257,7 +303,7 @@ export const AT_HOME = Object.freeze({
   murkglim: [visit('It is very bright up here. I am learning to like it.', '여기 위는 아주 환해. 좋아하는 법을 배우는 중이야.'), visit('If a corner is too dark, call me over.', '구석이 너무 어두우면 나를 불러.')],
   sobwing: [visit('I am not crying. This is just how the morning looks on me.', '우는 거 아니야. 아침이 나한테는 이렇게 맺혀.'), visit('Isolde reads so softly. I had to sit down.', '이졸데가 너무 나긋하게 읽어서 앉아야 했어.')],
   folioworm: [visit('Odile lets me read the old ledgers. I put them back in order.', '오딜이 옛 장부를 읽게 해 줘. 순서대로 돌려놔.'), visit('I have kept your page, {name}.', '{name}의 책장은 내가 잘 끼워 뒀어.')],
-  smearling: [visit('I left a mark on the Plea Post. A small one! A tasteful one.', '부탁의 기둥에 자국을 남겼어. 작게! 점잖게!'), visit('Do you like my crown? I folded it again.', '내 왕관 어때? 다시 접었어.')],
+  smearling: [visit('I left a mark on the Quest Board. A small one! A tasteful one.', '의뢰 게시판에 자국을 남겼어. 작게! 점잖게!'), visit('Do you like my crown? I folded it again.', '내 왕관 어때? 다시 접었어.')],
   clatterkey: [visit('My spring is half wound. That is the comfortable amount.', '태엽이 반쯤 감겼어. 딱 편한 만큼이야.'), visit('I can keep a beat while you walk, {name}.', '{name}, 걷는 동안 박자를 맞춰 줄게.')],
   fraycoil: [visit('Corwen tried to use me as a rope. We have talked about it.', '코웬이 나를 밧줄로 쓰려고 했어. 얘기 잘 끝냈어.'), visit('It is nice to be somewhere that does not spin.', '빙빙 돌지 않는 곳에 있으니 좋아.')],
   pipetoad: [visit('The well by the square has a lovely echo. I checked it thirty times.', '광장 옆 우물은 메아리가 참 좋아. 서른 번 확인했어.'), visit('You look dry, {name}. I mean that kindly.', '{name}, 너 좀 말라 보여. 좋은 뜻이야.')],
@@ -265,5 +311,11 @@ export const AT_HOME = Object.freeze({
   quillbur: [visit('Do not pat me. Or pat very carefully, {name}.', '쓰다듬지 마. 아니면 아주 조심해서 쓰다듬어, {name}.'), visit('I fixed a word on one of the pleas. Isolde said thank you.', '부탁 글 하나를 고쳐 줬어. 이졸데가 고맙대.')],
   waxwick: [visit('Bram keeps asking me to stand further from the candles.', '브램이 자꾸 촛불에서 떨어져 있으래.'), visit('I approve of today. Stamp.', '오늘은 합격. 쾅.')],
   tatterkite: [visit('Hold my string for a moment, {name}? No reason. I like it.', '{name}, 잠깐 내 줄 좀 잡아 줄래? 이유는 없어. 그냥 좋아.'), visit('The lamps make a warm draught here. I could hang on it all night.', '여기는 등불 때문에 따뜻한 바람이 올라와. 밤새 타고 있을 수 있겠어.')],
-  stubbin: [visit('Your ticket, please. Only joking. You are always allowed.', '표 보여 주세요. 농담이야. 너는 언제나 통과.'), visit('I counted how often you came home, {name}. I like that number.', '{name}, 네가 몇 번 돌아왔는지 세고 있어. 그 숫자가 좋아.')]
+  stubbin: [visit('Your ticket, please. Only joking. You are always allowed.', '표 보여 주세요. 농담이야. 너는 언제나 통과.'), visit('I counted how often you came home, {name}. I like that number.', '{name}, 네가 몇 번 돌아왔는지 세고 있어. 그 숫자가 좋아.')],
+  siltwhelk: [visit('The square is very dry. I am coping.', '광장이 너무 건조해. 그래도 견디는 중이야.'), visit('I left a trail across the square for you, {name}. Follow it home.', '{name}, 광장에 자국을 남겨 놨어. 따라오면 집이야.')],
+  grateling: [visit('I sit over the well at night. Nothing climbs out on my watch.', '밤엔 우물 위에 앉아 있어. 내가 지키는 동안엔 아무것도 못 올라와.'), visit('Drop a coin through me, {name}. For luck. I will give it back.', '{name}, 나한테 동전 하나 떨어뜨려 봐. 행운이래. 돌려줄게.')],
+  bindmoth: [visit('The lamps here are lovely. I am trying very hard not to fly into them.', '여기 등불이 참 예뻐. 날아들지 않으려고 무척 애쓰는 중이야.'), visit('Isolde lets me rest on the quest board. I am the quietest pin there.', '이졸데가 의뢰 게시판에서 쉬게 해 줘. 거기서 제일 조용한 압정이 나야.')],
+  inkwisp: [visit('I wrote you a note, {name}. Then I flickered and it ran. It said thank you.', '{name}, 쪽지를 썼는데 일렁이다가 번져 버렸어. 고맙다고 썼었어.'), visit('Hold your hand near me. Warm, but it will not stain. I promise.', '손을 가까이 대 봐. 따뜻하지만 얼룩지진 않아. 약속해.')],
+  cottonmaw: [visit('Do I look friendly? I practised in the shop window.', '나 친근해 보여? 가게 창문 앞에서 연습했어.'), visit('Squeeze me if the dark gets loud, {name}. I do not mind.', '{name}, 어둠이 시끄러워지면 날 꼭 안아. 난 괜찮아.')],
+  calliopede: [visit('One, two, three, one, two, three. Sorry. I only know waltzes.', '하나, 둘, 셋, 하나, 둘, 셋. 미안. 왈츠밖에 몰라.'), visit('Every pipe of mine plays a different friend of yours, {name}.', '{name}, 내 파이프마다 네 친구 하나씩을 연주해.')]
 });

@@ -1,5 +1,5 @@
 // Results: what happened in the run you just finished (state.lastResult, set by the Dungeon scene).
-// The game was already saved when the run ended.
+// Shown mostly as pictures. The game was already saved when the run ended.
 
 import { h } from '../ui/dom.js';
 import { t } from '../core/i18n.js';
@@ -9,43 +9,51 @@ import { setControls } from '../ui/controls.js';
 import { THANKS } from '../data/story.js';
 import { fillLine } from '../ui/story-lines.js';
 import { memberLabel } from '../ui/member-label.js';
+import { portrait } from '../ui/portrait.js';
+import { icon } from '../ui/icon.js';
+import { bar, dots, coins, itemRow, rankMeter, signs } from '../ui/meters.js';
+import { tally } from '../systems/prep.js';
+import { DUNGEON_BY_ID } from '../data/dungeons.js';
 import { BALANCE } from '../data/balance.js';
+
+// One companion: portrait, progress toward the next level, and any good news.
+const growthCard = (g) => h('div', { class: 'growth-card' + (g.levelUp ? ' levelled' : '') },
+  portrait(g.species, 48),
+  h('div', {},
+    h('strong', {}, memberLabel(g)),
+    bar('xp', { label: t('stat.xp') }).set((g.progress || 0) * 100, 100).el,
+    g.levelUp ? h('span', { class: 'good' }, icon('up', 1), t('results.levelUp')) : null,
+    ...g.learned.map((id) => h('span', { class: 'good' }, t('results.learned', { move: t('move.' + id) })))));
 
 export const resultsScene = {
   enter(ctx) {
     const r = state.lastResult;
-    const money = (n) => t('money.fmt', { n });
+    const body = [];
     const lines = [];
 
     if (r) {
+      const floors = DUNGEON_BY_ID[r.dungeon].floors;
+      body.push(h('div', { class: 'result-row' }, h('span', {}, t('place.' + r.dungeon)), dots(r.floor, floors, t('dungeon.floor', { n: r.floor, max: floors }))));
       if (r.outcome === 'defeat' && r.cause) lines.push(r.cause.src === 'enemy' ? t('results.cause.enemy', { enemy: t('species.' + r.cause.type) }) : t('results.cause.' + r.cause.src));
-      lines.push(t('place.' + r.dungeon), t('results.floor', { n: r.floor }), t('results.turns', { n: r.turns }), t('results.kills', { n: r.kills }));
+
       if (r.outcome === 'cleared') {
         if (r.requesterJoins) lines.push(t('results.requesterJoins', { who: t('species.' + r.job.requester) }));
-        else lines.push(r.reward
-          ? t('results.reward', { money: money(r.reward.money), item: t('item.' + r.reward.item) })
-          : t('results.noReward'));
+        else if (r.reward) body.push(h('div', { class: 'result-row' }, h('span', {}, t('results.reward')), coins(t('money.fmt', { n: r.reward.money })), itemRow([{ id: r.reward.item, qty: 1 }])));
+        if (r.job && r.job.story) lines.push(t('results.storyDone'));
+        else if (r.job) lines.push(t('results.thanks', { who: t('species.' + r.job.requester), line: fillLine(THANKS[r.job.requester], { requester: r.job.requester }) }));
       }
-      if (r.outcome === 'cleared' && r.job) {
-        if (r.job.story) lines.push(t('results.storyDone'));
-        else lines.push(t('results.thanks', { who: t('species.' + r.job.requester), line: fillLine(THANKS[r.job.requester], { requester: r.job.requester }) }));
+      if (r.outcome === 'defeat' && r.lost) {
+        body.push(h('div', { class: 'result-row bad' }, h('span', {}, t('results.lost')), coins(t('money.fmt', { n: r.lost.money })), itemRow(tally(r.lost.items).map((e) => ({ id: e.id, qty: e.n })))));
       }
+      body.push(h('div', { class: 'growth-cards' }, r.growth.map(growthCard)));
+      if (r.skillPoints) body.push(h('div', { class: 'result-row' }, h('span', {}, t('results.skillPoints')), signs('spark', r.skillPoints, t('stat.points'), 2)));
+      if (r.rankChange) body.push(h('div', { class: 'result-row' + (r.rankChange < 0 ? ' bad' : '') }, icon(r.rankChange > 0 ? 'up' : 'down', 2), h('span', {}, t(r.rankChange > 0 ? 'results.rankUp' : 'results.rankDown')), rankMeter(state.board)));
+
       if (r.outcome === 'defeat' && r.job) lines.push(t(r.job.story ? 'results.storyStays' : 'results.jobFailed'));
       for (const m of r.newMembers.filter((n) => n.how === 'asked')) lines.push(t('results.recruitJoined', { who: t('species.' + m.species) }));
       if (r.newMembers.length) lines.push(t('results.atHome'));
       if (r.lostRecruits) lines.push(t('results.recruitsLost'));
-      for (const g of r.growth) {
-        const news = [];     // one line per companion
-        if (g.xp) news.push(t('results.xp', { n: g.xp }));
-        if (g.levelUp) news.push(t('results.levelUp', { n: g.level }));
-        for (const id of g.learned) news.push(t('results.learned', { move: t('move.' + id) }));
-        if (news.length) lines.push(`${memberLabel(g)}: ${news.join(' · ')}`);
-      }
-      if (r.skillPoints) lines.push(t('results.skillPoints', { n: r.skillPoints }));
       if (r.passiveWaiting) lines.push(t('results.passiveWaiting'));
-      if (r.rankChange) lines.push(t('results.rank', { change: (r.rankChange > 0 ? '+' : '') + r.rankChange, total: state.board.rank }));
-      if (r.outcome === 'defeat' && r.lost) lines.push(t('results.lost', { n: r.lost.items.length, money: money(r.lost.money) }));
-      else lines.push(t('results.kept'));
       if (r.joined) lines.push(t('results.joined'));
       else if (r.outcome === 'cleared' && !r.hadJob && state.roster.jobsDone < BALANCE.team.joinAfterJobs.length) lines.push(t('results.noJobJoin'));
     }
@@ -58,9 +66,9 @@ export const resultsScene = {
     ctx.overlay.append(
       h('div', { class: 'screen' },
         h('div', { class: 'panel results' },
-          h('h2', { i18n: 'results.title' }),
-          r ? h('h3', { class: 'outcome ' + r.outcome }, t('results.outcome.' + r.outcome)) : null,
-          h('div', { class: 'result-lines' + (lines.length > 9 ? ' two' : '') }, lines.map((l) => h('p', {}, l))),
+          h('h2', { class: 'outcome ' + (r ? r.outcome : '') }, t(r ? 'results.outcome.' + r.outcome : 'results.title')),
+          ...body,
+          h('div', { class: 'result-lines' }, lines.map((l) => h('p', {}, l))),
           h('div', { class: 'menu' }, items.map((i) => i.el)))));
     setControls('results.hint');
     new Menu(items, { onCancel: toTown });

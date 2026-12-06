@@ -60,7 +60,7 @@ export function generateFloor(rng, cfg) {
   throw new Error('dungeon-gen: could not place enough rooms');
 }
 
-function weightedPick(rng, weights) {
+export function weightedPick(rng, weights) {
   const entries = Object.entries(weights).filter(([, w]) => w > 0);
   const total = entries.reduce((s, [, w]) => s + w, 0);
   let r = rng.next() * total;

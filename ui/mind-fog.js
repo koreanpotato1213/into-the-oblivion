@@ -1,5 +1,5 @@
-// "UI fog" at very low Sanity: dark edges, and now and then the numbers and move names on the team
-// panel and move bar read wrong for a moment before showing the truth again. Only those two
+// "UI fog" at very low Sanity: dark edges, and now and then the bars, marks and names on the team
+// panel and move bar show wrong for a moment before showing the truth again. Only those two
 // displays: menus, confirmations and anything that spends items or money always show the truth.
 // With "Reduce distortion" nothing flickers: the edges stay still and a steady warning is shown.
 
@@ -24,12 +24,18 @@ function scramble(text, rng) {
   return chars.join('').replace(/\d/g, () => String(rng.int(0, 9)));
 }
 
-// Rewrites the visible text under the given elements. The next normal refresh restores the truth.
-export function fogText(elements, seed, episode) {
+// Falsifies the names, bars and use marks under the given elements. The next normal refresh
+// restores the truth.
+export function fogDisplay(elements, seed, episode) {
   const rng = new Rng(`${seed}:fog:${episode}`);   // for looks only: never touches the game's dice
   for (const el of elements) {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) node.nodeValue = scramble(node.nodeValue, rng);
+    for (const fill of el.querySelectorAll('.fill')) fill.style.width = rng.int(5, 100) + '%';
+    for (const marks of el.querySelectorAll('.ticks')) {
+      const left = rng.int(0, marks.children.length);
+      [...marks.children].forEach((mark, i) => mark.classList.toggle('spent', i >= left));
+    }
   }
 }
 

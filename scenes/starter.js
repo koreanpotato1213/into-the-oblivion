@@ -12,7 +12,10 @@ import { Menu } from '../ui/menu.js';
 import { persist } from '../ui/persist.js';
 import { createTitleArt } from '../ui/title-art.js';
 import { SPECIES_BY_ID, STARTER_IDS } from '../data/species.js';
-import { MOVES, CATEGORY_ICONS, knownMoves } from '../data/moves.js';
+import { MOVES, knownMoves } from '../data/moves.js';
+import { rangeIcon } from '../ui/range-icon.js';
+import { statBars } from '../ui/meters.js';
+import { statsFor } from '../systems/growth.js';
 import { createRoster } from '../systems/roster.js';
 
 export const starterScene = {
@@ -26,8 +29,8 @@ export const starterScene = {
       spriteElement(s.id, 5),
       h('strong', {}, t('species.' + s.id)),
       h('span', { class: 'desc' }, t('starter.desc.' + s.id)),
-      h('span', { class: 'stat' }, t('starter.stats', { hp: s.hp })),
-      h('ul', {}, knownMoves(s.id).map((id) => h('li', {}, h('span', {}, t('move.' + id)), h('em', {}, CATEGORY_ICONS[MOVES[id].category] + ' ' + t('cat.' + MOVES[id].category))))));
+      statBars(statsFor(s.id)),
+      h('ul', {}, knownMoves(s.id).map((id) => h('li', {}, h('span', {}, t('move.' + id)), rangeIcon(MOVES[id].category)))));
 
     const choose = () => {
       root.replaceChildren(

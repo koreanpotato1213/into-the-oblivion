@@ -1,5 +1,4 @@
 // Storage counter: Satchel <-> Storage one item at a time, plus money in/out of the bank.
-// Version A friction: this is the only place items move between Satchel and Storage.
 
 import { state } from '../core/state.js';
 import { t } from '../core/i18n.js';
@@ -7,17 +6,24 @@ import { h } from './dom.js';
 import { ZoneMenu, createShell, column } from './zonemenu.js';
 import { ITEMS } from '../data/items.js';
 import { BALANCE } from '../data/balance.js';
+import { itemDetail, coins } from './meters.js';
 import * as inv from '../systems/inventory.js';
+import { openPresetMenu } from './preset-menu.js';
+import { setControls } from './controls.js';
 
-export function openStorageMenu(ctx, onClose) {
-  const satchel = column('');
+const COLUMNS = 4;
+
+// opts.editOnly: opened from Enter Dungeon ("Edit inventory"): no money and no presets.
+export function openStorageMenu(ctx, onClose, { editOnly = false } = {}) {
+  const satchel = column(t('stat.satchel'));
+  const detail = itemDetail();
   const storage = column(t('storage.storage'));
   const money = column(t('storage.money'));
   const wallet = h('p', { class: 'note' });
   const bank = h('p', { class: 'note' });
   money.col.insertBefore(h('div', {}, wallet, bank), money.list);
 
-  const shell = createShell(ctx, 'town.storage', [h('div', { class: 'cols' }, satchel.col, storage.col, money.col)]);
+  const shell = createShell(ctx, editOnly ? 'prep.editInventory' : 'town.storage', [h('div', { class: 'cols storage-cols' }, satchel.col, storage.col, editOnly ? null : money.col), detail.el], 'menu.hint', null, { dim: editOnly });
   const name = (id) => t('item.' + id);
   const fmt = (n) => t('money.fmt', { n });
 
@@ -33,12 +39,14 @@ export function openStorageMenu(ctx, onClose) {
   const zones = [
     {
       el: satchel.list,
+      grid: COLUMNS,
       getItems: () => state.inventory.satchel.map((id, slot) => id
         ? { left: name(id), itemId: id, onConfirm: () => apply(inv.deposit(state.inventory, slot), 'msg.deposited', { name: name(id) }) }
-        : { left: t('storage.emptySlot'), muted: true, onConfirm: () => { shell.say(t('err.empty_slot'), true); return false; } })
+        : { left: t('storage.emptySlot'), muted: true, cls: 'empty-slot', onConfirm: () => { shell.say(t('err.empty_slot'), true); return false; } })
     },
     {
       el: storage.list,
+      grid: COLUMNS,
       emptyKey: 'storage.empty',
       getItems: () => ITEMS.filter((i) => inv.storageCount(state.inventory, i.id) > 0).map((i) => ({
         left: name(i.id),
@@ -50,6 +58,8 @@ export function openStorageMenu(ctx, onClose) {
     {
       el: money.list,
       getItems: () => [
+        // presets are made here, and only here
+        { left: t('presets.title'), cls: 'primary', onConfirm: () => { shell.root.classList.add('hidden'); openPresetMenu(ctx, () => { shell.root.classList.remove('hidden'); setControls('menu.hint'); menu.activate(); menu.render(); }); } },
         {
           left: t('money.deposit', { n: step }),
           onConfirm: () => {
@@ -67,14 +77,15 @@ export function openStorageMenu(ctx, onClose) {
       ]
     }
   ];
+  if (editOnly) zones.pop();
 
-  new ZoneMenu(zones, {
+  const menu = new ZoneMenu(zones, {
     afterRender: () => {
       const i = state.inventory;
-      satchel.title.textContent = t('storage.satchel', { used: i.satchel.length - inv.freeSlots(i), total: i.satchel.length });
-      wallet.textContent = t('money.wallet', { n: fmt(i.wallet) });
-      bank.textContent = t('money.bank', { n: fmt(i.bank) });
+      wallet.replaceChildren(coins(t('money.wallet', { n: fmt(i.wallet) })));
+      bank.replaceChildren(coins(t('money.bank', { n: fmt(i.bank) })));
     },
+    onFocus: (zi, item) => detail.show(item && item.itemId),
     onCancel: () => { shell.remove(); onClose(); }
   });
 }

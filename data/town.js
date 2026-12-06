@@ -1,24 +1,26 @@
-// Waylight Square layout (tile coordinates, 20x14). Counters are solid; stand next to one and press Enter.
-// The Lantern House rug is where you start (your roster is there). Corwen waits at the Kindling Yard.
+// Waylight Square layout (tile coordinates, 20x14). Buildings are solid; stand next to one and press Enter.
+// One street runs up the middle: your Lantern House at the bottom (you start at its door), the way down
+// (Enter Dungeon) at the top. Item places are on the left, quests and training on the right.
 
 export const TOWN = Object.freeze({
   // The townsfolk stand beside their places (they are solid; stand next to one and press Enter to talk).
   npcs: Object.freeze([
-    { id: 'maud', x: 11, y: 1 },     // the Threshold
-    { id: 'odile', x: 2, y: 3 },     // the Keeping House
-    { id: 'bram', x: 17, y: 3 },     // Wick and Twine
-    { id: 'isolde', x: 11, y: 7 },   // the Plea Post
-    { id: 'corwen', x: 17, y: 9 }    // the Kindling Yard
+    { id: 'maud', x: 11, y: 1 },     // Enter Dungeon
+    { id: 'odile', x: 2, y: 3 },     // the Storehouse
+    { id: 'bram', x: 2, y: 7 },      // the Item Shop
+    { id: 'isolde', x: 15, y: 8 },   // the Quest Board
+    { id: 'corwen', x: 16, y: 3 }    // the Training Yard
   ]),
   cols: 20,
   rows: 14,
-  home: { x: 1, y: 11, w: 3, h: 2 },     // walkable area; the player starts on `start`
-  start: { x: 2, y: 12 },
+  start: { x: 9, y: 11 },
+  // sign: the picture on its name sign (data/icons.js)
   counters: Object.freeze([
-    { id: 'storage', labelKey: 'town.storage', x: 3, y: 3, w: 2, h: 1, color: '#b0814a' },
-    { id: 'shop', labelKey: 'town.shop', x: 15, y: 3, w: 2, h: 1, color: '#4a7fb0' },
-    { id: 'jobboard', labelKey: 'town.jobBoard', x: 9, y: 7, w: 2, h: 1, color: '#5aa06a' },
-    { id: 'gate', labelKey: 'town.gate', x: 9, y: 1, w: 2, h: 1, color: '#8a6ac0' },
-    { id: 'trainer', labelKey: 'town.trainer', x: 15, y: 9, w: 2, h: 1, color: '#c06a3a' }
+    { id: 'gate', labelKey: 'town.gate', sign: 'down', x: 9, y: 1, w: 2, h: 1 },
+    { id: 'storage', labelKey: 'town.storage', sign: 'bag', x: 3, y: 3, w: 2, h: 1 },
+    { id: 'shop', labelKey: 'town.shop', sign: 'coin', x: 3, y: 7, w: 2, h: 1 },
+    { id: 'trainer', labelKey: 'town.trainer', sign: 'sword', x: 14, y: 3, w: 2, h: 1 },
+    { id: 'jobboard', labelKey: 'town.jobBoard', sign: 'star', x: 13, y: 8, w: 2, h: 1 },
+    { id: 'home', labelKey: 'town.home', sign: 'heart', x: 9, y: 10, w: 2, h: 1 }
   ])
 });

@@ -19,6 +19,14 @@ export function levelOf(xp) {
 // XP still needed for the next level, or 0 at the top.
 export const xpToNext = (xp) => (levelOf(xp) >= G.maxLevel ? 0 : G.xpForLevel[levelOf(xp) - 1] - xp);
 
+// How far along the current level is, from 0 to 1 (1 at the top level).
+export function levelProgress(xp) {
+  const level = levelOf(xp);
+  if (level >= G.maxLevel) return 1;
+  const from = level === 1 ? 0 : G.xpForLevel[level - 2];
+  return (xp - from) / (G.xpForLevel[level - 1] - from);
+}
+
 const reached = (levels, level) => levels.filter((l) => level >= l).length;
 
 // Everything a companion takes into the dungeon.

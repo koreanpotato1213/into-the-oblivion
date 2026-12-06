@@ -26,6 +26,7 @@ import { toDialogue } from '../ui/story-lines.js';
 import { createVisitors } from '../ui/visitors.js';
 import { drawPlaza } from '../ui/plaza-view.js';
 import { createMotion } from '../ui/motion.js';
+import { reducedMotion } from '../ui/feedback.js';
 import { TALK, CAST } from '../data/story.js';
 import { pick } from '../ui/story-lines.js';
 import { ACTS } from '../systems/story.js';
@@ -33,8 +34,6 @@ import { memberLabel } from '../ui/member-label.js';
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const MENUS = { storage: openStorageMenu, shop: openShopMenu, jobboard: openJobBoardMenu, home: openRosterMenu, trainer: openTrainerMenu };
-// The Lantern House (your base) is a rug you can stand on, not a counter.
-const HOME = Object.freeze({ id: 'home', labelKey: 'town.home' });
 
 const inRect = (x, y, r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 const npcAt = (x, y) => TOWN.npcs.find((n) => n.x === x && n.y === y) || null;
@@ -46,7 +45,8 @@ export const townScene = {
     const from = (params && params.pos) || TOWN.start;
     this.player = { x: from.x, y: from.y };
     // where the Keeper is drawn: glides from the last tile to this one
-    this.facing = 'down';
+    this.facing = 'up';   // looking up the street
+    this.insetRight = 0;
     this.walking = createMotion();   // visitors show walk frames when they stroll
     this.glide = { fromX: from.x, fromY: from.y, since: -1e9 };
     this.menuOpen = false;
@@ -76,7 +76,7 @@ export const townScene = {
         const v = visitors.at(x + dx, y + dy);
         if (v) return { id: 'visitor', visitor: v };
       }
-      return inRect(x, y, TOWN.home) ? HOME : null;
+      return null;
     };
 
     const updatePrompt = () => {
@@ -110,6 +110,7 @@ export const townScene = {
         ctx.overlay.classList.add('menu-open');
         showTip(ctx, c.id);   // first-time tip for this counter
         MENUS[c.id](ctx, () => {   // onClose: back to walking
+          persist();   // what you changed there is kept even if the page closes now
           this.menuOpen = false;
           ctx.overlay.classList.remove('menu-open');
           input.setHandler(walk);
@@ -192,6 +193,10 @@ export const townScene = {
 
   render(g) {
     const time = performance.now();
-    this.camera = drawPlaza(g, { keeper: this.keeperNow(time), visitors: this.visitors ? this.visitors.list : [], walking: this.walking }, time);
+    // slide the view aside while a menu is docked at the right
+    const wanted = this.ctx.overlay.querySelector('.side-shell') ? BALANCE.visual.townPanelWidth : 0;
+    const gap = wanted - this.insetRight;
+    this.insetRight = reducedMotion() || Math.abs(gap) < 1 ? wanted : this.insetRight + gap * 0.25;
+    this.camera = drawPlaza(g, { insetRight: this.insetRight, keeper: this.keeperNow(time), visitors: this.visitors ? this.visitors.list : [], walking: this.walking }, time);
   }
 };

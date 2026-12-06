@@ -34,7 +34,8 @@ export const ITEMS = Object.freeze([
   def('nodding_powder', 'tactical', 'Nodding Powder', '꾸벅 가루', { type: 'sleepRoom', turns: B.nodding_powder.sleepTurns }),
   def('sling_pebble', 'tactical', 'Sling Pebble', '팔매돌', { type: 'throw', damage: B.sling_pebble.damage, range: B.sling_pebble.range }),
   def('faded_crownpiece', 'valuables', 'Faded Crownpiece', '빛바랜 옛 금화'),
-  def('starglass_shard', 'valuables', 'Starglass Shard', '별유리 조각')
+  def('starglass_shard', 'valuables', 'Starglass Shard', '별유리 조각'),
+  def('parcel', 'valuables', 'Parcel', '소포')
 ]);
 
 export const ITEM_BY_ID = Object.freeze(Object.fromEntries(ITEMS.map((i) => [i.id, i])));

@@ -15,7 +15,6 @@ export function visitorSpot(x, y) {
   if (x < 1 || y < 1 || x >= TOWN.cols - 1 || y >= TOWN.rows - 1) return false;
   if (TOWN.counters.some((c) => inRect(x, y, grow(c)))) return false;      // never blocks a place
   if (TOWN.npcs.some((n) => n.x === x && n.y === y)) return false;
-  if (inRect(x, y, grow(TOWN.home))) return false;
   return !(x === TOWN.start.x && y === TOWN.start.y);
 }
 

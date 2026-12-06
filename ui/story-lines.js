@@ -7,12 +7,13 @@ import { CAST } from '../data/story.js';
 
 export const pick = (text) => text[getSettings().lang] || text.en;
 
-// context: { requester: speciesId, who: shown name, keepsake: id }
+// context: { requester: speciesId, who: shown name, keepsake: id, quarry: speciesId }
 export function toDialogue(lines, context = {}) {
   const lang = getSettings().lang;
   const who = context.who || (context.requester ? t('species.' + context.requester) : '');
   const fill = (s) => s.replaceAll('{name}', displayName()).replaceAll('{who}', who)
-    .replaceAll('{keepsake}', context.keepsake ? t('keepsake.' + context.keepsake) : '');
+    .replaceAll('{keepsake}', context.keepsake ? t('keepsake.' + context.keepsake) : '')
+    .replaceAll('{quarry}', context.quarry ? t('species.' + context.quarry) : '');
   const speaker = (id) => {
     if (id === 'narrator') return { name: '', portrait: null };
     if (id === 'voice') return { name: t('dialogue.voice'), portrait: 'voice' };
