@@ -1,3 +1,17 @@
 # build output (rebuilt from the sources)
 dist/
 build/*.zip
+
+# Kept on this laptop only (2026-12-07, the user's request): notes, tests and tools stay out of GitHub,
+# because the repository is public and GitHub Pages serves the whole folder.
+CLAUDE.md
+CONVERSATION_LOG.md
+DECISIONS.md
+DESIGN.md
+HANDOFF.md
+PLAYTHROUGH.md
+UPLOAD.md
+build/
+serve.ps1
+package.json
+tests/
