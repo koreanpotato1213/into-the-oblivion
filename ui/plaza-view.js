@@ -216,13 +216,13 @@ export function drawPlaza(g, scene, time) {
   LAMPS.forEach(([lx, ly], i) => { const x = lx * TW, y = ly * TD; things.push({ y, draw: () => lampPost(g, x, y, time, i * 1.7) }); });
   TOWN.npcs.forEach((n, i) => {
     const f = footOf(n.x, n.y);
-    things.push({ y: f.y, draw: () => figure(g, n.id, f.x, f.y, 2, 24, false, frameAt(time, { phase: i + 1 })) });
+    things.push({ y: f.y, draw: () => figure(g, n.id, f.x, f.y, 1, 48, false, frameAt(time, { phase: i + 1 })) });
   });
   (scene.visitors || []).forEach((v, i) => {
     const f = footOf(v.x, v.y);
     const size = v.size;
     const walking = scene.walking ? scene.walking('v' + i, v.x, v.y, time) : false;
-    things.push({ y: f.y, draw: () => figure(g, v.species, f.x, f.y, size === 16 ? 3 : 2, size, false, frameAt(time, { walking, phase: i + 7 })) });
+    things.push({ y: f.y, draw: () => figure(g, v.species, f.x, f.y, 1, size, false, frameAt(time, { walking, phase: i + 7 })) });
   });
   const k = scene.keeper;
   const kf = footOf(k.x, k.y);
@@ -233,7 +233,7 @@ export function drawPlaza(g, scene, time) {
       // a pool of your own lantern light, so you are always easy to find
       g.fillStyle = 'rgba(255, 198, 92, 0.22)'; g.beginPath(); g.ellipse(kf.x, kf.y, 30, 12, 0, 0, Math.PI * 2); g.fill();
       g.strokeStyle = 'rgba(255, 214, 140, 0.75)'; g.lineWidth = 2; g.stroke();
-      figure(g, 'keeper:' + (side ? 'right' : k.facing), kf.x, kf.y, 2, 24, k.facing === 'left', frameAt(time, { walking: k.walking }));
+      figure(g, 'keeper:' + (side ? 'right' : k.facing), kf.x, kf.y, 1, 48, k.facing === 'left', frameAt(time, { walking: k.walking }));
     }
   });
   things.sort((a, b) => a.y - b.y).forEach((thing) => thing.draw());

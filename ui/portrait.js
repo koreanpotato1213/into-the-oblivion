@@ -4,7 +4,7 @@
 import { spriteElement, spriteDef, spriteSize } from './sprite.js';
 
 export function portrait(id, size = 96) {
-  if (id !== 'voice' && spriteDef(id)) return spriteElement(id, Math.max(1, Math.floor(size / spriteSize(id))));
+  if (id !== 'voice' && spriteDef(id)) return spriteElement(id, size / spriteSize(id));
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   canvas.className = 'sprite';

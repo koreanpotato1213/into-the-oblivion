@@ -47,7 +47,7 @@ export function openJobBoardMenu(ctx, onClose) {
       ? [place, h('p', { class: 'note' }, pick(STORY_JOBS[j.act - 1].about)), pay, h('p', { class: 'note' }, t('job.riskStory'))]
       : [place,
         h('p', { class: 'plea' }, '“' + fillLine(PLEAS[j.requester][j.type] || JOB_PLEAS[j.type], { requester: j.requester, keepsake: j.keepsake, quarry: j.quarry }) + '”'),
-        h('p', { class: 'note' }, t('job.about.' + j.type, { who })), pay,
+        h('p', { class: 'note' }, t('job.about.' + j.type, { who, quarry: j.quarry ? t('species.' + j.quarry) : '' })), pay,
         j.type === 'rescue' ? h('p', { class: 'note' }, t(owns(state.roster, j.requester) ? 'job.haveKind' : 'job.mayJoin', { who })) : null,
         h('p', { class: 'note' }, t('job.risk'))];
     detail.replaceChildren(portrait(j.story ? 'maud' : j.requester, 72), h('div', {}, ...words.filter(Boolean)));

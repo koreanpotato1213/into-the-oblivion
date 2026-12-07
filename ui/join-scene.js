@@ -15,7 +15,7 @@ export function openJoinScene(ctx, roster, memberId, onClose) {
   const ok = h('button', { class: 'wide primary' }, t('join.ok'));
   const root = h('div', { class: 'screen dim join-screen' },
     h('div', { class: 'panel join-panel' },
-      h('div', { class: 'join-sprite' }, spriteElement(member.species, 6)),
+      h('div', { class: 'join-sprite' }, spriteElement(member.species, 3)),
       h('p', {}, t('join.line1')),
       h('p', {}, t('join.line2', { who })),
       h('p', { class: 'note' }, t(inTeam(roster, memberId) ? 'join.inTeam' : 'join.atHome')),

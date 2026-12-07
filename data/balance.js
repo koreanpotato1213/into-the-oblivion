@@ -293,6 +293,8 @@ export const BALANCE = {
     maxSigns: 12,             // most repeated signs shown in a row
     sanityShown: 3,           // Sanity changes at least this big get an effect on the map
     effectMs: 560,            // how long an effect on the map lasts
+    fireflies: 90,            // fireflies drifting about each dungeon floor
+    mist: 0.07,               // strength of the drifting mist
     // space the dungeon camera keeps clear for the panels around the edges (px)
     hud: { left: 240, right: 190, top: 48, bottom: 120 },
     satchelWidth: 296,        // the side panel (px): the camera keeps you out from under it

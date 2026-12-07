@@ -31,6 +31,7 @@ import { completeAct, rollVisitors, ACTS } from '../systems/story.js';
 import { DUNGEON_BY_ID } from '../data/dungeons.js';
 import { BESTIARY_IDS } from '../data/species.js';
 import { drawTile, drawRock, drawDepth, drawDecor, drawGlow } from '../ui/tileset.js';
+import { drawFireflies, drawMist } from '../ui/ambience.js';
 import { inDarkRoom } from '../systems/fear.js';
 import { moveHud } from '../ui/move-hud.js';
 import { previewTiles, targetAt } from '../systems/combat.js';
@@ -354,9 +355,11 @@ export const dungeonScene = {
     g.save();
     g.translate(ox - cam.x, oy - cam.y);
     this.drawMap(g);
+    drawFireflies(g, run, DUNGEON_BY_ID[run.dungeon].tileset, now, T);
     this.effects.draw(g, now, T);
     g.restore();
 
+    drawMist(g, VIEW_W, VIEW_H, DUNGEON_BY_ID[run.dungeon].tileset, now);
     const who = lead(run);
     const foggy = troubles(who, 'fog');
     drawEdges(g, VIEW_W, VIEW_H, { danger: who.hp > 0 && who.hp <= who.maxHp * BALANCE.visual.lowShare, unease: stageLevel(who.sanity, who.thresholdShift) }, now);
@@ -426,14 +429,15 @@ export const dungeonScene = {
     // only what you have seen counts as open, so the shading never gives the layout away
     const wallAt = (x, y) => !(inside(x, y) && seen[at(x, y)] && map.tiles[at(x, y)] === FLOOR);
     const lights = [];
+    const clock = reducedMotion() ? 0 : performance.now();   // moving water, flames and bulbs
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const i = at(x, y);
         const floor = inside(x, y) && map.tiles[i] === FLOOR;
         if (!inside(x, y) || !seen[i] || (!floor && !near(x, y))) { drawRock(g, place, x, y, T); continue; }
-        drawTile(g, place, !floor, x, y, T);
+        drawTile(g, place, !floor, x, y, T, clock);
         drawDepth(g, !floor, x, y, T, wallAt);
-        const light = drawDecor(g, place, !floor, x, y, T, wallAt);
+        const light = drawDecor(g, place, !floor, x, y, T, wallAt, clock);
         if (light && visible[i]) lights.push(light);
         if (!visible[i]) { g.fillStyle = COLORS.remembered; g.fillRect(x * T, y * T, T, T); }
       }
