@@ -176,7 +176,15 @@ export function updateHallucinations(run) {
   }
 
   if (!troubles(member, 'minimap')) run.warp = null;
-  else if (!run.warp) run.warp = createWarp(run, dice(run));
+  else if (!run.warp || (run.warp.clear && run.turn >= (run.warp.until ?? 0))) run.warp = { ...createWarp(run, dice(run)), clear: false, until: run.turn + lieTurns(member) };
+  else if (run.turn >= (run.warp.until ?? 0)) Object.assign(run.warp, { clear: true, until: run.turn + S.warp.clearTurns });   // the truth, for a moment
+}
+
+// How long the minimap lies before it shows the truth again: longer the lower Sanity is.
+export function lieTurns(member) {
+  const { min, max } = S.warp.lieTurns;
+  const depth = 1 - Math.max(0, Math.min(1, member.sanity / S.thresholds.minimap));
+  return Math.round(min + (max - min) * depth);
 }
 
 // End of every turn: drain, the toll at 0, and a warning when the companion on the field slips further.

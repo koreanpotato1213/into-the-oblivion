@@ -2,6 +2,7 @@
 // Every player action that spends a turn is followed by the enemy phase, then the death check.
 //   act(run, { type: 'move', dir } | 'face', dir | 'skill', index | 'wait' | 'swap', to | 'use' | 'drop' | 'throw')
 //   While run.offer is set (a beaten monster asks to join), only { type: 'recruit', accept } works.
+//   Stepping onto the stairs sets run.askStairs; { type: 'stairs', go } goes down (or stays).
 // run.outcome becomes 'defeat' | 'cleared' | 'escaped' when the run ends.
 // Sanity drains and hallucinations are in mind.js; fear events and traps are in fear.js.
 
@@ -38,6 +39,7 @@ export function createRun({ rng, inventory, party, job = null, recruitable = [],
     passives: passives.slice(),            // team passives in effect
     stairsCharted: false, sleeperUsed: false,   // per floor (Cartographer, Light Sleeper)
     offer: null,          // { species } while a beaten monster asks to join
+    askStairs: false,     // true right after stepping onto the stairs
     recruits: [],         // accepted this run; they join if the run does not fail
     floor: 0, turn: 0, kills: 0, defeated: [],   // defeated: species beaten this run (for the bestiary)
     rolls: 0,             // dice used so far (Multi-hit counts, hallucinations)
@@ -111,17 +113,14 @@ export function startFloor(run, n) {
   log(run, 'log.floorArrive', { n });
 }
 
-// Fog of war: the whole room you stand in (with its walls) plus a radius of 2 around you.
+// Fog of war: the whole room you stand in (with its walls) plus a radius of 2 around you. Entering a room
+// shows all of it, dark rooms too (D-134).
 export function reveal(run) {
   const { map, player: p, seen, visible } = run;
   visible.fill(0);
   const mark = (x, y) => { if (inBounds(map, x, y)) { seen[y * map.w + x] = 1; visible[y * map.w + x] = 1; } };
-  // in a dark room (without a Firefly Jar) you only see your close surroundings
-  const blind = fear.isBlinded(run);
-  const shine = lead(run).buffs.shine;                            // Spot Shine sees farther in the dark
-  const radius = blind ? (shine ? BALANCE.statusMoves.spot_shine.darkSight : run.cfg.events.dark_rooms.sight) : 2;
+  const radius = 2;
   for (let y = p.y - radius; y <= p.y + radius; y++) for (let x = p.x - radius; x <= p.x + radius; x++) mark(x, y);
-  if (blind) { chart(run); return; }
   const ri = roomIndexAt(map, p.x, p.y);
   if (ri >= 0) {
     const r = map.rooms[ri];
@@ -132,7 +131,7 @@ export function reveal(run) {
 
 // Cartographer: once you have seen the stairs while the minimap was clear, it never forgets them.
 function chart(run) {
-  if (!run.warp && run.passives.includes('cartographer') && run.seen[run.map.stairs.y * run.map.w + run.map.stairs.x]) run.stairsCharted = true;
+  if (!(run.warp && !run.warp.clear) && run.passives.includes('cartographer') && run.seen[run.map.stairs.y * run.map.w + run.map.stairs.x]) run.stairsCharted = true;
 }
 
 const onStairs = (run, x, y) => x === run.map.stairs.x && y === run.map.stairs.y;
@@ -189,11 +188,20 @@ function move(run, dir) {
   }
 
   if (onStairs(run, p.x, p.y)) {
-    if (run.floor < run.cfg.floors) { startFloor(run, run.floor + 1); emit(run, 'stairs'); }
-    else if (run.targetTaken) { run.outcome = 'cleared'; log(run, 'log.cleared'); emit(run, 'cleared'); }
+    if (run.floor < run.cfg.floors || run.targetTaken) run.askStairs = true;   // the scene asks; { type: 'stairs', go } answers
     else log(run, 'log.needTarget');
   }
   return { ok: true, turn: true };
+}
+
+// The answer to "go down the stairs?". No means you stay standing on them.
+function takeStairs(run, go) {
+  run.askStairs = false;
+  if (!go || !onStairs(run, run.player.x, run.player.y)) return { ok: true, turn: false };
+  if (run.floor < run.cfg.floors) { startFloor(run, run.floor + 1); emit(run, 'stairs'); }
+  else if (run.targetTaken) { run.outcome = 'cleared'; log(run, 'log.cleared'); emit(run, 'cleared'); }
+  else log(run, 'log.needTarget');
+  return { ok: true, turn: false };
 }
 // An Ember Knot in the Satchel triggers BEFORE a faint: the same companion stays in at part of its HP.
 // Otherwise it faints and the next one steps in for free. The run fails when all have fainted.
@@ -247,6 +255,8 @@ export function act(run, a) {
   if (run.outcome) return { ok: false, turn: false, reason: 'run_over' };
   if (a.type === 'recruit') return answerOffer(run, a.accept);
   if (run.offer) return { ok: false, turn: false, reason: 'offer_pending' };
+  if (a.type === 'stairs') return takeStairs(run, a.go);
+  run.askStairs = false;
   let r;
   switch (a.type) {
     case 'face': run.player.facing = a.dir; return { ok: true, turn: false };

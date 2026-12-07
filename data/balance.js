@@ -190,7 +190,7 @@ export const BALANCE = {
     brace: { guard: 3, turns: 5 },
     sharpen_folds: { power: 3, turns: 5 },
     lullaby_hum: { sanitySelf: 15, sanityBench: 8 },
-    spot_shine: { darkSight: 3, turns: 15 },   // how far you see in dark rooms
+    spot_shine: { turns: 15 },                // calm in dark rooms for this many turns
     rinse: { sanitySelf: 20 },
     hush: { turns: 10 },                      // whispers do nothing
     wind_up: { multiplier: 2 },               // the next damaging move
@@ -210,7 +210,7 @@ export const BALANCE = {
 
   // Sanity: the one on the field slowly loses it; low Sanity makes the dungeon lie to you.
   sanity: {
-    drainEvery: 4,            // the companion on the field loses drainAmount every this many turns
+    drainEvery: 6,            // the companion on the field loses drainAmount every this many turns (was 4, D-133)
     drainAmount: 1,           // (Nerve makes every loss that much % smaller)
     faintLoss: 25,            // the others lose this when a teammate faints
     zeroHpLoss: 2,            // HP lost each turn at 0 Sanity
@@ -218,7 +218,9 @@ export const BALANCE = {
     thresholds: { items: 70, enemies: 55, minimap: 40, fog: 25 },
     phantomItems: { every: 12, max: 3, trapChance: 0.5, trapDamage: 5 },   // fake items: vanish, or a trap
     phantomEnemies: { every: 10, max: 3, minDistance: 3 },                 // fake monsters: pop when hit
-    warp: { rowShift: 3 }     // minimap distortion: rows slide up to this many minimap tiles
+    // minimap distortion: rows slide up to rowShift minimap tiles. It lies for a while, then shows the truth for
+    // clearTurns; each lie lasts lieTurns.min turns at the minimap threshold, up to lieTurns.max at 0 Sanity.
+    warp: { rowShift: 3, clearTurns: 5, lieTurns: { min: 6, max: 30 } }
   },
 
   // The Plea Post: always one job per dungeon; a finished or failed one is replaced.
@@ -263,7 +265,7 @@ export const BALANCE = {
     },
     passiveEvery: 20,         // one free passive the first time you reach each multiple of this rank
     passives: {
-      steady_lantern: { drainEvery: 5 },
+      steady_lantern: { drainEvery: 9 },
       warm_bench: { recoveryMult: 1.5 },
       shared_courage: { faintLossMult: 0.5 },
       cartographer: {},
@@ -294,7 +296,7 @@ export const BALANCE = {
     sanityShown: 3,           // Sanity changes at least this big get an effect on the map
     effectMs: 560,            // how long an effect on the map lasts
     fireflies: 90,            // fireflies drifting about each dungeon floor
-    mist: 0.07,               // strength of the drifting mist
+    mist: 0.04,               // strength of the drifting mist
     // space the dungeon camera keeps clear for the panels around the edges (px)
     hud: { left: 240, right: 190, top: 48, bottom: 120 },
     satchelWidth: 296,        // the side panel (px): the camera keeps you out from under it
@@ -349,7 +351,7 @@ export const BALANCE = {
       },
       traps: { slick_tile: { min: 2, max: 4 } },
       events: {
-        dark_rooms: { share: 0.5, sight: 1, lossEvery: 2, loss: 1 },   // share of rooms that are dark
+        dark_rooms: { share: 0.5, lossEvery: 3, loss: 1 },   // share of rooms that are dark
         fear_traps: { min: 1, max: 2 }
       }
     },
@@ -422,9 +424,9 @@ export const BALANCE = {
 
   // Animated title background (low-resolution canvas scaled up)
   titleArt: {
-    width: 480, height: 320,  // art pixels; drawn at x2 on the 960x640 stage
-    motes: 60,                // motes of memory rising from the Oblivion
-    sinking: 7                // forgotten things slowly sinking into it
+    width: 320, height: 214,  // art pixels; drawn at x3 on the 960x640 stage (the world's chunky pixel)
+    motes: 40,                // motes of memory rising from the Oblivion
+    sinking: 6                // forgotten things slowly sinking into it
   },
 
   // Prep screen presets

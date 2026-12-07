@@ -1,4 +1,4 @@
-// Draws the character art of data/sprites.js (48x48), crisp at whole-number scales.
+// Draws the character art of data/sprites.js (20x20, shown at x3 in the world), crisp at whole-number scales.
 // A sprite is looked up by id ('dolmoss', 'maud'...) or 'keeper:down' / 'keeper:up' / 'keeper:right'.
 
 import { SPRITES, KEEPER } from '../data/sprites.js';

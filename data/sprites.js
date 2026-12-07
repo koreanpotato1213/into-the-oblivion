@@ -1,4 +1,4 @@
-// All character art: 48x48 pictures (one dungeon tile), drawn by build/art/make.py into data/art.js.
+// All character art: 20x20 pictures shown at x3 (a little taller than a 16px tile), drawn by build/art/make.py into data/art.js.
 // Designs and colours follow DESIGN.md. Characters face right; the game mirrors them to face left.
 //
 // Each picture is animated by moving parts of it:
@@ -6,7 +6,7 @@
 
 import { ART } from './art.js';
 
-const SHIFT = 2;   // pixels a breath or a step moves
+const SHIFT = 1;   // pixels a breath or a step moves (one chunky pixel)
 const blank = (width) => '.'.repeat(width);
 
 // Breathing: everything above `split` settles down.

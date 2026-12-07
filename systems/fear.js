@@ -72,7 +72,8 @@ export const inDarkRoom = (run) => {
   const room = roomIndexAt(run.map, run.player.x, run.player.y);
   return room >= 0 && run.dark.includes(room);
 };
-export const isBlinded = (run) => run.wards.firefly <= 0 && inDarkRoom(run);
+// (A dark room is dim and frightening but no longer hides anything, D-134. A Firefly Jar or Spot Shine keeps you calm in it.)
+export const isBlinded = (run) => run.wards.firefly <= 0 && !lead(run).buffs.shine && inDarkRoom(run);
 
 // A Sanity loss from one of the Forgotten (halved on a floor where a Steadfast Pin is worn).
 export function forgottenLoss(run, amount) {

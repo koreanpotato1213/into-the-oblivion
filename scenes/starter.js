@@ -26,7 +26,7 @@ export const starterScene = {
     ctx.overlay.append(root);
 
     const card = (s, i) => h('button', { class: 'starter-card' + (i === index ? ' focused' : ''), onClick: () => { index = i; confirm(); } },
-      spriteElement(s.id, 2),
+      spriteElement(s.id, 5),
       h('strong', {}, t('species.' + s.id)),
       h('span', { class: 'desc' }, t('starter.desc.' + s.id)),
       statBars(statsFor(s.id)),
@@ -51,7 +51,7 @@ export const starterScene = {
       const yes = h('button', { class: 'wide primary' }, t('starter.yes'));
       const no = h('button', { class: 'wide' }, t('starter.no'));
       root.replaceChildren(h('div', { class: 'panel starter-confirm' },
-        spriteElement(s.id, 3),
+        spriteElement(s.id, 7),
         h('h2', {}, t('starter.confirm', { who: t('species.' + s.id) })),
         h('p', { class: 'note' }, t('starter.confirmNote')),
         yes, no));

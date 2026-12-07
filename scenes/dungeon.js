@@ -19,18 +19,21 @@ import { serializeRun } from '../systems/suspend.js';
 import { teamPanel } from '../ui/team-panel.js';
 import { openSwapMenu } from '../ui/swap-menu.js';
 import { memberLabel } from '../ui/member-label.js';
-import { drawSprite, spriteSize, frameAt } from '../ui/sprite.js';
+import { drawSprite, frameAt } from '../ui/sprite.js';
 import { createMotion } from '../ui/motion.js';
 import { partyFromRoster, lead, swapChoices } from '../systems/team.js';
 import { recordJobSuccess } from '../systems/roster.js';
 import { openRecruitMenu } from '../ui/recruit-menu.js';
+import { openStairsMenu } from '../ui/stairs-menu.js';
 import { addRecruit, recruitableSpecies, applyRunGrowth, memberById } from '../systems/roster.js';
 import { statsFor, skillPointsFor, choicesLeft, levelProgress } from '../systems/growth.js';
 import { resolveJob } from '../systems/jobs.js';
 import { completeAct, rollVisitors, ACTS } from '../systems/story.js';
 import { DUNGEON_BY_ID } from '../data/dungeons.js';
 import { BESTIARY_IDS } from '../data/species.js';
-import { drawTile, drawRock, drawDepth, drawDecor, drawGlow } from '../ui/tileset.js';
+import { drawTile, drawRock, drawStairs, TS } from '../ui/tileset.js';
+import { createPixelLayer, snap } from '../ui/pixel-layer.js';
+import { createLighting } from '../ui/lighting.js';
 import { drawFireflies, drawMist } from '../ui/ambience.js';
 import { inDarkRoom } from '../systems/fear.js';
 import { moveHud } from '../ui/move-hud.js';
@@ -62,7 +65,7 @@ const LOG_LINES = 3;
 
 const COLORS = {
   remembered: 'rgba(4, 4, 10, 0.55)', dark: 'rgba(0, 0, 8, 0.42)',
-  light: 'rgba(255, 198, 92, 0.18)', range: 'rgba(110, 190, 255, 0.28)', rangeHit: 'rgba(255, 92, 70, 0.55)', facing: '#ffc65c', stairs: '#8a6ac0', target: '#f2d36b'
+  range: 'rgba(110, 190, 255, 0.28)', rangeHit: 'rgba(255, 92, 70, 0.55)', facing: '#ffc65c', target: '#f2d36b'
 };
 
 // Runs `draw` in a 20px-tile coordinate system centred on the tile.
@@ -74,21 +77,67 @@ function onTile(g, x, y, draw) {
   g.restore();
 }
 
+// The world is drawn small and shown x3 (ui/pixel-layer.js); light falls on it from a light map.
+const layer = createPixelLayer(VIEW_W, VIEW_H);
+const lighting = createLighting(VIEW_W, VIEW_H);
+// how bright the dark is in each place, away from any light
+const AMBIENT = { brick: 'rgb(56, 66, 96)', plank: 'rgb(72, 58, 62)', tent: 'rgb(68, 52, 80)' };
+const LANTERN = { radius: T * 7, colour: '255, 210, 150', strength: 1 };
+
+// A character on a tile in the pixel layer: 20px pictures stand 2px left of and 4px above their tile.
+const standOn = (g, id, x, y, flip, frame) => drawSprite(g, id, x * TS - 2, y * TS - 4, 1, flip, frame);
+
 // A wild monster (or an illusion of one: they are drawn exactly alike). It looks toward you.
-// 16px art at x3 and 24px art at x2 both fill one 48px tile.
 function drawEnemy(g, e, player, now, walking) {
   g.globalAlpha = e.sleep > 0 ? 0.45 : 1;
   const frame = e.sleep > 0 ? undefined : frameAt(now, { walking, phase: Number(String(e.id).replace(/\D/g, '')) });
-  drawSprite(g, e.type, e.x * T, e.y * T - 2, T / spriteSize(e.type), player.x < e.x, frame);
+  standOn(g, e.type, e.x, e.y, player.x < e.x, frame);
   g.globalAlpha = 1;
+}
+// Illusions (low Sanity) shimmer like a heat haze: the picture is drawn into a scratch canvas and copied back
+// one row at a time, each row nudged sideways by a slow wave (D-133).
+let hazeCanvas = null;
+function haze(g, now, x, y, draw) {
+  if (!hazeCanvas) { hazeCanvas = document.createElement('canvas'); hazeCanvas.width = hazeCanvas.height = 32; }
+  const h = hazeCanvas.getContext('2d');
+  h.clearRect(0, 0, 32, 32);
+  h.save(); h.translate(6, 8); draw(h); h.restore();
+  const t = reducedMotion() ? 0 : now / 140;
+  for (let row = 0; row < 32; row++) {
+    const dx = Math.round(Math.sin(t + row * 0.55) * 1.4);
+    g.drawImage(hazeCanvas, 0, row, 32, 1, x - 6 + dx, y - 8 + row, 32, 1);
+  }
+}
+
+// An item on the ground: a shadow, a dark outline, a slow bob and now and then a twinkle, so it never
+// looks like part of the floor. (x, y): its tile's top-left in art pixels.
+function drawLoot(g, id, x, y, now, seed) {
+  const still = reducedMotion();
+  const bob = still ? 0 : Math.round(Math.sin(now / 320 + seed));
+  const cx = x + TS / 2, cy = y + TS / 2 - 1 + bob;
+  g.fillStyle = 'rgba(0, 0, 0, 0.4)'; g.fillRect(x + 4, y + 13, 8, 2);
+  g.save(); g.filter = 'brightness(0)';
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) drawItemArt(g, id, cx + dx, cy + dy, 1);
+  g.restore();
+  drawItemArt(g, id, cx, cy, 1);
+  const tw = still ? 5 : Math.floor(now / 160 + seed * 7) % 14;
+  if (tw < 2) {
+    g.fillStyle = '#fffbe0';
+    g.fillRect(x + 12, y + 3 + bob, 1, 1);
+    if (tw === 0) { g.fillRect(x + 11, y + 3 + bob, 3, 1); g.fillRect(x + 12, y + 2 + bob, 1, 3); }
+  }
+}
+
+// Its health and state signs, drawn at full size over the lit picture.
+function drawEnemyMarks(g, e) {
   if (e.hp < e.maxHp) {
-    g.fillStyle = '#000'; g.fillRect(e.x * T + 4, e.y * T - 5, T - 8, 5);
-    g.fillStyle = '#7bd88f'; g.fillRect(e.x * T + 5, e.y * T - 4, (T - 10) * (e.hp / e.maxHp), 3);
+    g.fillStyle = '#000'; g.fillRect(e.x * T + 4, e.y * T - 11, T - 8, 5);
+    g.fillStyle = '#7bd88f'; g.fillRect(e.x * T + 5, e.y * T - 10, (T - 10) * (e.hp / e.maxHp), 3);
   }
   // signs for its state: asleep or stunned, weakened
   if (e.sleep > 0) drawArt(g, ICONS.moon, e.x * T + T - 8, e.y * T + 6, 2);
   if (e.weak) drawArt(g, ICONS.down, e.x * T + 8, e.y * T + 6, 2);
-  if (e.bounty) drawArt(g, ICONS.star, e.x * T + T / 2, e.y * T - 12, 2);   // a bounty's marked quarry
+  if (e.bounty) drawArt(g, ICONS.star, e.x * T + T / 2, e.y * T - 18, 2);   // a bounty's marked quarry
 }
 
 export const dungeonScene = {
@@ -270,9 +319,11 @@ export const dungeonScene = {
 
     // a beaten monster is asking to join
     const maybeOffer = () => {
-      if (this.finished || !run.offer || ctx.overlay.querySelector('.recruit-panel')) return;
+      if (this.finished || ctx.overlay.querySelector('.recruit-panel, .stairs-panel')) return;
+      if (!run.offer && !run.askStairs) return;
       if (this.selected !== null) choose(null);
-      openRecruitMenu(ctx, run, { perform, onClose: () => { input.setHandler(handler); } });
+      if (run.offer) openRecruitMenu(ctx, run, { perform, onClose: () => { input.setHandler(handler); } });
+      else openStairsMenu(ctx, { perform, onClose: () => { input.setHandler(handler); } });   // a recruit asks first; the stairs wait
     };
 
     // ---- using and choosing moves ----
@@ -350,12 +401,25 @@ export const dungeonScene = {
     const wanted = this.ctx.overlay.querySelector('.side-shell') ? BALANCE.visual.satchelWidth : HUD.right;
     const gap = wanted - this.insetRight;
     this.insetRight = reducedMotion() || Math.abs(gap) < 1 ? wanted : this.insetRight + gap * 0.25;
-    const cam = cameraFor(run.map, run.player, T, VIEW_W, VIEW_H, { ...HUD, right: this.insetRight });
+    const raw = cameraFor(run.map, run.player, T, VIEW_W, VIEW_H, { ...HUD, right: this.insetRight });
+    const cam = { x: snap(raw.x), y: snap(raw.y) };
     this.camera = cam;
+    const place = DUNGEON_BY_ID[run.dungeon];
+    const lights = this.drawWorld(layer.begin(cam.x, cam.y), now);
+    layer.present(g, ox, oy);
+    const p = run.player;
+    lights.push({ ...LANTERN, x: p.x * T + T / 2, y: p.y * T + T / 2 });
+    // the room you are in is lit all over (a dark room a little less), so you see everyone in it
+    const room = run.map.rooms.find((r) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h);
+    if (room) {
+      const dim = run.dark.includes(run.map.rooms.indexOf(room));
+      lights.push({ x: (room.x + room.w / 2) * T, y: (room.y + room.h / 2) * T, radius: Math.hypot(room.w, room.h) * T * 0.7, colour: '220, 210, 200', strength: dim ? 0.4 : 0.65 });
+    }
+    lighting(g, AMBIENT[place.tileset], lights.map((l) => ({ ...l, x: l.x - cam.x + ox, y: l.y - cam.y + oy })));
     g.save();
     g.translate(ox - cam.x, oy - cam.y);
-    this.drawMap(g);
-    drawFireflies(g, run, DUNGEON_BY_ID[run.dungeon].tileset, now, T);
+    this.drawMarks(g);
+    drawFireflies(g, run, place.tileset, now, T);
     this.effects.draw(g, now, T);
     g.restore();
 
@@ -409,7 +473,9 @@ export const dungeonScene = {
     this.restoreTruth();
     if (episode !== null) fogDisplay(this.fogTargets, this.run.rng.seedStr, episode);
   },
-  drawMap(g) {
+  // The world in the pixel layer (16px tiles): ground, walls, props, stairs, items and everyone standing.
+  // Returns the lights it passed (in full-size world pixels).
+  drawWorld(g, now) {
     const run = this.run;
     const { map, player: p, seen, visible } = run;
     const at = (x, y) => y * map.w + x;
@@ -420,47 +486,67 @@ export const dungeonScene = {
       }
       return false;
     };
-
     const place = DUNGEON_BY_ID[run.dungeon];
-    const view = this.camera || { x: 0, y: 0 };
+    const view = this.camera;
     const x0 = Math.floor(view.x / T) - 1, x1 = Math.ceil((view.x + VIEW_W) / T) + 1;
     const y0 = Math.floor(view.y / T) - 1, y1 = Math.ceil((view.y + VIEW_H) / T) + 1;
     const inside = (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h;
     // only what you have seen counts as open, so the shading never gives the layout away
     const wallAt = (x, y) => !(inside(x, y) && seen[at(x, y)] && map.tiles[at(x, y)] === FLOOR);
     const lights = [];
-    const clock = reducedMotion() ? 0 : performance.now();   // moving water, flames and bulbs
+    const clock = reducedMotion() ? 0 : now;   // moving water, flames and bulbs
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const i = at(x, y);
         const floor = inside(x, y) && map.tiles[i] === FLOOR;
-        if (!inside(x, y) || !seen[i] || (!floor && !near(x, y))) { drawRock(g, place, x, y, T); continue; }
-        drawTile(g, place, !floor, x, y, T, clock);
-        drawDepth(g, !floor, x, y, T, wallAt);
-        const light = drawDecor(g, place, !floor, x, y, T, wallAt, clock);
+        if (!inside(x, y) || !seen[i] || (!floor && !near(x, y))) { drawRock(g, place, x, y); continue; }
+        const light = drawTile(g, place, !floor, x, y, wallAt, clock);
         if (light && visible[i]) lights.push(light);
-        if (!visible[i]) { g.fillStyle = COLORS.remembered; g.fillRect(x * T, y * T, T, T); }
+        if (!visible[i]) { g.fillStyle = COLORS.remembered; g.fillRect(x * TS, y * TS, TS, TS); }
       }
     }
-    g.globalCompositeOperation = 'lighter';
-    lights.forEach((light) => drawGlow(g, light));
-    g.globalCompositeOperation = 'source-over';
     // dark rooms are shaded (you only see far into them with a Firefly Jar)
     for (const index of run.dark) {
       const r = map.rooms[index];
       for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
-        if (seen[at(x, y)]) { g.fillStyle = COLORS.dark; g.fillRect(x * T, y * T, T, T); }
+        if (seen[at(x, y)]) { g.fillStyle = COLORS.dark; g.fillRect(x * TS, y * TS, TS, TS); }
       }
     }
-    // traps that have gone off (the others are hidden)
-    for (const trap of run.traps) {
-      if (!trap.spent || !seen[at(trap.x, trap.y)]) continue;
-      onTile(g, trap.x, trap.y, () => {
-        g.strokeStyle = 'rgba(255, 120, 100, 0.75)'; g.lineWidth = 1.5;
-        g.beginPath(); g.moveTo(-5, -5); g.lineTo(5, 5); g.moveTo(5, -5); g.lineTo(-5, 5); g.stroke();
-        g.strokeRect(-7, -7, 14, 14);
-      });
+    const s = map.stairs;
+    if (seen[at(s.x, s.y)]) {
+      drawStairs(g, s.x, s.y);
+      // a faint violet light rises from the way down
+      if (visible[at(s.x, s.y)]) lights.push({ x: s.x * T + T / 2, y: s.y * T + T / 3, radius: 120, colour: '170, 130, 255', strength: 0.55 + (reducedMotion() ? 0 : 0.1 * Math.sin(now / 600)) });
     }
+    // a delivery's requester waits where the goal is
+    if (run.target && run.job && run.job.type === 'delivery' && seen[at(run.target.x, run.target.y)]) standOn(g, run.job.requester, run.target.x, run.target.y, false, frameAt(now));
+    // items, real and imagined (the imagined ones shimmer)
+    for (const it of run.items) if (seen[at(it.x, it.y)]) drawLoot(g, it.id, it.x * TS, it.y * TS, now, it.x * 3 + it.y);
+    for (const it of run.phantoms.items) if (seen[at(it.x, it.y)]) haze(g, now, it.x * TS, it.y * TS, (h) => drawLoot(h, it.id, 0, 0, now, it.x * 3 + it.y));
+    // monsters, real and imagined (only where you can currently see), back to front; the imagined ones shimmer
+    for (const e of this.shownEnemies()) {
+      const walking = this.walking('e' + e.id, e.x, e.y, now);
+      if (run.phantoms.enemies.includes(e)) haze(g, now, e.x * TS, e.y * TS, (h) => drawEnemy(h, { ...e, x: 0, y: 0 }, { x: p.x - e.x }, now, walking));
+      else drawEnemy(g, e, p, now, walking);
+    }
+    // the companion on the field, in the lantern's light; it looks left or right with you
+    g.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    g.fillRect(p.x * TS + 3, p.y * TS + 13, 10, 2); g.fillRect(p.x * TS + 4, p.y * TS + 15, 8, 1);
+    standOn(g, lead(run).species, p.x, p.y, p.facing === 'left', frameAt(now, { walking: this.walking('lead', p.x, p.y, now) }));
+    return lights;
+  },
+
+  shownEnemies() {
+    const { visible, map } = this.run;
+    return [...this.run.enemies, ...this.run.phantoms.enemies].filter((e) => visible[e.y * map.w + e.x]).sort((a, b) => a.y - b.y);
+  },
+
+  // Full-size marks over the lit world (traps are never shown, even after they go off): the move's range, the goal ring, health bars, state signs,
+  // and the arrow that shows which way you face.
+  drawMarks(g) {
+    const run = this.run;
+    const { map, player: p, seen, visible } = run;
+    const at = (x, y) => y * map.w + x;
     // range of the highlighted move (follows your facing), or the flash after a quick use
     let range = null;
     if (this.selected !== null && !this.finished) range = this.tilesOf(lead(run).moves[this.selected]);
@@ -477,17 +563,6 @@ export const dungeonScene = {
         g.strokeRect(tile.x * T + 1, tile.y * T + 1, T - 2, T - 2);
       }
     }
-
-    // stairs
-    const s = map.stairs;
-    if (seen[at(s.x, s.y)]) {
-      onTile(g, s.x, s.y, () => {
-        g.fillStyle = COLORS.stairs; g.fillRect(-8, -8, 16, 16);
-        g.fillStyle = '#1a1030'; g.beginPath(); g.moveTo(-5, -4); g.lineTo(5, -4); g.lineTo(0, 5); g.closePath(); g.fill();
-      });
-    }
-    // a delivery's requester waits where the goal is
-    if (run.target && run.job && run.job.type === 'delivery' && seen[at(run.target.x, run.target.y)]) drawSprite(g, run.job.requester, run.target.x * T, run.target.y * T - 2, T / spriteSize(run.job.requester), false, frameAt(performance.now()));
     // target (ring)
     if (run.target && seen[at(run.target.x, run.target.y)]) {
       onTile(g, run.target.x, run.target.y, () => {
@@ -495,28 +570,8 @@ export const dungeonScene = {
         g.beginPath(); g.arc(0, 0, 7, 0, Math.PI * 2); g.stroke();
       });
     }
-    // items, real and imagined
-    for (const it of [...run.items, ...run.phantoms.items]) if (seen[at(it.x, it.y)]) drawItemArt(g, it.id, it.x * T + T / 2, it.y * T + T / 2, 3);
-    // monsters, real and imagined (only where you can currently see)
-    // (back to front, so a taller picture overlaps the one behind it)
-    const now = performance.now();
-    for (const e of [...run.enemies, ...run.phantoms.enemies].sort((a, b) => a.y - b.y)) if (visible[at(e.x, e.y)]) drawEnemy(g, e, p, now, this.walking('e' + e.id, e.x, e.y, now));
-    // the companion on the field, standing in the lantern's light
+    for (const e of this.shownEnemies()) drawEnemyMarks(g, e);
     const cx = p.x * T + T / 2, cy = p.y * T + T / 2;
-    // your lantern: warm near you, the far side of the room fades into the dark
-    const lantern = g.createRadialGradient(cx, cy, T * 0.4, cx, cy, T * 6);
-    lantern.addColorStop(0, 'rgba(255, 198, 92, 0.16)');
-    lantern.addColorStop(0.35, 'rgba(255, 198, 92, 0.04)');
-    lantern.addColorStop(1, 'rgba(2, 2, 10, 0.26)');
-    g.fillStyle = lantern;
-    g.fillRect(cx - VIEW_W * 1.5, cy - VIEW_H * 1.5, VIEW_W * 3, VIEW_H * 3);
-    g.fillStyle = COLORS.light;
-    g.beginPath(); g.arc(cx, cy, T * 0.9, 0, Math.PI * 2); g.fill();
-    // one tile wide; it looks left or right with you
-    const species = lead(run).species;
-    g.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    g.beginPath(); g.ellipse(cx, cy + 19, 16, 5, 0, 0, Math.PI * 2); g.fill();
-    drawSprite(g, species, cx - 24, cy - 28, T / spriteSize(species), p.facing === 'left', frameAt(now, { walking: this.walking('lead', p.x, p.y, now) }));
     // protected: a shield ring; stronger: rising marks; caught in a snare: a band around the feet
     const buffs = lead(run).buffs;
     if (buffs.guard) { g.strokeStyle = 'rgba(143, 180, 232, 0.85)'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, T * 0.56, 0, Math.PI * 2); g.stroke(); }
