@@ -6,6 +6,7 @@ import { TOWN } from '../data/town.js';
 import { drawSprite, frameAt } from './sprite.js';
 import { drawArt } from './icon.js';
 import { ICONS } from '../data/icons.js';
+import { TOWN_ART } from '../data/town-art.js';
 import { reducedMotion } from './feedback.js';
 import { t } from '../core/i18n.js';
 import { pick } from './story-lines.js';
@@ -52,9 +53,65 @@ function glow(g, x, y, radius, colour, strength) {
   g.fillRect(x - radius, y - radius, radius * 2, radius * 2);
 }
 
+// ---------------------------------------------------------------- pictures (data/town-art.js)
+const pictures = new Map();
+function picture(name) {
+  let c = pictures.get(name);
+  if (c) return c;
+  const { palette, rows } = TOWN_ART[name];
+  c = document.createElement('canvas');
+  c.width = rows[0].length; c.height = rows.length;
+  const pg = c.getContext('2d');
+  rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (palette[row[x]]) { pg.fillStyle = palette[row[x]]; pg.fillRect(x, y, 1, 1); } });
+  pictures.set(name, c);
+  return c;
+}
+// Draws a picture with its ground row on y, centred on x. Returns its top-left corner.
+function stand(g, name, x, y) {
+  const c = picture(name), left = Math.round(x - c.width / 2), top = Math.round(y - TOWN_ART[name].base);
+  g.drawImage(c, left, top);
+  return { left, top };
+}
+
 // ---------------------------------------------------------------- the ground
 const PATHS = [[9, 2, 2, 8], [7, 11, 6, 2], [3, 4, 6, 1], [3, 8, 6, 1], [11, 4, 6, 1], [11, 9, 5, 1]];   // x, y, w, h in tiles
 const onPath = (x, y) => PATHS.some(([px, py, w, h]) => x >= px && x < px + w && y >= py && y < py + h);
+// flower beds on the lawns (tile x, y); they lie flat, so you can walk over them
+const BEDS = [[1, 1], [6, 1], [13, 1], [18, 5], [1, 10], [6, 6], [16, 11], [18, 12], [5, 12]];
+
+// Ground tiles are painted once: cobbles for the streets, lawn for the rest, darker grass outside.
+const tiles = new Map();
+function groundTile(kind, variant) {
+  const key = kind + variant;
+  if (tiles.has(key)) return tiles.get(key);
+  const c = document.createElement('canvas');
+  c.width = TW; c.height = TD;
+  const t = c.getContext('2d');
+  const r = (i) => hash(variant * 31 + i, kind.length * 7, 3);
+  if (kind === 'cobble') {
+    box(t, '#2a2836', 0, 0, TW, TD);                                       // mortar
+    for (let row = 0; row < 4; row++) {
+      const h = 9, y = row * 9, shift = row % 2 ? -6 : 0;
+      for (let x = shift, i = 0; x < TW; x += 12, i++) {
+        const tone = r(row * 8 + i);
+        box(t, tone < 0.33 ? '#5b5770' : tone < 0.66 ? '#635e78' : '#56526a', x + 1, y + 1, 10, h - 2);
+        box(t, '#7d7894', x + 2, y + 1, 8, 1);                             // lit top edge
+        box(t, '#433f56', x + 1, y + h - 2, 10, 1);                        // shaded bottom edge
+      }
+    }
+  } else {
+    const lawn = kind === 'lawn';
+    box(t, lawn ? '#2e4d3a' : '#1d3027', 0, 0, TW, TD);
+    for (let i = 0; i < 14; i++) {                                         // tufts of grass
+      const x = Math.floor(r(i) * (TW - 4)), y = Math.floor(r(i + 40) * (TD - 5));
+      box(t, lawn ? '#3d6248' : '#26402f', x, y + 2, 1, 3); box(t, lawn ? '#3d6248' : '#26402f', x + 2, y, 1, 5);
+      box(t, lawn ? '#243e2e' : '#172820', x + 1, y + 4, 1, 1);
+    }
+    if (lawn && r(99) > 0.7) box(t, ['#e86a8a', '#ffd27a', '#c4a8ff'][variant % 3], Math.floor(r(98) * 40) + 4, Math.floor(r(97) * 26) + 4, 2, 2);
+  }
+  tiles.set(key, c);
+  return c;
+}
 
 function drawGround(g, cam) {
   const x0 = Math.floor(cam.x / TW) - 1, x1 = Math.ceil((cam.x + VIEW_W) / TW) + 1;
@@ -63,29 +120,19 @@ function drawGround(g, cam) {
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
       const inside = x >= 0 && y >= 0 && x < TOWN.cols && y < TOWN.rows;
-      const n = hash(x, y);
-      const px = x * TW, py = y * TD;
-      if (!inside) {                                  // dark grass around the square
-        box(g, n < 0.5 ? '#15241f' : '#172821', px, py, TW, TD);
-        if (n > 0.82) { box(g, '#24402f', px + 10 + n * 14, py + 12, 3, 6); box(g, '#24402f', px + 16 + n * 14, py + 9, 3, 9); }
-        continue;
-      }
-      const path = onPath(x, y);
-      box(g, path ? '#3b3a48' : '#2a2f3d', px, py, TW, TD);
-      // flagstones: two courses per tile, offset, with a lit top edge
-      for (let row = 0; row < 2; row++) {
-        const offset = (row + y) % 2 ? 24 : 0;
-        for (let i = -1; i < 2; i++) {
-          const sx = px + i * 48 + offset, w = 46;
-          const left = Math.max(sx, px), right = Math.min(sx + w, px + TW);
-          if (right <= left) continue;
-          const tone = hash(x * 3 + i, y * 2 + row, 4);
-          box(g, path ? (tone < 0.5 ? '#4a485a' : '#44425a') : (tone < 0.5 ? '#333a4b' : '#303646'), left, py + row * 18 + 1, right - left, 16);
-          box(g, 'rgba(255,255,255,0.05)', left, py + row * 18 + 1, right - left, 2);
-        }
+      const kind = !inside ? 'wild' : onPath(x, y) ? 'cobble' : 'lawn';
+      g.drawImage(groundTile(kind, Math.floor(hash(x, y) * 4)), x * TW, y * TD);
+      // a dark edge where a lawn meets a street, so the streets read clearly
+      if (kind === 'lawn') {
+        if (onPath(x, y - 1)) box(g, 'rgba(10, 12, 20, 0.45)', x * TW, y * TD, TW, 3);
+        if (onPath(x - 1, y)) box(g, 'rgba(10, 12, 20, 0.35)', x * TW, y * TD, 2, TD);
+        if (onPath(x + 1, y)) box(g, 'rgba(10, 12, 20, 0.35)', x * TW + TW - 2, y * TD, 2, TD);
       }
     }
   }
+  for (const [bx, by] of BEDS) stand(g, 'flowers', bx * TW + TW / 2, by * TD + TD - 4);
+  // a low hedge along the far edge of the square
+  for (let x = -1; x <= TOWN.cols; x++) stand(g, 'bush', x * TW + TW / 2 + (x % 2) * 6, -4);
   // depth: the far side of the square sits in a little more shade
   const shade = g.createLinearGradient(0, -TD, 0, TOWN.rows * TD);
   shade.addColorStop(0, 'rgba(5, 4, 14, 0.40)');
@@ -97,61 +144,31 @@ function drawGround(g, cam) {
   // the Lantern House doormat, where you start
   const s = TOWN.start, rx = s.x * TW, ry = s.y * TD;
   box(g, '#5a2f45', rx + 4, ry + 4, TW * 2 - 8, TD - 8);
+  box(g, '#7a4560', rx + 6, ry + 6, TW * 2 - 12, 2);
   for (let i = 0; i < 4; i++) box(g, '#ffc65c', rx + 18 + i * 18, ry + TD / 2 - 3, 6, 6);
 }
 
 // ---------------------------------------------------------------- buildings and props
-// Each is drawn from the front edge of its footprint: (left, base) = bottom-left corner.
-function house(g, left, base, w, { wall, wallDark, roof, roofLight }) {
-  box(g, wall, left + 3, base - 58, w - 6, 58);
-  box(g, wallDark, left + 3, base - 12, w - 6, 12);
-  shape(g, roof, [[left - 6, base - 56], [left + 14, base - 92], [left + w - 14, base - 92], [left + w + 6, base - 56]]);
-  shape(g, roofLight, [[left + 14, base - 92], [left + w - 14, base - 92], [left + w - 18, base - 86], [left + 18, base - 86]]);
-  for (let i = 1; i < 4; i++) box(g, 'rgba(0,0,0,0.22)', left - 2 + i * 3, base - 56 - i * 9, w + 4 - i * 6, 2);
-}
-const lamp = (g, x, y, flicker) => { box(g, '#1a1520', x - 5, y - 8, 10, 14); box(g, flicker > 0.5 ? '#ffd88a' : '#f2b552', x - 3, y - 6, 6, 10); };
-
-const BUILDINGS = {
-  home(g, left, base, w, time) {              // the Lantern House: your own house, a lantern by the door
-    house(g, left - 18, base, w + 36, { wall: '#6a3f52', wallDark: '#4e2d3c', roof: '#3a2440', roofLight: '#5a3860' });
-    box(g, '#2a141c', left + w / 2 - 12, base - 36, 24, 36); box(g, '#ffc65c', left + w / 2 + 6, base - 20, 3, 3);
-    for (const x of [left - 6, left + w - 12]) { box(g, '#ffcf6e', x, base - 44, 18, 16); box(g, '#4e2d3c', x + 8, base - 44, 2, 16); }
-    lamp(g, left + w / 2 - 22, base - 42, reducedMotion() ? 1 : Math.sin(time / 210) * 0.5 + 0.5);
+// Each building is a painted picture standing on the front edge of its footprint; flames and lit glass
+// are drawn over it here so they can flicker.
+const flicker = (time, speed, phase = 0) => (reducedMotion() ? 1 : 0.5 + 0.5 * Math.sin(time / speed + phase) * Math.sin(time / (speed * 0.43) + phase));
+const OVERLAYS = {
+  home(g, at, time) {                         // the lantern by your door
+    box(g, flicker(time, 210) > 0.6 ? '#fff1c8' : '#ffc65c', at.left + 65, at.top + 91, 7, 9);
   },
-  storage(g, left, base, w, time) {           // the Keeping House: shutters and crates
-    house(g, left, base, w, { wall: '#7a5a3a', wallDark: '#5a4029', roof: '#4a3040', roofLight: '#6a4658' });
-    box(g, '#2a1c14', left + w / 2 - 11, base - 34, 22, 34); box(g, '#c9a25c', left + w / 2 + 5, base - 18, 3, 3);
-    for (const x of [left + 12, left + w - 30]) { box(g, '#ffcf6e', x, base - 42, 18, 16); box(g, '#5a4029', x + 8, base - 42, 2, 16); box(g, '#5a4029', x, base - 35, 18, 2); }
-    for (const [x, s] of [[left - 12, 18], [left - 4, 13], [left + w - 4, 16]]) { box(g, '#8a6a3f', x, base - s, s, s); box(g, '#5a4029', x + 2, base - s / 2 - 1, s - 4, 2); }
+  jobboard(g, at, time) {                     // the little lantern on top of the board
+    box(g, flicker(time, 260, 1) > 0.6 ? '#fff1c8' : '#ffc65c', at.left + 56, at.top + 5, 7, 8);
   },
-  shop(g, left, base, w, time) {              // Wick and Twine: striped awning and a hanging lamp
-    house(g, left, base, w, { wall: '#3f5f80', wallDark: '#2c445c', roof: '#2a2f4a', roofLight: '#454b6e' });
-    box(g, '#10202e', left + 14, base - 38, w - 28, 26);
-    for (const [i, c] of ['#d97b8f', '#e6b84f', '#7df2d0', '#c4a8ff'].entries()) box(g, c, left + 20 + i * 14, base - 26, 8, 12);
-    for (let i = 0; i < 8; i++) shape(g, i % 2 ? '#f2ead8' : '#c7463c', [[left + 6 + i * (w - 12) / 8, base - 48], [left + 6 + (i + 1) * (w - 12) / 8, base - 48], [left + 6 + (i + 1) * (w - 12) / 8 + 3, base - 36], [left + 6 + i * (w - 12) / 8 + 3, base - 36]]);
-    lamp(g, left + w + 8, base - 40, Math.sin(time / 170) * 0.5 + 0.5);
+  gate(g, at, time) {                         // the way down breathes a violet light
+    const pulse = reducedMotion() ? 0.3 : 0.24 + 0.1 * Math.sin(time / 700);
+    glow(g, at.left + 64, at.top + 84, 56, '155, 110, 220', pulse);
+    box(g, `rgba(196, 168, 255, ${0.4 + pulse})`, at.left + 63, at.top + 7, 2, 13);          // the rune glows
   },
-  jobboard(g, left, base, w, time) {          // the Plea Post: a roofed board full of papers
-    for (const x of [left + 6, left + w - 14]) box(g, '#4a3524', x, base - 66, 8, 66);
-    box(g, '#6a4b30', left + 4, base - 62, w - 8, 40);
-    shape(g, '#3c5c46', [[left - 6, base - 62], [left + w / 2, base - 86], [left + w + 6, base - 62]]);
-    const flutter = reducedMotion() ? 0 : Math.round(Math.sin(time / 420));
-    for (const [i, [dx, dy]] of [[12, 56], [34, 52], [58, 57], [22, 38], [48, 40]].entries()) { box(g, '#e9e2d0', left + dx, base - dy, 16, 13 + (i % 2 ? flutter : 0)); box(g, '#8a7a66', left + dx + 3, base - dy + 4, 10, 2); box(g, '#8a7a66', left + dx + 3, base - dy + 8, 7, 2); }
-  },
-  gate(g, left, base, w, time) {              // the Threshold: a stone arch over a stair going down
-    box(g, '#07050f', left + 16, base - 52, w - 32, 52);
-    for (let i = 0; i < 4; i++) box(g, `rgba(138, 106, 192, ${0.5 - i * 0.1})`, left + 22 + i * 5, base - 10 - i * 9, w - 44 - i * 10, 5);
-    for (const x of [left + 2, left + w - 18]) { box(g, '#5c5870', x, base - 64, 16, 64); box(g, '#74708a', x, base - 64, 4, 64); for (let i = 1; i < 5; i++) box(g, '#3f3c50', x, base - i * 13, 16, 2); }
-    shape(g, '#5c5870', [[left - 2, base - 62], [left + 14, base - 90], [left + w - 14, base - 90], [left + w + 2, base - 62], [left + w - 18, base - 62], [left + w - 28, base - 74], [left + 28, base - 74], [left + 18, base - 62]]);
-    const pulse = reducedMotion() ? 0.3 : 0.22 + 0.1 * Math.sin(time / 700);
-    glow(g, left + w / 2, base - 22, 46, '155, 110, 220', pulse);
-  },
-  trainer(g, left, base, w, time) {           // the Kindling Yard: a brazier and practice posts
-    for (const x of [left + 2, left + w - 12]) { box(g, '#5a3f2a', x, base - 46, 10, 46); box(g, '#7a583a', x - 4, base - 38, 18, 6); box(g, '#c7463c', x + 1, base - 46, 8, 6); }
-    box(g, '#2c2630', left + w / 2 - 16, base - 20, 32, 8); box(g, '#2c2630', left + w / 2 - 4, base - 12, 8, 12);
-    const f = reducedMotion() ? 0 : Math.floor(time / 110) % 3;
-    shape(g, '#e0953f', [[left + w / 2 - 13, base - 20], [left + w / 2 - 4 + f, base - 44 - f * 3], [left + w / 2 + 3, base - 30], [left + w / 2 + 9 - f, base - 40], [left + w / 2 + 13, base - 20]]);
-    shape(g, '#ffd27a', [[left + w / 2 - 6, base - 20], [left + w / 2 + f - 1, base - 34 - f * 2], [left + w / 2 + 7, base - 20]]);
+  trainer(g, at, time, base) {                // the brazier's fire
+    const cx = at.left + 72, f = reducedMotion() ? 0 : Math.floor(time / 110) % 3;
+    shape(g, '#e0653f', [[cx - 14, base - 21], [cx - 6 + f, base - 44 - f * 3], [cx, base - 32], [cx + 7 - f, base - 46 + f], [cx + 14, base - 21]]);
+    shape(g, '#ffb347', [[cx - 9, base - 21], [cx - 2 + f, base - 38 - f * 2], [cx + 4, base - 30], [cx + 9, base - 21]]);
+    shape(g, '#fff1c8', [[cx - 4, base - 21], [cx + f - 1, base - 30], [cx + 4, base - 21]]);
   }
 };
 
@@ -159,13 +176,19 @@ const LIGHTS = { home: ['255, 198, 92', 0.24], storage: ['255, 190, 90', 0.16], 
 
 function lampPost(g, x, y, time, phase) {
   shadow(g, x, y, 10);
-  box(g, '#1a1520', x - 2, y - 52, 4, 52);
-  box(g, '#1a1520', x - 6, y - 2, 12, 4);
-  lamp(g, x, y - 58, reducedMotion() ? 1 : Math.sin(time / 190 + phase) * 0.5 + 0.5);
+  const at = stand(g, 'lamp', x, y);
+  box(g, flicker(time, 190, phase) > 0.5 ? '#ffd88a' : '#f2b552', at.left + 5, at.top + 6, 10, 9);
 }
 
 // Lamp posts stand just outside the walkable square, and two at the back of your rug.
 const LAMPS = [[-0.6, 1], [-0.6, 7], [-0.6, 12.6], [20.6, 1], [20.6, 7], [20.6, 12.6], [5.5, -0.4], [14.5, -0.4], [7.6, 10.4], [12.4, 10.4]];
+
+// Trees and bushes in the grass around the square (tile coordinates, outside the walkable part).
+const SCENERY = [
+  ['tree', -2.2, 0.4], ['pine', -1.4, 3.6], ['tree', -2.4, 5.8], ['bush', -1.2, 9.4], ['pine', -2, 10.8], ['tree', -1.8, 14.2],
+  ['pine', 21.6, 0.2], ['tree', 22.2, 3.4], ['bush', 21.3, 5.2], ['tree', 21.8, 9.6], ['pine', 22.4, 12], ['tree', 21.4, 14.6],
+  ['tree', 2.5, 15], ['bush', 5.5, 14.6], ['pine', 15.5, 15.2], ['bush', 17.4, 14.6], ['barrels', 1.6, -0.6], ['barrels', 18.4, -0.6]
+];
 
 // Dark roofs of the town beyond the square.
 const TOWNSCAPE = Array.from({ length: 13 }, (_, i) => ({ x: -BORDER * TW + i * 98 + hash(i, 1) * 24, w: 70 + hash(i, 2) * 40, h: 36 + hash(i, 3) * 40 }));
@@ -211,7 +234,16 @@ export function drawPlaza(g, scene, time) {
   const things = [];
   for (const c of TOWN.counters) {
     const left = c.x * TW, base = (c.y + c.h) * TD - 2, w = c.w * TW;
-    things.push({ y: base, draw: () => { shadow(g, left + w / 2, base, w * 0.62, 11); BUILDINGS[c.id](g, left, base, w, time); } });
+    // sorted by the middle of its row, so someone standing beside it is drawn in front
+    things.push({ y: base - TD / 2, draw: () => {
+      shadow(g, left + w / 2, base, w * 0.66, 11);
+      const at = stand(g, c.id, left + w / 2, base);
+      if (OVERLAYS[c.id]) OVERLAYS[c.id](g, at, time, base);
+    } });
+  }
+  for (const [name, sx, sy] of SCENERY) {
+    const x = sx * TW, y = sy * TD;
+    things.push({ y, draw: () => { shadow(g, x, y, TOWN_ART[name].rows[0].length * 0.32, 5); stand(g, name, x, y); } });
   }
   LAMPS.forEach(([lx, ly], i) => { const x = lx * TW, y = ly * TD; things.push({ y, draw: () => lampPost(g, x, y, time, i * 1.7) }); });
   TOWN.npcs.forEach((n, i) => {
@@ -258,7 +290,7 @@ export function drawPlaza(g, scene, time) {
   // names
   // each name with a picture of what the place is for
   for (const c of TOWN.counters) {
-    const x = (c.x + c.w / 2) * TW, y = (c.y + c.h) * TD - 100;
+    const x = (c.x + c.w / 2) * TW, y = (c.y + c.h) * TD - 2 - TOWN_ART[c.id].base + 2;   // just above the roof
     g.font = FONT;
     const half = g.measureText(t(c.labelKey)).width / 2;
     box(g, 'rgba(12, 11, 22, 0.8)', x - half - 34, y - 19, half * 2 + 46, 26);

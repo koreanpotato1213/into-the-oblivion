@@ -422,9 +422,9 @@ export const BALANCE = {
 
   // Animated title background (low-resolution canvas scaled up)
   titleArt: {
-    width: 240, height: 160,  // art pixels; drawn at x4 on the 960x640 stage
-    motes: 40,
-    lamps: 5
+    width: 480, height: 320,  // art pixels; drawn at x2 on the 960x640 stage
+    motes: 60,                // motes of memory rising from the Oblivion
+    sinking: 7                // forgotten things slowly sinking into it
   },
 
   // Prep screen presets
